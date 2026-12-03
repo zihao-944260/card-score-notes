@@ -1,0 +1,48 @@
+/* uni-app 全局 SCSS 变量（uni.scss 会被自动注入到每个 .vue 文件的 style 块） */
+.balance-board.data-v-4b59d1d8 {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  padding: 24rpx;
+  background-color: var(--d-bg-card, #ffffff);
+  border-radius: 16rpx;
+}
+.balance-board__row.data-v-4b59d1d8 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid var(--d-border, #ebedf2);
+}
+.balance-board__row.data-v-4b59d1d8:last-child {
+  border-bottom: none;
+}
+.balance-board__name.data-v-4b59d1d8 {
+  font-size: 30rpx;
+  color: var(--d-text-2, #52586a);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 40%;
+}
+.balance-board__net.data-v-4b59d1d8 {
+  font-size: 34rpx;
+  font-weight: 600;
+}
+.balance-board__net--up.data-v-4b59d1d8 {
+  color: var(--d-agree, #2bb673);
+}
+.balance-board__net--down.data-v-4b59d1d8 {
+  color: var(--d-danger, #e8544b);
+}
+.balance-board__net--flat.data-v-4b59d1d8 {
+  color: var(--d-text-3, #8a8f99);
+}
+.balance-board__empty.data-v-4b59d1d8 {
+  padding: 48rpx 0;
+  text-align: center;
+}
+.balance-board__empty-text.data-v-4b59d1d8 {
+  font-size: 26rpx;
+  color: var(--d-text-3, #8a8f99);
+}

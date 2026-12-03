@@ -1,0 +1,109 @@
+// 打牌记账 · SCSS mixins（Skyline 兼容：一个节点一个类名 + 平铺 class）
+
+// 卡片：圆角 24 + 阴影 + 白底
+@mixin card {
+  background-color: $color-bg-card;
+  border-radius: $radius-lg;
+  box-shadow: $shadow-card;
+}
+
+// 胶囊按钮
+@mixin capsule {
+  border-radius: $radius-round;
+}
+
+// 头像圆形
+@mixin avatar-circle {
+  width: $avatar-md;
+  height: $avatar-md;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+// 安全区底部
+@mixin safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+// 文字省略
+@mixin ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// 列表项最小高度
+@mixin tap-target {
+  min-height: $min-tap-height;
+  display: flex;
+  align-items: center;
+}
+
+// ─── playful 风格（照 mockup）──────────────────────────────
+
+// 彩色渐变卡片（可传 accent）
+@mixin grad-card($bg: $grad-blue, $radius: $radius-card) {
+  background: $bg;
+  border-radius: $radius;
+  box-shadow: $shadow-soft;
+}
+
+// 大圆角白卡（比默认 @card 更圆 + 柔阴影）
+@mixin panel {
+  background-color: $color-bg-card;
+  border-radius: $radius-panel;
+  box-shadow: $shadow-soft;
+}
+
+// 圆角胶囊 chip（标签/状态/积分）
+@mixin chip($bg: $color-primary-light, $fg: $color-primary-text) {
+  background: $bg;
+  color: $fg;
+  border-radius: $radius-round;
+  padding: 4rpx 18rpx;
+  font-size: $font-xs;
+  font-weight: $font-weight-semibold;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.4;
+}
+
+// 排名徽标（1/2/3 金银铜圆形）
+@mixin rank-badge($bg: $grad-gold, $fg: #fff) {
+  width: 40rpx;
+  height: 40rpx;
+  border-radius: 50%;
+  background: $bg;
+  color: $fg;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: $font-sm;
+  font-weight: $font-weight-bold;
+  box-shadow: 0 4rpx 10rpx rgba(0, 0, 0, 0.12);
+}
+
+// 积分/金额胶囊
+@mixin coin($bg: $grad-gold, $fg: #fff) {
+  @include chip($bg, $fg);
+  font-size: $font-sm;
+  letter-spacing: 0.5rpx;
+}
+
+// 涨跌箭头小标
+@mixin trend($up: true) {
+  font-size: $font-xs;
+  font-weight: $font-weight-semibold;
+  color: if($up, $color-agree, $color-danger);
+}
+
+// 指标大卡（战绩三指标）
+@mixin metric-card {
+  flex: 1;
+  @include grad-card($grad-blue, $radius-panel);
+  padding: $space-3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $space-1;
+}

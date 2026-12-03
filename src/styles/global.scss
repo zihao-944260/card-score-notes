@@ -1,0 +1,13 @@
+// 打牌记账 · 全局样式
+@import './tokens.scss';
+@import './mixins.scss';
+
+page {
+  background: $page-grad;
+  background-color: $color-bg-page;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', sans-serif;
+  font-size: $font-base;
+  line-height: $line-base;
+  color: $color-text-1;
+  -webkit-font-smoothing: antialiased;
+}

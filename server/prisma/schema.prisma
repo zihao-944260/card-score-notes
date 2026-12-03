@@ -1,0 +1,93 @@
+// 打牌记账 · Prisma schema（MySQL 8，§5 数据模型）
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── 房间 ───────────────────────────────────────────────────
+model CardRoom {
+  id           String   @id @default(uuid())
+  code         String   @unique @db.VarChar(4) // 4 位房号
+  ownerOpenId  String
+  title        String   @default("") @db.VarChar(20)
+  unitCent     Int      @default(0) // 0=直接金额
+  status       String   @default("active") @db.VarChar(16) // active / archived
+  round        Int      @default(1)
+  memberLimit  Int      @default(12)
+  version      Int      @default(0) // 乐观锁
+  stateVersion Int      @default(0) // 账本变化+1（WS/对账用）
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  archivedAt   DateTime?
+
+  members     CardMember[]
+  claims      CardClaim[]
+  settlements CardSettlement[]
+
+  @@index([ownerOpenId, status])
+}
+
+// ─── 成员 ───────────────────────────────────────────────────
+model CardMember {
+  roomId     String
+  openId     String
+  nickName   String  @default("") @db.VarChar(30)
+  avatarUrl  String? @db.VarChar(512)
+  role       String  @default("member") @db.VarChar(16) // owner / member
+  seatNo     Int     @default(0)
+  joinedAt   DateTime @default(now())
+  leftAt     DateTime?
+  lastSeenAt DateTime @default(now())
+
+  room CardRoom @relation(fields: [roomId], references: [id])
+
+  @@id([roomId, openId])
+  @@index([openId])
+}
+
+// ─── 流水（账本原子）────────────────────────────────────────
+model CardClaim {
+  id            String   @id @default(uuid())
+  roomId        String
+  round         Int
+  seq           Int      @default(0) // 房内存自增
+  type          String   @default("pay") @db.VarChar(16) // pay / score / adjust
+  fromOpenId    String
+  toOpenId      String
+  amountCent    Int // 正整数分
+  creatorOpenId String // == fromOpenId（仅本人支出）
+  clientToken   String // 幂等唯一
+  reversalOf    String? // 可选，仅 UI 展示
+  note          String?  @db.VarChar(30)
+  status        String   @default("active") @db.VarChar(16) // active / reversed
+  createdAt     DateTime @default(now())
+
+  room CardRoom @relation(fields: [roomId], references: [id])
+
+  // 幂等唯一索引：(roomId, creatorOpenId, clientToken)
+  @@unique([roomId, creatorOpenId, clientToken])
+  @@index([roomId, round, seq])
+}
+
+// ─── 结算 ───────────────────────────────────────────────────
+model CardSettlement {
+  id              String   @id @default(uuid())
+  roomId          String
+  round           Int
+  creatorOpenId   String // 房主
+  balances        Json // { openId, netCent }[]
+  plan            Json // { from, to, amountCent }[] 贪心最少笔
+  matrix          Json // 全两两净额（仅非0）
+  claimCount      Int      @default(0)
+  paidMarks       Json? // 已付勾选
+  createdAt       DateTime @default(now())
+
+  room CardRoom @relation(fields: [roomId], references: [id])
+
+  @@unique([roomId, round])
+  @@index([roomId])
+}

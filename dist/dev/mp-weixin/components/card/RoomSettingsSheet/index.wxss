@@ -1,0 +1,44 @@
+/* uni-app 全局 SCSS 变量（uni.scss 会被自动注入到每个 .vue 文件的 style 块） */
+.room-settings.data-v-06bb30e3 {
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+}
+.room-settings__head.data-v-06bb30e3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.room-settings__title.data-v-06bb30e3 {
+  font-size: 34rpx;
+  font-weight: 600;
+  color: var(--d-text-1, #1a1d24);
+}
+.room-settings__reset.data-v-06bb30e3 {
+  font-size: 22rpx;
+  color: var(--d-primary, #2b6de8);
+}
+.room-settings__group.data-v-06bb30e3 {
+  background-color: var(--d-bg-card, #ffffff);
+  border-radius: 16rpx;
+  padding: 16rpx 24rpx;
+}
+.room-settings__row.data-v-06bb30e3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16rpx 0;
+}
+.room-settings__row--sub.data-v-06bb30e3 {
+  padding-left: 32rpx;
+}
+.room-settings__label.data-v-06bb30e3 {
+  font-size: 30rpx;
+  color: var(--d-text-1, #1a1d24);
+}
+.room-settings__close.data-v-06bb30e3 {
+  margin-top: 16rpx;
+}
+.room-settings__close-text.data-v-06bb30e3 {
+  font-size: 30rpx;
+}

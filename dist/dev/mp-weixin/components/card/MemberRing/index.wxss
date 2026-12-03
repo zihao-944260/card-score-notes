@@ -1,0 +1,68 @@
+/* uni-app 全局 SCSS 变量（uni.scss 会被自动注入到每个 .vue 文件的 style 块） */
+.member-ring.data-v-36436594 {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 32rpx;
+  justify-content: center;
+  padding: 24rpx;
+}
+.member-ring__item.data-v-36436594 {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8rpx;
+  width: 120rpx;
+}
+.member-ring__item--self.data-v-36436594 {
+  opacity: 0.5;
+}
+.member-ring__avatar.data-v-36436594 {
+  position: relative;
+  width: 80rpx;
+  height: 80rpx;
+  border-radius: 50%;
+  background-color: var(--d-fill, #f2f3f5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.member-ring__avatar--owner.data-v-36436594 {
+  border: 4rpx solid var(--d-primary, #2b6de8);
+}
+.member-ring__img.data-v-36436594 {
+  width: 100%;
+  height: 100%;
+}
+.member-ring__initial.data-v-36436594 {
+  font-size: 34rpx;
+  font-weight: 600;
+  color: var(--d-text-2, #52586a);
+}
+.member-ring__badge.data-v-36436594 {
+  position: absolute;
+  top: -4rpx;
+  right: -4rpx;
+  width: 32rpx;
+  height: 32rpx;
+  border-radius: 50%;
+  background-color: var(--d-primary, #2b6de8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.member-ring__badge-text.data-v-36436594 {
+  font-size: 18rpx;
+  color: #fff;
+  font-weight: 700;
+}
+.member-ring__name.data-v-36436594 {
+  font-size: 22rpx;
+  color: var(--d-text-2, #52586a);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 120rpx;
+  text-align: center;
+}

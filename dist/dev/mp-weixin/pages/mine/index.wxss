@@ -1,0 +1,159 @@
+/* uni-app 全局 SCSS 变量（uni.scss 会被自动注入到每个 .vue 文件的 style 块） */
+.mine-page.data-v-9023ef44 {
+  min-height: 100vh;
+  padding: 32rpx;
+  display: flex;
+  flex-direction: column;
+}
+.mine-page__profile.data-v-9023ef44 {
+  background: var(--d-grad-purple, linear-gradient(135deg, #a68bff, #d8ccff));
+  border-radius: 30rpx;
+  box-shadow: var(--d-shadow-soft, 0 10rpx 30rpx rgba(43, 109, 232, 0.14));
+  padding: 32rpx;
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  margin-bottom: 40rpx;
+  box-shadow: var(--d-shadow-soft, 0 10rpx 30rpx rgba(43, 109, 232, 0.14));
+}
+.mine-page__avatar.data-v-9023ef44 {
+  font-size: 96rpx;
+  line-height: 1;
+  filter: drop-shadow(0 6rpx 12rpx rgba(0, 0, 0, 0.16));
+}
+.mine-page__profile-text.data-v-9023ef44 {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+.mine-page__profile-name.data-v-9023ef44 {
+  font-size: 48rpx;
+  font-weight: 800;
+  color: var(--d-text-inverse, #ffffff);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mine-page__profile-chip.data-v-9023ef44 {
+  align-self: flex-start;
+  background: rgba(255, 255, 255, 0.28);
+  color: #fff;
+  border-radius: 999rpx;
+  padding: 4rpx 18rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.4;
+}
+.mine-page__badge.data-v-9023ef44 {
+  background: var(--d-grad-gold, linear-gradient(135deg, #ffbf4d, #ffe3a6));
+  color: #fff;
+  border-radius: 999rpx;
+  padding: 4rpx 18rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+.mine-page__history.data-v-9023ef44 {
+  background-color: var(--d-bg-card, #ffffff);
+  border-radius: 20rpx;
+  box-shadow: var(--d-shadow-soft, 0 10rpx 30rpx rgba(43, 109, 232, 0.14));
+  padding: 32rpx;
+  margin-bottom: 40rpx;
+  flex: 1;
+}
+.mine-page__section-title.data-v-9023ef44 {
+  display: block;
+  font-size: 40rpx;
+  font-weight: 800;
+  color: var(--d-text-1, #1a1d24);
+  margin-bottom: 24rpx;
+}
+.mine-room-cell.data-v-9023ef44 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24rpx;
+  background-color: var(--d-fill-light, #f7f8fa);
+  border-radius: 20rpx;
+  margin-bottom: 16rpx;
+}
+.mine-room-cell__left.data-v-9023ef44 {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+.mine-room-cell__title.data-v-9023ef44 {
+  font-size: 30rpx;
+  font-weight: 500;
+  color: var(--d-text-1, #1a1d24);
+}
+.mine-room-cell__sub.data-v-9023ef44 {
+  font-size: 22rpx;
+  color: var(--d-text-3, #8a8f99);
+}
+.mine-room-cell__status.data-v-9023ef44 {
+  background: var(--d-fill, #f2f3f5);
+  color: var(--d-text-2, #52586a);
+  border-radius: 999rpx;
+  padding: 4rpx 18rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.4;
+}
+.mine-room-cell__status.on.data-v-9023ef44 {
+  background: var(--d-agree-light, #e9f7f0);
+  color: var(--d-agree, #2bb673);
+  border-radius: 999rpx;
+  padding: 4rpx 18rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.4;
+}
+.mine-room-cell__status.off.data-v-9023ef44 {
+  background: var(--d-fill-deep, #e6e8ec);
+  color: var(--d-text-3, #8a8f99);
+  border-radius: 999rpx;
+  padding: 4rpx 18rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.4;
+}
+.mine-page__empty.data-v-9023ef44 {
+  padding: 32rpx;
+}
+.mine-page__empty-text.data-v-9023ef44 {
+  font-size: 26rpx;
+  color: var(--d-text-3, #8a8f99);
+}
+.mine-page__settings.data-v-9023ef44 {
+  background-color: var(--d-bg-card, #ffffff);
+  border-radius: 24rpx;
+  box-shadow: var(--d-shadow-card, 0 4rpx 16rpx rgba(0, 0, 0, 0.04));
+  padding: 24rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.mine-page__settings-text.data-v-9023ef44 {
+  font-size: 30rpx;
+  color: var(--d-text-1, #1a1d24);
+}
+.mine-page__settings-arrow.data-v-9023ef44 {
+  font-size: 40rpx;
+  color: var(--d-text-3, #8a8f99);
+}
+.mine-page__tabbar-space.data-v-9023ef44 {
+  height: calc(116rpx + 16rpx);
+}

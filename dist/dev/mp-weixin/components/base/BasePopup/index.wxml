@@ -1,0 +1,1 @@
+<view wx:if="{{a}}" class="base-popup__mask data-v-80a7bf34" bindtap="{{d}}"><view class="{{['data-v-80a7bf34', 'base-popup__panel', b]}}" catchtap="{{c}}"><slot/></view></view>

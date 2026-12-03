@@ -1,0 +1,43 @@
+{
+  "name": "card-score-notes-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "打牌记账小程序后端服务（Node + Express + Prisma + ws）",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "ts-node-dev --respawn src/index.ts",
+    "build": "tsc",
+    "type-check": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prisma:migrate": "prisma migrate dev",
+    "prisma:generate": "prisma generate",
+    "smoke": "node scripts/smoke.mjs",
+    "smoke:ws": "WS_TEST=1 node scripts/smoke.mjs",
+    "lint": "eslint src/ --ext .ts"
+  },
+  "dependencies": {
+    "@prisma/client": "^5.22.0",
+    "cors": "^2.8.6",
+    "dotenv": "^16.6.1",
+    "express": "^4.22.3",
+    "jsonwebtoken": "^9.0.3",
+    "multer": "^1.4.5-lts.1",
+    "uuid": "^10.0.0",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^4.17.25",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/multer": "^1.4.12",
+    "@types/node": "^22.20.7",
+    "@types/uuid": "^10.0.0",
+    "@types/ws": "^8.18.2",
+    "eslint": "^9.9.0",
+    "prisma": "^5.17.0",
+    "ts-node-dev": "^2.0.0",
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.9"
+  }
+}

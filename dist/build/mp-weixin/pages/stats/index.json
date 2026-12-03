@@ -1,0 +1,7 @@
+{
+  "navigationStyle": "custom",
+  "navigationBarTitleText": "战绩",
+  "usingComponents": {
+    "base-tab-bar": "../../components/base/BaseTabBar/index"
+  }
+}

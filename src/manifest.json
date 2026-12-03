@@ -1,0 +1,33 @@
+{
+  "name": "打牌记账",
+  "appid": "wxca9e2e4ffb90940d",
+  "description": "打牌记账小程序（多人共同记账与清账）",
+  "versionName": "0.1.0",
+  "versionCode": "1",
+  "transformPx": false,
+  "vueVersion": "3",
+  "mp-weixin": {
+    "appid": "wxca9e2e4ffb90940d",
+    "setting": {
+      "urlCheck": false,
+      "es6": true,
+      "compileWorklet": true,
+      "enhance": true,
+      "postcss": true,
+      "minified": true
+    },
+    "usingComponents": true,
+    "nativeTags": ["list-item", "grid-item"],
+    "renderer": "skyline",
+    "componentFramework": "glass-easel",
+    "lazyCodeLoading": "requiredComponents",
+    "rendererOptions": {
+      "skyline": {
+        "defaultDisplayBlock": true,
+        "disableABTest": true,
+        "sdkVersionBegin": "3.0.0",
+        "sdkVersionEnd": "15.255.255"
+      }
+    }
+  }
+}

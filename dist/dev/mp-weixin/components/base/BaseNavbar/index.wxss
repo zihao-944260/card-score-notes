@@ -1,0 +1,44 @@
+/* uni-app 全局 SCSS 变量（uni.scss 会被自动注入到每个 .vue 文件的 style 块） */
+.base-navbar.data-v-3bef3fed {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: transparent;
+  z-index: 100;
+}
+.base-navbar__status.data-v-3bef3fed {
+  width: 100%;
+}
+.base-navbar__body.data-v-3bef3fed {
+  position: relative;
+  height: 44px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+}
+.base-navbar__back.data-v-3bef3fed {
+  position: absolute;
+  left: 24rpx;
+  font-size: 56rpx;
+  line-height: 1;
+  color: var(--d-text-1, #1a1d24);
+  padding: 16rpx;
+}
+.base-navbar__back--hover.data-v-3bef3fed {
+  opacity: 0.6;
+}
+.base-navbar__title.data-v-3bef3fed {
+  max-width: 70%;
+  font-size: 40rpx;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--d-text-1, #1a1d24);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

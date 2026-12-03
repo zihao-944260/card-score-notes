@@ -1,0 +1,28 @@
+/* uni-app 全局 SCSS 变量（uni.scss 会被自动注入到每个 .vue 文件的 style 块） */
+.base-button.data-v-15636d9c {
+  border-radius: 999rpx;
+  padding: 24rpx 48rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 88rpx;
+}
+.base-button--primary.data-v-15636d9c {
+  background-color: var(--d-primary, #2b6de8);
+  color: var(--d-text-inverse, #ffffff);
+  font-weight: 600;
+}
+.base-button--secondary.data-v-15636d9c {
+  background-color: var(--d-bg-card, #ffffff);
+  border: 2rpx solid var(--d-primary, #2b6de8);
+  color: var(--d-primary, #2b6de8);
+  font-weight: 500;
+}
+.base-button--danger.data-v-15636d9c {
+  background-color: var(--d-danger, #e8544b);
+  color: var(--d-text-inverse, #ffffff);
+  font-weight: 600;
+}
+.base-button--disabled.data-v-15636d9c {
+  opacity: 0.4;
+}

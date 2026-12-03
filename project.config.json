@@ -1,0 +1,18 @@
+{
+  "miniprogramRoot": "dist/dev/mp-weixin/",
+  "projectname": "card-score-notes",
+  "description": "打牌记账小程序",
+  "appid": "wxca9e2e4ffb90940d",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true,
+    "compileWorklet": true
+  },
+  "compileType": "miniprogram",
+  "libVersion": "3.0.0",
+  "srcMiniprogramRoot": "dist/dev/mp-weixin/",
+  "compileHotReLoad": false
+}

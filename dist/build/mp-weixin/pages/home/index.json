@@ -1,0 +1,8 @@
+{
+  "navigationStyle": "custom",
+  "navigationBarTitleText": "打牌记账",
+  "usingComponents": {
+    "room-settings-sheet": "../../components/card/RoomSettingsSheet/index",
+    "base-tab-bar": "../../components/base/BaseTabBar/index"
+  }
+}

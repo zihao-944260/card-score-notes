@@ -1,0 +1,55 @@
+/**
+ * 打牌记账 · 服务入口
+ * Express + ws + Prisma + 优雅停机
+ */
+import dotenv from 'dotenv';
+dotenv.config();
+import express from 'express';
+import http from 'http';
+import { WebSocketServer } from 'ws';
+import cors from 'cors';
+import { authRouter } from './routes/auth';
+import { roomRouter } from './routes/rooms';
+import { claimRouter } from './routes/claims';
+import { settleRouter } from './routes/settle';
+import { statsRouter } from './routes/stats';
+import { qrcodeRouter } from './routes/qrcode';
+import { init as initRoomChannel, closeAll as closeAllRoomChannel } from './ws/roomChannel';
+const PORT = parseInt(process.env.PORT || '3000', 10);
+const app = express();
+app.use(cors());
+app.use(express.json());
+// REST 路由（§6.2）
+app.use('/api/auth', authRouter);
+app.use('/api/rooms', roomRouter);
+app.use('/api/rooms', claimRouter);
+app.use('/api/rooms', settleRouter);
+app.use('/api/rooms', qrcodeRouter);
+app.use('/api/stats', statsRouter);
+// 健康检查
+app.get('/api/health', (_req, res) => {
+    res.json({ code: 0, data: { ok: true }, serverTime: Date.now() });
+});
+// 404 兜底
+app.use((_req, res) => {
+    res.status(404).json({ code: 404, data: null, message: 'Not Found', serverTime: Date.now() });
+});
+const server = http.createServer(app);
+// WebSocket（§6.3）
+const wss = new WebSocketServer({ server, path: '/ws' });
+initRoomChannel(wss);
+server.listen(PORT, () => {
+    console.log(`[card-score-notes] listening on :${PORT}`);
+});
+// 优雅停机（SIGTERM/SIGINT）
+function shutdown(signal) {
+    console.log(`[card-score-notes] ${signal} received, shutting down...`);
+    closeAllRoomChannel();
+    server.close(() => {
+        console.log('[card-score-notes] server closed');
+        process.exit(0);
+    });
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
+//# sourceMappingURL=index.js.map
