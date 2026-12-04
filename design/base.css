@@ -1,0 +1,190 @@
+/* 设计 token — 真源：技术方案.md §2.6（Decide theme.ts 浅色）
+   换算：设计稿宽 375px = 750rpx，即 1px = 2rpx */
+:root {
+  /* 颜色 */
+  --d-primary: #2b6de8;
+  --d-primary-light: #eaf1fe;
+  --d-agree: #2bb673;
+  --d-agree-light: #e9f7f0;
+  --d-danger: #e8544b;
+  --d-danger-light: #fdeceb;
+  --d-text-1: #1a1d24;
+  --d-text-2: #52586a;
+  --d-text-3: #8a8f99;
+  --d-border: #ebedf2;
+  --d-bg-page: #f5f6f8;
+  --d-bg-card: #ffffff;
+  --d-fill: #f2f3f5;
+
+  /* 间距（8 的倍数 rpx） */
+  --sp-1: 4px;   /* 8rpx  */
+  --sp-2: 8px;   /* 16rpx */
+  --sp-3: 12px;  /* 24rpx */
+  --sp-4: 16px;  /* 32rpx */
+  --sp-6: 24px;  /* 48rpx */
+
+  /* 圆角 */
+  --r-card: 20px;      /* 卡片 */
+  --r-pill: 999px;     /* 头像 / 胶囊 */
+
+  /* 字号 */
+  --fs-body: 15px;     /* 30rpx */
+  --fs-title: 18px;    /* 36rpx */
+  --fs-big: 20px;       /* 40rpx */
+  --fs-aux: 12px;      /* 24rpx */
+  --fs-aux-sm: 11px;    /* 22rpx */
+
+  /* 阴影 */
+  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  font-family: -apple-system, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  color: var(--d-text-1);
+}
+
+body {
+  background: #e6e8ec;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 40px 0;
+}
+
+/* 手机画布：iPhone X 逻辑尺寸 375×812 */
+.phone {
+  position: relative;
+  flex: none;
+  width: 375px;
+  height: 812px;
+  background: var(--d-bg-page);
+  overflow: hidden;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.18);
+}
+
+.card {
+  background: var(--d-bg-card);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-card);
+}
+
+/* 微信状态栏 + 导航栏（小程序原生区域） */
+.statusbar {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px 0 28px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.statusbar .icons { display: flex; align-items: center; gap: 6px; }
+
+.navbar {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.navbar .title { font-size: 17px; font-weight: 600; }
+.capsule {
+  position: absolute;
+  right: 14px;
+  top: 6px;
+  width: 87px;
+  height: 32px;
+  border-radius: var(--r-pill);
+  background: #fff;
+  border: 1px solid var(--d-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+}
+.capsule::before {
+  content: "";
+  position: absolute;
+  left: 50%; top: 6px; bottom: 6px;
+  width: 1px;
+  background: var(--d-border);
+}
+
+/* 悬浮胶囊 tabBar（高 68px = 136rpx，主色滑块） */
+.tabbar {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  height: 68px;
+  background: #fff;
+  border-radius: 32px;
+  box-shadow: 0 6px 24px rgba(26, 29, 36, 0.10);
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 0 16px;
+  z-index: 10;
+}
+.tab {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: var(--d-text-3);
+  font-size: var(--fs-aux-sm);
+}
+.tab .ico {
+  width: 40px;
+  height: 28px;
+  border-radius: var(--r-pill);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tab .bar { width: 0; height: 3px; border-radius: 2px; background: var(--d-primary); transition: width .2s; }
+.tab.active { color: var(--d-text-1); font-weight: 600; }
+.tab.active .ico { background: var(--d-primary-light); }
+.tab.active .bar { width: 20px; }
+
+/* 通用小元素 */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.badge.live { background: var(--d-agree-light); color: var(--d-agree); }
+.badge.live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--d-agree); }
+.badge.done { background: var(--d-fill); color: var(--d-text-2); }
+
+.avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  object-fit: cover;
+  object-position: 50% 10%;
+  background: #fff;
+}
+.stack { display: flex; align-items: center; }
+.stack .avatar + .avatar, .stack .more { margin-left: -8px; }
+.more {
+  width: 24px; height: 24px; border-radius: 50%;
+  background: var(--d-fill); border: 2px solid #fff;
+  font-size: 10px; color: var(--d-text-2);
+  display: flex; align-items: center; justify-content: center;
+}
+
+.pos { color: var(--d-agree); }
+.neg { color: var(--d-danger); }
+
+.chev { color: #c3c7cf; flex: none; }
