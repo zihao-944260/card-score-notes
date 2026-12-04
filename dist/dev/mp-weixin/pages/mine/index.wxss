@@ -155,5 +155,5 @@
   color: var(--d-text-3, #8a8f99);
 }
 .mine-page__tabbar-space.data-v-9023ef44 {
-  height: calc(116rpx + 16rpx);
+  height: calc(136rpx + 16rpx);
 }

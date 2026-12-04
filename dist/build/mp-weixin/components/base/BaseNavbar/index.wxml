@@ -1,0 +1,1 @@
+<view class="base-navbar data-v-603f2230" style="{{e}}"><view class="base-navbar__status data-v-603f2230" style="{{a}}"/><view class="base-navbar__body data-v-603f2230"><text wx:if="{{b}}" class="base-navbar__back data-v-603f2230" hover-class="base-navbar__back--hover" bindtap="{{c}}"> ‹ </text><text class="base-navbar__title data-v-603f2230">{{d}}</text></view></view>

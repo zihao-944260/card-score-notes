@@ -168,9 +168,9 @@ function labelClass(key: TabBarKey): string[] {
 }
 
 .base-tabbar__label {
-  margin-top: 2rpx;
+  margin-top: $space-1;
   font-size: $font-xs;
-  line-height: $line-base;
+  line-height: $line-tight;
   color: $color-text-2;
 }
 

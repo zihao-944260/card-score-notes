@@ -18,7 +18,13 @@ const _sfc_main = /* @__PURE__ */ common_vendor.defineComponent({
   setup(__props) {
     const { vars } = composables_useThemeVars.useThemeVars();
     const { topInset, bottomInset } = composables_useSafeInset.useSafeInset();
-    const tilt = composables_useDeviceTilt.useDeviceTilt();
+    const {
+      cardTransform,
+      parallaxFar,
+      parallaxNear,
+      start: startTilt,
+      stop: stopTilt
+    } = composables_useDeviceTilt.useDeviceTilt();
     const rootStyle = common_vendor.computed(
       () => `${vars.value}; padding-top: calc(${topInset.value} + 44px); padding-bottom: ${bottomInset.value};`
     );
@@ -51,27 +57,27 @@ const _sfc_main = /* @__PURE__ */ common_vendor.defineComponent({
     common_vendor.onShow(() => {
       tabbar.go("stats");
       load();
+      startTilt();
+    });
+    common_vendor.onHide(() => {
+      stopTilt();
     });
     return (_ctx, _cache) => {
       return common_vendor.e({
         a: common_vendor.p({
           title: "战绩"
         }),
-        b: common_vendor.t(common_vendor.unref(tilt).source),
-        c: common_vendor.t(common_vendor.unref(tilt).lastBeta === null ? "-" : common_vendor.unref(tilt).lastBeta.toFixed(1)),
-        d: common_vendor.t(common_vendor.unref(tilt).lastGamma === null ? "-" : common_vendor.unref(tilt).lastGamma.toFixed(1)),
-        e: common_vendor.s(common_vendor.unref(tilt).parallaxFar),
-        f: common_vendor.s(common_vendor.unref(tilt).parallaxNear),
-        g: common_vendor.t(totalRounds.value),
-        h: common_vendor.t(winRate.value),
-        i: common_vendor.t(totalNetLabel.value),
-        j: common_vendor.s(common_vendor.unref(tilt).parallaxFar),
-        k: common_vendor.s(common_vendor.unref(tilt).cardTransform),
-        l: rooms.value.length
+        b: common_vendor.s(common_vendor.unref(parallaxFar)),
+        c: common_vendor.s(common_vendor.unref(parallaxNear)),
+        d: common_vendor.t(totalRounds.value),
+        e: common_vendor.t(winRate.value),
+        f: common_vendor.t(totalNetLabel.value),
+        g: common_vendor.s(common_vendor.unref(cardTransform)),
+        h: rooms.value.length
       }, rooms.value.length ? {} : {}, {
-        m: rooms.value.length === 0 && !loading.value
+        i: rooms.value.length === 0 && !loading.value
       }, rooms.value.length === 0 && !loading.value ? {} : {}, {
-        n: common_vendor.f(rooms.value, (r, i, i0) => {
+        j: common_vendor.f(rooms.value, (r, i, i0) => {
           return {
             a: common_vendor.t(i + 1),
             b: common_vendor.t(r.title || r.roomId),
@@ -84,10 +90,10 @@ const _sfc_main = /* @__PURE__ */ common_vendor.defineComponent({
             i: common_vendor.o(($event) => openDetail(r.roomId), `${r.roomId}:${r.round}`)
           };
         }),
-        o: common_vendor.p({
+        k: common_vendor.p({
           active: "stats"
         }),
-        p: common_vendor.s(rootStyle.value)
+        l: common_vendor.s(rootStyle.value)
       });
     };
   }

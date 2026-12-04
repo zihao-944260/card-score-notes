@@ -183,5 +183,5 @@
   color: var(--d-text-3, #8a8f99);
 }
 .home-page__tabbar-space.data-v-2c5296db {
-  height: calc(116rpx + 16rpx);
+  height: calc(136rpx + 16rpx);
 }

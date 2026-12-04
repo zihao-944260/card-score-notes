@@ -2,7 +2,7 @@
 /**
  * 战绩（tab）：总局数 / 胜率 / 累计积分 + 局列表
  */
-import { onShow } from '@dcloudio/uni-app'
+import { onShow, onHide } from '@dcloudio/uni-app'
 import { ref, computed } from 'vue'
 import { useTabBarStore } from '@/stores/tabbar'
 import { useThemeVars } from '@/composables/useThemeVars'
@@ -17,7 +17,14 @@ import { useDeviceTilt } from '@/composables/useDeviceTilt'
 
 const { vars } = useThemeVars()
 const { topInset, bottomInset } = useSafeInset()
-const tilt = useDeviceTilt()
+// 解构成顶层 ref：模板里才会自动解包（tilt.xxx 嵌套 Ref 不解包，style 会绑到 Ref 对象上）
+const {
+  cardTransform,
+  parallaxFar,
+  parallaxNear,
+  start: startTilt,
+  stop: stopTilt
+} = useDeviceTilt()
 /** 主题变量 + 顶部/底部安全区，合并为内联 style 字符串 */
 const rootStyle = computed(
   () => `${vars.value}; padding-top: calc(${topInset.value} + 44px); padding-bottom: ${bottomInset.value};`
@@ -55,6 +62,13 @@ function openDetail(roomId: string): void {
 onShow(() => {
   tabbar.go('stats')
   load()
+  // 回到本页才开传感器，并以当前持机姿势重新校零（start 内部有 running 守卫，重复调用安全）
+  startTilt()
+})
+
+// 切走 tab / 进后台就停掉传感器，避免空转耗电
+onHide(() => {
+  stopTilt()
 })
 </script>
 
@@ -62,25 +76,18 @@ onShow(() => {
   <view class="stats-page" :style="rootStyle">
     <BaseNavbar title="战绩" />
 
-    <!-- 临时诊断：确认真机传感器是否出数（验完删掉） -->
-    <text class="stats-page__tilt-debug">
-      传感器={{ tilt.source }} β={{ tilt.lastBeta === null ? '-' : tilt.lastBeta.toFixed(1) }} γ={{
-        tilt.lastGamma === null ? '-' : tilt.lastGamma.toFixed(1)
-      }}
-    </text>
-
     <!-- 整体卡片：hero + 三指标包在一张卡里，随手机晃动（Skyline 实测支持真 3D 透视） -->
-    <view class="stats-page__hero3d" :style="tilt.cardTransform">
-      <view class="stats-page__hero3d__glare" :style="tilt.parallaxFar" />
+    <view class="stats-page__hero3d" :style="cardTransform">
+      <view class="stats-page__hero3d__glare" :style="parallaxFar" />
       <view class="stats-page__hero">
         <view class="stats-page__hero-text">
           <text class="stats-page__hero-title">我的战绩</text>
           <text class="stats-page__hero-sub">总局数 · 胜率 · 累计积分</text>
         </view>
-        <text class="stats-page__hero-emoji" :style="tilt.parallaxNear">🏆</text>
+        <text class="stats-page__hero-emoji" :style="parallaxNear">🏆</text>
       </view>
 
-      <view class="stats-page__summary" :style="tilt.parallaxFar">
+      <view class="stats-page__summary">
         <view class="stats-page__metric stats-page__metric--blue">
           <text class="stats-page__metric-value">{{ totalRounds }}</text>
           <text class="stats-page__metric-label">总局数</text>
@@ -135,13 +142,6 @@ onShow(() => {
   padding: $space-4;
   display: flex;
   flex-direction: column;
-}
-
-/* 临时诊断读数（验完删掉） */
-.stats-page__tilt-debug {
-  margin: $space-2 0;
-  font-size: 20rpx;
-  color: $color-text-3;
 }
 
 /* 整体 3D 卡片：包裹 hero + 三指标，随手机倾斜（真 3D 透视，JS 侧做平滑） */

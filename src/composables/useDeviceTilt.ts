@@ -1,12 +1,14 @@
 /**
  * useDeviceTilt —— 读取设备朝向（DeviceMotion），输出平滑后的"相对倾斜"，驱动"卡片随手机晃动"
  *
- * 首选 wx.startDeviceMotionListening / wx.onDeviceMotionListening：直接给 beta/gamma（单位：度）
- * 两个朝向角，语义就是"手机相对平面的倾斜角"，且已滤掉走动/颠簸的加速度噪声。
+ * uni.startDeviceMotionListening + uni.onDeviceMotionChange（微信同名 wx API 的 uni 封装）：
+ * 回调直接给 beta/gamma（单位：度），语义就是"手机相对平面的倾斜角"，已滤掉走动/颠簸的加速度噪声。
  *   gamma = 绕 Y 轴（左右歪）→ 映射卡片 rotateY
  *   beta  = 绕 X 轴（前后仰）→ 映射卡片 rotateX
  * 以"首次读到时的朝向"做基准（baseBeta/baseGamma），之后只跟**相对倾斜**动：
  * 不管你怎么拿手机，卡片起点都是平的，动了才晃，手感最自然。
+ *
+ * interval 用 'ui'（约 60ms/次）：驱动 UI 足够顺滑，又比 'game'（20ms）省一半以上的 setData。
  *
  * 兜底：旧基础库（<2.3.0）没有 DeviceMotion，退回加速度计 uni.startAccelerometer。
  *
@@ -18,27 +20,40 @@
 import { computed, onMounted, onUnmounted, ref, type Ref } from 'vue'
 
 const G = 9.8
-/** 静态俯仰基线（deg）：即使不晃也保持轻微"卡片向你浮起"的 3D 感 */
-const BASE_X = 6
+/** 静态俯仰基线（deg）：即使不晃也保持"卡片向你浮起"的 3D 感（静止即可见梯形透视） */
+const BASE_X = 0
 /** 透视距离（px）：数值越小形变越明显 */
 const PERSPECTIVE_PX = 900
+
+/**
+ * Skyline 的 transform 不支持 perspective() 函数：直接写
+ * `perspective(...) rotateX(...) rotateY(...)` 会退化成无透视的仿射压缩（视觉上几乎不动）。
+ * 这里在 JS 侧把 P·Rx·Ry 乘好、透视 bake 进 matrix3d（Skyline 支持 matrix3d），
+ * 整卡在所有渲染器下都是真透视 3D。返回 column-major 16 元数组。
+ */
+function tiltMatrix(pitchDeg: number, rollDeg: number): number[] {
+  const a = (pitchDeg * Math.PI) / 180
+  const b = (rollDeg * Math.PI) / 180
+  const ca = Math.cos(a)
+  const sa = Math.sin(a)
+  const cb = Math.cos(b)
+  const sb = Math.sin(b)
+  const p = -1 / PERSPECTIVE_PX
+  // M = P · Rx · Ry，column-major 序列化（与 CSS matrix3d 参数顺序一致）
+  return [
+    cb, sa * sb, -ca * sb, -p * ca * sb,
+    0, ca, sa, p * sa,
+    sb, -sa * cb, ca * cb, p * ca * cb,
+    0, 0, 0, 1
+  ]
+}
 const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(max, v))
 
-type WxGlobal = {
-  startDeviceMotionListening?: (o: {
-    interval?: string
-    success?: () => void
-    fail?: () => void
-  }) => void
-  onDeviceMotionListening?: (cb: (res: { beta?: number; gamma?: number }) => void) => void
-  offDeviceMotionListening?: (cb: (res: { beta?: number; gamma?: number }) => void) => void
-  stopDeviceMotionListening?: () => void
+interface MotionRes {
+  alpha?: number | null
+  beta?: number | null
+  gamma?: number | null
 }
-// 微信小程序运行时 wx 是"裸全局变量"，部分机型（iOS JSCore）没有 globalThis，
-// 故用裸 wx + typeof 守卫取值，避免取不到 / 抛错导致整条传感器失效。
-declare const wx: unknown
-const wxApi: WxGlobal | undefined =
-  typeof wx !== 'undefined' ? (wx as WxGlobal) : undefined
 
 export interface UseDeviceTilt {
   /** 左右倾斜（deg），驱动卡片 rotateY */
@@ -70,7 +85,7 @@ export function useDeviceTilt(maxDeg = 12, sensitivity = 0.8): UseDeviceTilt {
   const active = ref(false)
   const lastBeta = ref<number | null>(null)
   const lastGamma = ref<number | null>(null)
-  const source = ref<'motion' | 'accel' | 'none'>('none')
+  const source = ref<'motion' | 'accel' | 'demo' | 'none'>('none')
 
   let running = false
   let mode: 'motion' | 'accel' | 'none' = 'none'
@@ -103,22 +118,22 @@ export function useDeviceTilt(maxDeg = 12, sensitivity = 0.8): UseDeviceTilt {
   }
 
   /** DeviceMotion 回调：用 beta/gamma（度）相对基准驱动 */
-  const motionHandler = (res: { beta?: number; gamma?: number }): void => {
+  const motionHandler = (res: MotionRes): void => {
     active.value = true
     source.value = 'motion'
-    lastBeta.value = typeof res.beta === 'number' ? res.beta : null
-    lastGamma.value = typeof res.gamma === 'number' ? res.gamma : null
+    const b = typeof res.beta === 'number' && isFinite(res.beta) ? res.beta : null
+    const g = typeof res.gamma === 'number' && isFinite(res.gamma) ? res.gamma : null
+    lastBeta.value = b
+    lastGamma.value = g
     if (!logged) {
       logged = true
       console.log(
         '[useDeviceTilt] mode=motion beta/gamma =',
-        res.beta,
-        res.gamma,
+        b,
+        g,
         '（有数值=传感器已生效，卡片会随手机倾斜）'
       )
     }
-    const b = typeof res.beta === 'number' && isFinite(res.beta) ? res.beta : null
-    const g = typeof res.gamma === 'number' && isFinite(res.gamma) ? res.gamma : null
     if (b !== null) baseBeta = baseBeta === null ? b : baseBeta
     if (g !== null) baseGamma = baseGamma === null ? g : baseGamma
     const targetRoll =
@@ -164,16 +179,20 @@ export function useDeviceTilt(maxDeg = 12, sensitivity = 0.8): UseDeviceTilt {
   function start(): void {
     if (running) return
     running = true
-    if (wxApi && typeof wxApi.startDeviceMotionListening === 'function') {
+    // 基础库 >=2.3.0 才有 DeviceMotion；uni 在 mp-weixin 端直接代理 wx 同名 API
+    if (
+      typeof uni.startDeviceMotionListening === 'function' &&
+      typeof uni.onDeviceMotionChange === 'function'
+    ) {
       mode = 'motion'
       console.log('[useDeviceTilt] 启动 DeviceMotion（beta/gamma）')
-      wxApi.startDeviceMotionListening({
-        interval: 'game',
+      uni.startDeviceMotionListening({
+        interval: 'ui',
         success: (): void => {
-          wxApi.onDeviceMotionListening?.(motionHandler)
+          uni.onDeviceMotionChange(motionHandler)
         },
-        fail: (): void => {
-          console.log('[useDeviceTilt] DeviceMotion 启动失败，退回加速度计')
+        fail: (err): void => {
+          console.log('[useDeviceTilt] DeviceMotion 启动失败，退回加速度计', err)
           // 启动失败 → 退回加速度计
           if (mode === 'motion') startAccelerometer()
         }
@@ -197,16 +216,19 @@ export function useDeviceTilt(maxDeg = 12, sensitivity = 0.8): UseDeviceTilt {
     lastBeta.value = null
     lastGamma.value = null
     source.value = 'none'
-    if (mode === 'motion' && wxApi) {
+    if (mode === 'motion') {
       try {
-        wxApi.offDeviceMotionListening?.(motionHandler)
-        wxApi.stopDeviceMotionListening?.()
+        // 类型包把 off 的回调误标成 GeneralCallbackResult，实际就是注册时的监听函数
+        uni.offDeviceMotionChange(
+          motionHandler as unknown as UniNamespace.OffDeviceMotionChangeCallback
+        )
+        uni.stopDeviceMotionListening({ fail: (): void => {} })
       } catch {
         /* noop */
       }
     } else if (mode === 'accel') {
       uni.offAccelerometerChange(accelHandler)
-      uni.stopAccelerometer()
+      uni.stopAccelerometer({ fail: (): void => {} })
     }
     mode = 'none'
   }
@@ -214,15 +236,16 @@ export function useDeviceTilt(maxDeg = 12, sensitivity = 0.8): UseDeviceTilt {
   onMounted(start)
   onUnmounted(stop)
 
+  // 整卡真 3D：透视已 bake 进 matrix3d（Skyline 不支持 perspective() 函数，直接写会退化成
+  // 无透视的仿射压缩、肉眼几乎不动）。旋转各 *0.5 降一档幅度，静态不仰角（BASE_X=0）。
   const cardTransform = computed(
-    () =>
-      `perspective(${PERSPECTIVE_PX}px) rotateX(${(BASE_X + pitchDeg.value).toFixed(2)}deg) rotateY(${rollDeg.value.toFixed(2)}deg)`
+    () => `transform: matrix3d(${tiltMatrix((BASE_X + pitchDeg.value) * 0.5, rollDeg.value * 0.5).map((n) => n.toFixed(6)).join(',')});`
   )
   const parallaxFar = computed(
     () => `transform: translate(${(-rollDeg.value * 0.9).toFixed(2)}px, ${(-pitchDeg.value * 0.9).toFixed(2)}px);`
   )
   const parallaxNear = computed(
-    () => `transform: translate(${(rollDeg.value * 1.8).toFixed(2)}px, ${(pitchDeg.value * 1.8).toFixed(2)}px);`
+    () => `transform: translate(${(rollDeg.value * 0.4).toFixed(2)}px, ${(pitchDeg.value *0.4).toFixed(2)}px);`
   )
 
   return {

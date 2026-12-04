@@ -1,10 +1,36 @@
 "use strict";
 const common_vendor = require("../common/vendor.js");
 const G = 9.8;
-const BASE_X = 6;
+const BASE_X = 0;
 const PERSPECTIVE_PX = 900;
+function tiltMatrix(pitchDeg, rollDeg) {
+  const a = pitchDeg * Math.PI / 180;
+  const b = rollDeg * Math.PI / 180;
+  const ca = Math.cos(a);
+  const sa = Math.sin(a);
+  const cb = Math.cos(b);
+  const sb = Math.sin(b);
+  const p = -1 / PERSPECTIVE_PX;
+  return [
+    cb,
+    sa * sb,
+    -ca * sb,
+    -p * ca * sb,
+    0,
+    ca,
+    sa,
+    p * sa,
+    sb,
+    -sa * cb,
+    ca * cb,
+    p * ca * cb,
+    0,
+    0,
+    0,
+    1
+  ];
+}
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
-const wxApi = typeof common_vendor.wx$1 !== "undefined" ? common_vendor.wx$1 : void 0;
 function useDeviceTilt(maxDeg = 12, sensitivity = 0.8) {
   const rollDeg = common_vendor.ref(0);
   const pitchDeg = common_vendor.ref(0);
@@ -43,19 +69,19 @@ function useDeviceTilt(maxDeg = 12, sensitivity = 0.8) {
   const motionHandler = (res) => {
     active.value = true;
     source.value = "motion";
-    lastBeta.value = typeof res.beta === "number" ? res.beta : null;
-    lastGamma.value = typeof res.gamma === "number" ? res.gamma : null;
+    const b = typeof res.beta === "number" && isFinite(res.beta) ? res.beta : null;
+    const g = typeof res.gamma === "number" && isFinite(res.gamma) ? res.gamma : null;
+    lastBeta.value = b;
+    lastGamma.value = g;
     if (!logged) {
       logged = true;
       console.log(
         "[useDeviceTilt] mode=motion beta/gamma =",
-        res.beta,
-        res.gamma,
+        b,
+        g,
         "（有数值=传感器已生效，卡片会随手机倾斜）"
       );
     }
-    const b = typeof res.beta === "number" && isFinite(res.beta) ? res.beta : null;
-    const g = typeof res.gamma === "number" && isFinite(res.gamma) ? res.gamma : null;
     if (b !== null)
       baseBeta = baseBeta === null ? b : baseBeta;
     if (g !== null)
@@ -94,17 +120,16 @@ function useDeviceTilt(maxDeg = 12, sensitivity = 0.8) {
     if (running)
       return;
     running = true;
-    if (wxApi && typeof wxApi.startDeviceMotionListening === "function") {
+    if (typeof common_vendor.index.startDeviceMotionListening === "function" && typeof common_vendor.index.onDeviceMotionChange === "function") {
       mode = "motion";
       console.log("[useDeviceTilt] 启动 DeviceMotion（beta/gamma）");
-      wxApi.startDeviceMotionListening({
-        interval: "game",
+      common_vendor.index.startDeviceMotionListening({
+        interval: "ui",
         success: () => {
-          var _a;
-          (_a = wxApi.onDeviceMotionListening) == null ? void 0 : _a.call(wxApi, motionHandler);
+          common_vendor.index.onDeviceMotionChange(motionHandler);
         },
-        fail: () => {
-          console.log("[useDeviceTilt] DeviceMotion 启动失败，退回加速度计");
+        fail: (err) => {
+          console.log("[useDeviceTilt] DeviceMotion 启动失败，退回加速度计", err);
           if (mode === "motion")
             startAccelerometer();
         }
@@ -115,7 +140,6 @@ function useDeviceTilt(maxDeg = 12, sensitivity = 0.8) {
     }
   }
   function stop() {
-    var _a, _b;
     stopDemo();
     running = false;
     sRoll = 0;
@@ -128,28 +152,32 @@ function useDeviceTilt(maxDeg = 12, sensitivity = 0.8) {
     lastBeta.value = null;
     lastGamma.value = null;
     source.value = "none";
-    if (mode === "motion" && wxApi) {
+    if (mode === "motion") {
       try {
-        (_a = wxApi.offDeviceMotionListening) == null ? void 0 : _a.call(wxApi, motionHandler);
-        (_b = wxApi.stopDeviceMotionListening) == null ? void 0 : _b.call(wxApi);
+        common_vendor.index.offDeviceMotionChange(
+          motionHandler
+        );
+        common_vendor.index.stopDeviceMotionListening({ fail: () => {
+        } });
       } catch {
       }
     } else if (mode === "accel") {
       common_vendor.index.offAccelerometerChange(accelHandler);
-      common_vendor.index.stopAccelerometer();
+      common_vendor.index.stopAccelerometer({ fail: () => {
+      } });
     }
     mode = "none";
   }
   common_vendor.onMounted(start);
   common_vendor.onUnmounted(stop);
   const cardTransform = common_vendor.computed(
-    () => `perspective(${PERSPECTIVE_PX}px) rotateX(${(BASE_X + pitchDeg.value).toFixed(2)}deg) rotateY(${rollDeg.value.toFixed(2)}deg)`
+    () => `transform: matrix3d(${tiltMatrix((BASE_X + pitchDeg.value) * 0.5, rollDeg.value * 0.5).map((n) => n.toFixed(6)).join(",")});`
   );
   const parallaxFar = common_vendor.computed(
     () => `transform: translate(${(-rollDeg.value * 0.9).toFixed(2)}px, ${(-pitchDeg.value * 0.9).toFixed(2)}px);`
   );
   const parallaxNear = common_vendor.computed(
-    () => `transform: translate(${(rollDeg.value * 1.8).toFixed(2)}px, ${(pitchDeg.value * 1.8).toFixed(2)}px);`
+    () => `transform: translate(${(rollDeg.value * 0.4).toFixed(2)}px, ${(pitchDeg.value * 0.4).toFixed(2)}px);`
   );
   return {
     rollDeg,
