@@ -94,7 +94,7 @@ async function onCreateRoom(): Promise<void> {
   }
   busy.value = true
   try {
-    const res = await createRoom({ title: '打牌局', memberLimit: 8 })
+    const res = await createRoom({ memberLimit: 8 })
     // 创建接口已将房主加入第 1 个座位；开发环境也会同时补齐 mock 成员，不要再次加入。
     await goRoom(res.roomId)
   } catch {
@@ -196,7 +196,7 @@ onShow(async () => {
             <text class="hero-sub">散场一键算清谁给谁</text>
           </view>
           <view class="hero-art">
-            <view class="hero-disc"><image src="/static/design/hero-table.png" mode="aspectFill" /></view>
+            <image class="hero-illustration" src="/static/design/hero-table.png" mode="aspectFit" />
             <view class="hero-net"><text>我的净额</text><text class="hero-net-value">{{ scoreLabel(activeRooms[0]?.myNetCent ?? 0) }}</text></view>
             <view class="hero-live">
               <view class="avatar-stack">
@@ -229,7 +229,7 @@ onShow(async () => {
           <open-container v-for="(r, i) in displayRooms" :key="r.roomId" class="room-open-container" closed-color="#ffffff" :closed-elevation="2" :closed-border-radius="24" open-color="#f5f6f8" :open-elevation="0" :open-border-radius="0" transition-type="fade" :transition-duration="300" @tap="openRoomCard(r)">
           <view class="room-card card">
             <view class="playing-card" :class="i % 2 ? 'red' : ''"><text>{{ i % 2 ? 'Q' : 'A' }}</text><text>{{ i % 2 ? '♦' : '♠' }}</text><text class="bold">{{ i % 2 ? '♦' : '♠' }}</text></view>
-            <view class="room-main"><view class="room-title-line"><text class="room-title">{{ r.title }}</text><text :class="['badge', r.status === 'active' ? 'live' : 'done']">{{ r.status === 'active' ? '进行中' : '已结算' }}</text></view><view class="room-meta"><text>{{ r.code }} · {{ r.status === 'active' ? `第 ${r.round} 局` : `共 ${r.round} 局` }}</text><view class="room-members-stack"><image v-for="(member, memberIndex) in (r.members || [])" :key="member.openId" :src="member.avatarUrl || `/static/design/avatar-${['a','b','c','d'][memberIndex % 4]}.png`" /></view></view></view>
+            <view class="room-main"><view class="room-title-line"><text class="room-title">{{ r.title }}</text><text :class="['badge', r.status === 'active' ? 'live' : 'done']">{{ r.status === 'active' ? '进行中' : '已结算' }}</text></view><view class="room-meta"><text>{{ r.code }}{{ r.status === 'active' ? '' : ` · 共 ${r.round} 局` }}</text><view class="room-members-stack"><image v-for="(member, memberIndex) in (r.members || [])" :key="member.openId" :src="member.avatarUrl || `/static/design/avatar-${['a','b','c','d'][memberIndex % 4]}.png`" /></view></view></view>
             <view class="room-score"><text :class="['room-net', r.myNetCent > 0 ? 'pos' : r.myNetCent < 0 ? 'neg' : 'zero']">{{ scoreLabel(r.myNetCent) }}</text><text class="room-score-cap">{{ r.status === 'active' ? '我的净额' : '已结清' }}</text></view><text class="chevron">›</text>
           </view>
           </open-container>
@@ -459,20 +459,19 @@ onShow(async () => {
 
 .home-scroll { flex:1; height:0; min-height:calc(100vh - 176rpx); }
 .home-content { padding:0 32rpx 24rpx; }
-.hero { display:flex; align-items:center; justify-content:space-between; padding:16rpx 8rpx 24rpx; }
-.hero-copy { flex:1; min-width:0; padding-right:10rpx; }
+.hero { position:relative; min-height:300rpx; display:block; padding:16rpx 8rpx 24rpx; }
+.hero-copy { position:relative; z-index:2; width:100%; box-sizing:border-box; padding-right:0; }
 .hero-title { display:block; font-size:50rpx; line-height:1.34; font-weight:800; letter-spacing:1rpx; color:#1a1d24; }
 .hero-mark { background:linear-gradient(to top,rgba(43,109,232,.3) 0 38%,transparent 38%); }
 .hero-sub { display:block; margin-top:14rpx; font-size:24rpx; line-height:1.6; color:#52586a; }
 .hero-sub + .hero-sub { margin-top:4rpx; }
-.hero-art { position:relative; flex:none; width:276rpx; height:276rpx; }
-.hero-disc { width:100%;height:100%;border-radius:50%;background:#fff;box-shadow:0 16rpx 48rpx rgba(43,109,232,.14);overflow:hidden; }
-.hero-disc image { width:100%;height:100%;transform:scale(1.28); }
-.hero-net { position:absolute;right:-12rpx;top:-8rpx;padding:12rpx 20rpx;background:#1a1d24;color:#fff;border-radius:24rpx;font-size:26rpx;font-weight:700;box-shadow:0 12rpx 32rpx rgba(26,29,36,.18); }
+.hero-art { position:absolute; z-index:1; right:-80rpx; top:0; width:440rpx; height:280rpx; pointer-events:none; }
+.hero-illustration { position:absolute; left:-20rpx; top:-42rpx; width:450rpx; height:380rpx; }
+.hero-net { position:absolute;right:70rpx;top:-8rpx;padding:12rpx 20rpx;background:#1a1d24;color:#fff;border-radius:24rpx;font-size:26rpx;font-weight:700;box-shadow:0 12rpx 32rpx rgba(26,29,36,.18); }
 .hero-net text { display:block; }
 .hero-net text:first-child { font-size:18rpx;font-weight:400;opacity:.75; }
 .hero-net-value { color:#7af0b6; }
-.hero-live { position:absolute;left:-60rpx;bottom:-8rpx;display:flex;align-items:center;gap:10rpx;padding:10rpx 20rpx 10rpx 12rpx;background:#fff;border-radius:999rpx;box-shadow:0 8rpx 28rpx rgba(26,29,36,.1);font-size:22rpx;color:#52586a;white-space:nowrap; }
+.hero-live { position:absolute;left:-60rpx;bottom:5rpx;display:flex;align-items:center;gap:10rpx;padding:10rpx 20rpx 10rpx 12rpx;background:#fff;border-radius:999rpx;box-shadow:0 8rpx 28rpx rgba(26,29,36,.1);font-size:22rpx;color:#52586a;white-space:nowrap;transform:translateX(50%); }
 .hero-live .bold { color:#1a1d24; }
 .avatar-stack { display:flex;align-items:center; }
 .avatar-stack image { width:36rpx;height:36rpx;border:3rpx solid white;border-radius:50%;margin-left:-12rpx; }

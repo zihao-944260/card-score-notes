@@ -141,7 +141,7 @@ onShow(async () => {
           <open-container v-for="(r, i) in displayRooms" :key="r.roomId" class="history-open-container" closed-color="#ffffff" :closed-elevation="2" :closed-border-radius="24" open-color="#f5f6f8" :open-elevation="0" :open-border-radius="0" transition-type="fade" :transition-duration="300" @tap="openRoom(r)">
           <view class="history-room card">
             <view class="playing-card" :class="i % 2 ? 'red' : ''"><text>{{ i % 2 ? 'Q' : 'A' }}</text><text>{{ i % 2 ? '♦' : '♠' }}</text><text class="bold">{{ i % 2 ? '♦' : '♠' }}</text></view>
-            <view class="history-room-main"><view class="room-title-line"><text class="history-room-title">{{ r.title }}</text><text :class="['badge', r.status === 'active' ? 'live' : 'done']">{{ r.status === 'active' ? '进行中' : '已结算' }}</text></view><text class="history-room-meta">{{ r.code }} · {{ r.status === 'active' ? `第 ${r.round} 局` : `共 ${r.round} 局` }}</text></view>
+            <view class="history-room-main"><view class="room-title-line"><text class="history-room-title">{{ r.title }}</text><text :class="['badge', r.status === 'active' ? 'live' : 'done']">{{ r.status === 'active' ? '进行中' : '已结算' }}</text></view><text class="history-room-meta">{{ r.code }}{{ r.status === 'active' ? '' : ` · 共 ${r.round} 局` }}</text></view>
             <view class="history-room-side"><text :class="['history-net', r.myNetCent > 0 ? 'pos' : r.myNetCent < 0 ? 'neg' : 'zero']">{{ formatScore(r.myNetCent) }}</text><text class="history-net-label">{{ r.status === 'active' ? '我的净额' : '已结清' }}</text></view><text class="chevron">›</text>
           </view>
           </open-container>

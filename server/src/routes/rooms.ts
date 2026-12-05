@@ -8,6 +8,7 @@ import { Router } from 'express'
 import { authMiddleware, getOpenId } from '../auth/middleware'
 import { getPrisma } from '../db/prisma'
 import { broadcastToRoom } from '../ws/roomChannel'
+import { generateRoomTitle } from '../utils/roomTitle'
 
 export const roomRouter = Router()
 
@@ -45,7 +46,7 @@ roomRouter.post('/', authMiddleware, async (req, res) => {
       data: {
         code,
         ownerOpenId: openId,
-        title: body.title || '',
+        title: generateRoomTitle(),
         unitCent: body.unitCent ?? 0,
         memberLimit: Math.min(Number(body.memberLimit ?? 8), 8)
       }
