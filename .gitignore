@@ -1,0 +1,14 @@
+# ── 密钥 / 本地环境（.env 含 AppSecret 等，绝不入库）──
+.env
+.env.*
+!.env.example
+
+# ── 依赖 ──
+node_modules/
+
+# ── uni-app 构建产物 ──
+dist/
+
+# ── 日志 & 临时截图 ──
+*.log
+.tmp-*.png
