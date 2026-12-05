@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 首页（tab）：开房间 / 进房三入口（输房号·扫码·分享卡片）/ 我的房间列表 / 房间设置入口
+ * 首页（tab）：开房间 / 加入房间 / 我的房间列表
  */
 import { onShow, onLoad } from '@dcloudio/uni-app'
 import { ref, computed } from 'vue'
@@ -9,8 +9,8 @@ import { useThemeVars } from '@/composables/useThemeVars'
 import { useSafeInset } from '@/composables/useSafeInset'
 import { ensureAuth } from '@/composables/useAuth'
 import { useCardStore } from '@/stores/card'
-import { createRoom, joinRoom, getMyRooms } from '@/api/card'
-import RoomSettingsSheet from '@/components/card/RoomSettingsSheet/index.vue'
+import { formatScore } from '@/utils/format'
+import { createRoom, joinRoom, getMyRooms, getRoomState } from '@/api/card'
 import BaseTabBar from '@/components/base/BaseTabBar/index.vue'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 
@@ -20,6 +20,9 @@ interface MyRoomItem {
   title: string
   status: string
   round: number
+  myNetCent: number
+  ownerOpenId?: string
+  members?: Array<{ openId: string; avatarUrl?: string; nickName: string }>
 }
 
 const { vars } = useThemeVars()
@@ -33,8 +36,32 @@ const card = useCardStore()
 
 const codeInput = ref('')
 const busy = ref(false)
+const roomsLoaded = ref(false)
+const joinVisible = ref(false)
+const joinInputFocused = ref(false)
 const myRooms = ref<MyRoomItem[]>([])
-const settingsVisible = ref(false)
+const activeRooms = computed(() => myRooms.value.filter((r) => r.status === 'active'))
+const closedRooms = computed(() => myRooms.value.filter((r) => r.status !== 'active'))
+const displayRooms = computed(() => [...myRooms.value].sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active')))
+
+function scoreLabel(netCent: number): string {
+  return formatScore(netCent)
+}
+
+function closeJoinModal(): void {
+  joinVisible.value = false
+  joinInputFocused.value = false
+  codeInput.value = ''
+}
+
+function openJoinModal(): void {
+  codeInput.value = ''
+  joinInputFocused.value = false
+  joinVisible.value = true
+  setTimeout(() => {
+    if (joinVisible.value) joinInputFocused.value = true
+  }, 80)
+}
 
 async function goRoom(roomId: string): Promise<void> {
   uni.navigateTo({ url: `/pages/room/index?roomId=${roomId}` })
@@ -43,11 +70,16 @@ async function goRoom(roomId: string): Promise<void> {
 async function onCreateRoom(): Promise<void> {
   if (busy.value) return
   if (!(await ensureAuth())) return
+  if (!roomsLoaded.value) await loadMyRooms()
+  const ownedActiveRoom = activeRooms.value.find((room) => room.ownerOpenId === card.authOpenId)
+  if (ownedActiveRoom) {
+    await goRoom(ownedActiveRoom.roomId)
+    return
+  }
   busy.value = true
   try {
-    const res = await createRoom({ title: '打牌局' })
-    // 创建者即房主，加入占座
-    await joinRoom({ roomId: res.roomId })
+    const res = await createRoom({ title: '打牌局', memberLimit: 8 })
+    // 创建接口已将房主加入第 1 个座位；开发环境也会同时补齐 mock 成员，不要再次加入。
     await goRoom(res.roomId)
   } catch {
     // toast 已处理
@@ -67,6 +99,7 @@ async function onJoinByCode(): Promise<void> {
   busy.value = true
   try {
     const res = await joinRoom({ code })
+    closeJoinModal()
     await goRoom(res.roomId)
   } catch {
     // 房号不存在等 → toast 已处理
@@ -108,14 +141,17 @@ function handleShareEntry(query?: Record<string, string | undefined>): void {
 async function loadMyRooms(): Promise<void> {
   if (!(await ensureAuth())) return
   try {
-    myRooms.value = await getMyRooms()
+    const rooms = await getMyRooms()
+    myRooms.value = await Promise.all(rooms.map(async (room) => {
+      try {
+        const state = await getRoomState(room.roomId, undefined, true)
+        return { ...room, ownerOpenId: state.ownerOpenId, members: state.members.slice(0, 8) }
+      } catch { return room }
+    }))
+    roomsLoaded.value = true
   } catch {
     // ignore
   }
-}
-
-function openSettings(): void {
-  settingsVisible.value = true
 }
 
 onLoad((query) => {
@@ -132,74 +168,64 @@ onShow(async () => {
   <view class="home-page" :style="rootStyle">
     <BaseNavbar title="打牌记账" />
 
-    <!-- 顶部 CTA 区 -->
-    <view class="home-page__cta">
-      <view class="home-page__cta-card home-page__cta-card--primary" @tap="onCreateRoom">
-        <view class="home-page__cta-hero">
-          <text class="home-page__cta-title">{{ busy ? '创建中…' : '开房间' }}</text>
-          <text class="home-page__cta-desc">创建 4 位房号，邀请好友开打</text>
+    <scroll-view class="home-scroll" scroll-y :show-scrollbar="false">
+      <view class="home-content">
+    <view class="home-fixed">
+        <view class="hero">
+          <view class="hero-copy">
+            <text class="hero-title">开一桌，</text>
+            <text class="hero-title"><text class="hero-mark">每一分都算清</text>。</text>
+            <text class="hero-sub">进房间，点头像记分</text>
+            <text class="hero-sub">散场一键算清谁给谁</text>
+          </view>
+          <view class="hero-art">
+            <view class="hero-disc"><image src="/static/design/hero-table.png" mode="aspectFill" /></view>
+            <view class="hero-net"><text>我的净额</text><text class="hero-net-value">{{ scoreLabel(activeRooms[0]?.myNetCent ?? 0) }}</text></view>
+            <view class="hero-live">
+              <view class="avatar-stack">
+                <image v-for="avatar in ['avatar-b.png','avatar-c.png','avatar-d.png']" :key="avatar" :src="`/static/design/${avatar}`" />
+              </view>
+              <text><text class="bold">牌友</text>记分中</text>
+            </view>
+          </view>
         </view>
-        <text class="home-page__cta-emoji">🏆</text>
-      </view>
+
+        <view class="create-room" @tap="onCreateRoom">
+          <view class="create-plus"><text>＋</text></view>
+          <view class="create-copy"><text class="create-title">{{ busy ? '创建中…' : '开房间' }}</text><text class="create-sub">生成 4 位房号，发给朋友</text></view>
+          <view class="create-arrow">→</view>
+        </view>
+
+        <view class="join-room card">
+          <view class="join-icon"><text>#</text></view>
+          <view class="join-label"><text class="join-title">加入房间</text><text class="join-sub-input">输入 4 位房号</text></view>
+          <view class="scan-button" @tap="onScan"><view class="scan-glyph"><view /><view /><view /><view /></view></view>
+          <view class="join-button" @tap="openJoinModal"><text>进房</text><text class="join-button-arrow">→</text></view>
+        </view>
+
     </view>
 
-    <!-- 进房三入口 -->
-    <view class="home-page__entry">
-      <text class="home-page__entry-title">进房</text>
-      <view class="home-page__entry-row">
-        <input
-          v-model="codeInput"
-          class="home-page__code-input"
-          maxlength="4"
-          type="number"
-          placeholder="4 位房号"
-        />
-        <view class="home-page__entry-btn" @tap="onJoinByCode">
-          <text class="home-page__entry-btn-text">进房</text>
-        </view>
-      </view>
-      <view class="home-page__entry-row home-page__entry-row--sub">
-        <view class="home-page__entry-btn home-page__entry-btn--ghost" @tap="onScan">
-          <text class="home-page__entry-btn-text">扫码进房</text>
-        </view>
-        <text class="home-page__entry-hint">或从好友分享卡片直接进</text>
+    <view class="home-rooms">
+      <view class="section-head"><text>我的房间</text><text class="room-count">进行中 <text class="bold">{{ activeRooms.length }}</text> · 已结算 <text class="bold">{{ closedRooms.length }}</text></text></view>
+      <view class="home-room-list">
+          <view v-if="myRooms.length === 0" class="room-empty card"><text>还没有房间，开一局吧</text></view>
+          <view v-for="(r, i) in displayRooms" :key="r.roomId" class="room-card card" @tap="goRoom(r.roomId)">
+            <view class="playing-card" :class="i % 2 ? 'red' : ''"><text>{{ i % 2 ? 'Q' : 'A' }}</text><text>{{ i % 2 ? '♦' : '♠' }}</text><text class="bold">{{ i % 2 ? '♦' : '♠' }}</text></view>
+            <view class="room-main"><view class="room-title-line"><text class="room-title">{{ r.title }}</text><text :class="['badge', r.status === 'active' ? 'live' : 'done']">{{ r.status === 'active' ? '进行中' : '已结算' }}</text></view><view class="room-meta"><text>{{ r.code }} · {{ r.status === 'active' ? `第 ${r.round} 局` : `共 ${r.round} 局` }}</text><view class="room-members-stack"><image v-for="(member, memberIndex) in (r.members || [])" :key="member.openId" :src="member.avatarUrl || `/static/design/avatar-${['a','b','c','d'][memberIndex % 4]}.png`" /></view></view></view>
+            <view class="room-score"><text :class="['room-net', r.myNetCent > 0 ? 'pos' : r.myNetCent < 0 ? 'neg' : 'zero']">{{ scoreLabel(r.myNetCent) }}</text><text class="room-score-cap">{{ r.status === 'active' ? '我的净额' : '已结清' }}</text></view><text class="chevron">›</text>
+          </view>
       </view>
     </view>
-
-    <!-- 我的房间列表 -->
-    <view class="home-page__rooms">
-      <text class="home-page__rooms-title">我的房间</text>
-      <view v-if="myRooms.length === 0" class="home-page__empty">
-        <text class="home-page__empty-text">暂无房间，开一局吧</text>
+    <view class="home-foot">ⓘ　仅作记账 · 不涉及真实资金</view>
+    <view class="home-tabbar-space" />
       </view>
-      <view
-        v-for="r in myRooms"
-        :key="r.roomId"
-        class="home-room-cell"
-        @tap="goRoom(r.roomId)"
-      >
-        <view class="home-room-cell__left">
-          <text class="home-room-cell__title">{{ r.title }}</text>
-          <text class="home-room-cell__sub">房号 {{ r.code }} · 第 {{ r.round }} 局</text>
-        </view>
-        <text :class="['home-room-cell__status', r.status === 'active' ? 'on' : 'off']">
-          {{ r.status === 'active' ? '进行中' : '已归档' }}
-        </text>
-      </view>
-    </view>
+    </scroll-view>
 
-    <!-- 底部房间设置入口 -->
-    <view class="home-page__settings" @tap="openSettings">
-      <text class="home-page__settings-text">房间设置</text>
-      <text class="home-page__settings-arrow">›</text>
-    </view>
-
-    <!-- 房间设置浮层 -->
-    <RoomSettingsSheet :visible="settingsVisible" @close="settingsVisible = false" />
-
-    <!-- 底部导航占位 + 自绘 tabBar -->
-    <view class="home-page__tabbar-space" />
+    <!-- 悬浮底部导航，沿用现有组件 -->
     <BaseTabBar active="home" />
+    <view v-if="joinVisible" class="join-overlay" @tap.self="closeJoinModal">
+      <view class="join-sheet" @tap.stop><view class="join-grabber"/><view class="join-sheet-close" @tap.stop="closeJoinModal">×</view><text class="join-sheet-title">加入房间</text><text class="join-sheet-desc">输入朋友分享的 4 位房间号</text><view class="join-digits"><view v-for="i in 4" :key="i" :class="['join-digit', { active: codeInput.length === i - 1 && joinInputFocused }]"><text>{{ codeInput[i - 1] || '' }}</text></view><input v-model="codeInput" class="join-hidden-input" type="number" maxlength="4" :focus="joinInputFocused" @focus="joinInputFocused = true" @input="joinInputFocused = true"/></view><text class="join-sheet-hint">房间号由 4 位数字组成</text><view :class="['join-submit', { enabled: codeInput.length === 4 }]" @tap.stop="onJoinByCode">加入房间　→</view></view>
+    </view>
   </view>
 </template>
 
@@ -393,4 +419,90 @@ onShow(async () => {
 .home-page__tabbar-space {
   height: calc(#{$tabbar-height} + #{$tabbar-bottom-gap});
 }
+
+.home-page { background: $color-bg-page; }
+.home-page__hero { display:flex; align-items:center; justify-content:space-between; padding: 8rpx 4rpx 24rpx; }
+.home-page__hero-copy { flex:1; min-width:0; padding-right:8rpx; }
+.home-page__hero-title { display:block; font-size:42rpx; line-height:1.35; font-weight:800; color:$color-text-1; }
+.home-page__hero-mark { color:$color-primary; }
+.home-page__hero-sub { display:block; margin-top:14rpx; font-size:$font-xs; line-height:1.6; color:$color-text-2; }
+.home-page__hero-art { flex:none; width:240rpx; height:240rpx; border-radius:50%; background:#fff; box-shadow:0 12rpx 36rpx rgba(43,109,232,.14); }
+.home-page__cta { margin-bottom:20rpx; }
+.home-page__cta-card--primary { min-height:176rpx; padding:0 32rpx; background:linear-gradient(120deg,#2b6de8,#4a86f0); border-radius:40rpx; box-shadow:0 16rpx 44rpx rgba(43,109,232,.24); }
+.home-page__cta-title { font-size:40rpx; }
+.home-page__cta-emoji { font-size:82rpx; }
+.home-page__entry,.home-page__rooms,.home-page__settings { border-radius:32rpx; box-shadow:0 4rpx 16rpx rgba(26,29,36,.04); margin-bottom:20rpx; padding:28rpx; }
+.home-page__entry-title,.home-page__rooms-title { font-size:32rpx; font-weight:700; margin-bottom:20rpx; }
+.home-page__entry-btn { background:#2b6de8; box-shadow:none; min-height:72rpx; }
+.home-page__entry-btn--ghost { background:#fff; border:2rpx solid #ebedf2; }
+.home-page__entry-btn--ghost .home-page__entry-btn-text { color:#52586a; }
+.home-room-cell { background:#fff; border:1rpx solid #ebedf2; border-radius:24rpx; }
+
+.home-scroll { flex:1; height:0; min-height:calc(100vh - 176rpx); }
+.home-content { padding:0 0 24rpx; }
+.hero { display:flex; align-items:center; justify-content:space-between; padding:16rpx 8rpx 24rpx; }
+.hero-copy { flex:1; min-width:0; padding-right:10rpx; }
+.hero-title { display:block; font-size:50rpx; line-height:1.34; font-weight:800; letter-spacing:1rpx; color:#1a1d24; }
+.hero-mark { background:linear-gradient(to top,rgba(43,109,232,.3) 0 38%,transparent 38%); }
+.hero-sub { display:block; margin-top:14rpx; font-size:24rpx; line-height:1.6; color:#52586a; }
+.hero-art { position:relative; flex:none; width:276rpx; height:276rpx; }
+.hero-disc { width:100%;height:100%;border-radius:50%;background:#fff;box-shadow:0 16rpx 48rpx rgba(43,109,232,.14);overflow:hidden; }
+.hero-disc image { width:100%;height:100%;transform:scale(1.28); }
+.hero-net { position:absolute;right:-12rpx;top:-8rpx;padding:12rpx 20rpx;background:#1a1d24;color:#fff;border-radius:24rpx;font-size:26rpx;font-weight:700;box-shadow:0 12rpx 32rpx rgba(26,29,36,.18); }
+.hero-net text { display:block; }
+.hero-net text:first-child { font-size:18rpx;font-weight:400;opacity:.75; }
+.hero-net-value { color:#7af0b6; }
+.hero-live { position:absolute;left:-60rpx;bottom:-8rpx;display:flex;align-items:center;gap:10rpx;padding:10rpx 20rpx 10rpx 12rpx;background:#fff;border-radius:999rpx;box-shadow:0 8rpx 28rpx rgba(26,29,36,.1);font-size:22rpx;color:#52586a;white-space:nowrap; }
+.hero-live .bold { color:#1a1d24; }
+.avatar-stack { display:flex;align-items:center; }
+.avatar-stack image { width:36rpx;height:36rpx;border:3rpx solid white;border-radius:50%;margin-left:-12rpx; }
+.avatar-stack image:first-child { margin-left:0; }
+.create-room { display:flex;align-items:center;gap:28rpx;height:176rpx;padding:0 36rpx;border-radius:40rpx;background:linear-gradient(120deg,#2b6de8,#4a86f0);color:#fff;box-shadow:0 16rpx 44rpx rgba(43,109,232,.28); }
+.create-plus { width:92rpx;height:92rpx;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;color:#2b6de8;font-size:60rpx;font-weight:300; }
+.create-copy { flex:1;display:flex;flex-direction:column; }
+.create-title { font-size:40rpx;font-weight:700;letter-spacing:1rpx; }
+.create-sub { margin-top:6rpx;font-size:24rpx;opacity:.84; }
+.create-arrow { width:64rpx;height:64rpx;border-radius:50%;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;font-size:36rpx; }
+.card { background:#fff;border-radius:40rpx;box-shadow:0 4rpx 16rpx rgba(0,0,0,.04); }
+.join-room { position:relative;display:flex;align-items:center;gap:20rpx;height:120rpx;margin-top:20rpx;padding:0 20rpx 0 28rpx;overflow:hidden; }
+.join-icon { width:68rpx;height:68rpx;flex:none;border-radius:20rpx;background:#eaf1fe;color:#2b6de8;display:flex;align-items:center;justify-content:center;font-size:40rpx; }
+.join-label { flex:1;min-width:0;display:flex;flex-direction:column;gap:2rpx; }
+.join-title { font-size:30rpx;font-weight:600;color:#1a1d24; }
+.join-sub-input { width:100%;height:34rpx;font-size:22rpx;color:#52586a;line-height:34rpx; }
+.scan-button,.join-button { flex:none;height:80rpx;border-radius:999rpx;display:flex;align-items:center;justify-content:center; }
+.scan-button { width:80rpx;background:#f2f3f5;color:#1a1d24;font-size:36rpx; }
+.join-button { width:120rpx;gap:8rpx;background:#2b6de8;color:#fff;font-size:26rpx;font-weight:600; }
+.join-button-arrow {font-size:28rpx;line-height:1;}
+.section { margin-top:36rpx; }
+.section-head { display:flex;align-items:baseline;justify-content:space-between;padding:0 8rpx 20rpx;font-size:36rpx;font-weight:700;color:#1a1d24; }
+.room-count { font-size:22rpx;font-weight:400;color:#8a8f99; }.room-count .bold {color:#52586a;font-weight:600;}
+.room-card { display:flex;align-items:center;gap:20rpx;padding:24rpx;margin-bottom:20rpx; }
+.playing-card { position:relative;flex:none;width:88rpx;height:88rpx;border:2rpx solid #1a1d24;border-radius:14rpx;color:#1a1d24;background:#fff;font-family:Georgia,serif;padding:6rpx 8rpx;box-shadow:0 4rpx 10rpx rgba(26,29,36,.1); }
+.playing-card.red { color:#e8544b;border-color:#e8544b; }.playing-card text:first-child {display:block;font-size:20rpx;font-weight:700;line-height:1;}.playing-card text:nth-child(2) {display:block;font-size:16rpx;line-height:1.1;}.playing-card .bold {position:absolute;right:8rpx;bottom:4rpx;font-size:28rpx;}
+.room-main { flex:1;min-width:0; }.room-title-line {display:flex;align-items:center;gap:14rpx;}.room-title {font-size:30rpx;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}.badge {display:inline-flex;align-items:center;gap:6rpx;padding:4rpx 16rpx;border-radius:12rpx;font-size:22rpx;white-space:nowrap;}.badge.live {background:#e9f7f0;color:#2bb673;}.badge.live:before {content:'';width:12rpx;height:12rpx;border-radius:50%;background:#2bb673;}.badge.done {background:#f2f3f5;color:#52586a;}
+.room-meta {display:flex;align-items:center;justify-content:space-between;gap:8rpx;margin-top:14rpx;font-size:22rpx;color:#8a8f99;}.room-members-stack {display:flex;align-items:center;flex:none;}.room-members-stack image {width:40rpx;height:40rpx;border:3rpx solid #fff;border-radius:50%;margin-left:-14rpx;}.room-members-stack image:first-child {margin-left:0;}.room-score {flex:none;text-align:right;}.room-net {font-size:36rpx;font-weight:700;line-height:1.1;}.room-score-cap {display:block;margin-top:6rpx;font-size:20rpx;color:#8a8f99;}.pos {color:#2bb673;}.neg {color:#e8544b;}.zero {color:#8a8f99;}.chevron {flex:none;color:#c3c7cf;font-size:36rpx;}
+.room-empty { padding:36rpx;text-align:center;color:#8a8f99;font-size:24rpx; }
+.home-foot {display:flex;justify-content:center;align-items:center;margin-top:28rpx;color:#8a8f99;font-size:20rpx;}.home-tabbar-space {height:160rpx;flex:none;}
+.home-page {height:100vh;min-height:100vh;padding-left:32rpx;padding-right:32rpx;box-sizing:border-box;overflow:hidden;}
+.home-scroll {flex:1;min-height:0;height:0;}
+.home-content {min-height:100%;display:flex;flex-direction:column;}
+.home-fixed {flex:none;}
+.home-rooms {flex:none;min-height:0;display:flex;flex-direction:column;margin-top:24rpx;}
+.home-rooms>.section-head {flex:none;padding-bottom:16rpx;}
+.home-room-list {padding-bottom:0;}
+.home-foot {flex:none;height:34rpx;margin-top:20rpx;margin-bottom:0;}
+.home-tabbar-space {height:180rpx;flex:none;}
+.join-icon text {font-size:42rpx;font-weight:600;line-height:1;}
+.scan-glyph {position:relative;width:34rpx;height:34rpx;}
+.scan-glyph view {position:absolute;width:9rpx;height:9rpx;border-color:#52586a;border-style:solid;box-sizing:border-box;}
+.scan-glyph view:nth-child(1) {left:0;top:0;border-width:3rpx 0 0 3rpx;}
+.scan-glyph view:nth-child(2) {right:0;top:0;border-width:3rpx 3rpx 0 0;}
+.scan-glyph view:nth-child(3) {left:0;bottom:0;border-width:0 0 3rpx 3rpx;}
+.scan-glyph view:nth-child(4) {right:0;bottom:0;border-width:0 3rpx 3rpx 0;}
+.scan-glyph:after {content:'';position:absolute;left:4rpx;right:4rpx;top:16rpx;height:3rpx;background:#52586a;border-radius:3rpx;}
+.home-room-list .playing-card {width:56rpx;height:82rpx;border-radius:10rpx;padding:5rpx 6rpx;}
+.home-room-list .playing-card text:first-child {font-size:18rpx;}
+.home-room-list .playing-card text:nth-child(2) {font-size:14rpx;}
+.home-room-list .playing-card .bold {right:5rpx;bottom:3rpx;font-size:22rpx;}
+.join-sheet {position:relative;width:100%;box-sizing:border-box;padding:32rpx 40rpx calc(40rpx + env(safe-area-inset-bottom));border-radius:36rpx 36rpx 0 0;background:#fff;display:flex;flex-direction:column;}.join-overlay {position:fixed;top:0;right:0;bottom:0;left:0;width:100%;height:100%;box-sizing:border-box;z-index:100;background:rgba(15,20,32,.42);display:flex;align-items:flex-end;}.join-grabber {align-self:center;width:72rpx;height:8rpx;border-radius:99rpx;background:#d9dce2;margin-bottom:36rpx;}.join-sheet-close {position:absolute;z-index:5;right:40rpx;top:64rpx;width:64rpx;height:64rpx;border-radius:50%;background:#f2f3f5;color:#1a1d24;font-size:48rpx;line-height:58rpx;text-align:center;}.join-sheet-title {font-size:40rpx;line-height:1.3;font-weight:800;color:#1a1d24;margin-top:12rpx;}.join-sheet-desc,.join-sheet-hint {font-size:26rpx;color:#8a8f99;margin-top:16rpx;}.join-digits {position:relative;display:flex;justify-content:space-between;gap:20rpx;margin-top:52rpx;}.join-digit {flex:1;height:132rpx;border:2rpx solid #dfe2e8;border-radius:24rpx;display:flex;align-items:center;justify-content:center;font-size:48rpx;color:#1a1d24;}.join-digit.active {border-color:#2b6de8;}.join-sheet-hint {margin-top:28rpx;}.join-hidden-input {position:absolute;inset:0;width:100%;height:100%;z-index:2;opacity:0;}.join-submit {height:104rpx;margin-top:52rpx;border-radius:28rpx;background:#e8e9ec;color:#9b9da3;display:flex;align-items:center;justify-content:center;font-size:32rpx;font-weight:700;}.join-submit.enabled {background:#2b6de8;color:#fff;box-shadow:0 12rpx 24rpx rgba(43,109,232,.22);}
 </style>

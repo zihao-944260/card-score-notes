@@ -2,7 +2,7 @@
 /**
  * 战绩（tab）：总局数 / 胜率 / 累计积分 + 局列表
  */
-import { onShow, onHide } from '@dcloudio/uni-app'
+import { onShow } from '@dcloudio/uni-app'
 import { ref, computed } from 'vue'
 import { useTabBarStore } from '@/stores/tabbar'
 import { useThemeVars } from '@/composables/useThemeVars'
@@ -10,21 +10,12 @@ import { useSafeInset } from '@/composables/useSafeInset'
 import { ensureAuth } from '@/composables/useAuth'
 import { useCardStore } from '@/stores/card'
 import { getMyStats } from '@/api/card'
-import { formatSignedMoney } from '@/utils/format'
+import { formatScore, formatDateTime } from '@/utils/format'
 import BaseTabBar from '@/components/base/BaseTabBar/index.vue'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
-import { useDeviceTilt } from '@/composables/useDeviceTilt'
 
 const { vars } = useThemeVars()
 const { topInset, bottomInset } = useSafeInset()
-// 解构成顶层 ref：模板里才会自动解包（tilt.xxx 嵌套 Ref 不解包，style 会绑到 Ref 对象上）
-const {
-  cardTransform,
-  parallaxFar,
-  parallaxNear,
-  start: startTilt,
-  stop: stopTilt
-} = useDeviceTilt()
 /** 主题变量 + 顶部/底部安全区，合并为内联 style 字符串 */
 const rootStyle = computed(
   () => `${vars.value}; padding-top: calc(${topInset.value} + 44px); padding-bottom: ${bottomInset.value};`
@@ -46,7 +37,7 @@ async function load(): Promise<void> {
     card.myStats = s as unknown as import('@/stores/card').StatsSummary
     totalRounds.value = s.totalRounds
     winRate.value = `${Math.round(s.winRate * 100)}%`
-    totalNetLabel.value = formatSignedMoney(s.totalNetCent)
+    totalNetLabel.value = formatScore(s.totalNetCent)
     rooms.value = s.rooms
   } catch {
     // toast 已处理
@@ -59,79 +50,48 @@ function openDetail(roomId: string): void {
   uni.navigateTo({ url: `/pages/stats/detail/index?roomId=${roomId}` })
 }
 
+function gameTimeLabel(iso: string): string {
+  const date = new Date(iso)
+  const now = new Date()
+  if (date.toDateString() === now.toDateString()) {
+    return `今天 ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+  }
+  return formatDateTime(iso)
+}
+
 onShow(() => {
   tabbar.go('stats')
   load()
-  // 回到本页才开传感器，并以当前持机姿势重新校零（start 内部有 running 守卫，重复调用安全）
-  startTilt()
-})
-
-// 切走 tab / 进后台就停掉传感器，避免空转耗电
-onHide(() => {
-  stopTilt()
 })
 </script>
 
 <template>
   <view class="stats-page" :style="rootStyle">
-    <BaseNavbar title="战绩" />
-
-    <!-- 整体卡片：hero + 三指标包在一张卡里，随手机晃动（Skyline 实测支持真 3D 透视） -->
-    <view class="stats-page__hero3d" :style="cardTransform">
-      <view class="stats-page__hero3d__glare" :style="parallaxFar" />
-      <view class="stats-page__hero">
-        <view class="stats-page__hero-text">
-          <text class="stats-page__hero-title">我的战绩</text>
-          <text class="stats-page__hero-sub">总局数 · 胜率 · 累计积分</text>
-        </view>
-        <text class="stats-page__hero-emoji" :style="parallaxNear">🏆</text>
-      </view>
-
-      <view class="stats-page__summary">
-        <view class="stats-page__metric stats-page__metric--blue">
-          <text class="stats-page__metric-value">{{ totalRounds }}</text>
-          <text class="stats-page__metric-label">总局数</text>
-        </view>
-        <view class="stats-page__metric stats-page__metric--green">
-          <text class="stats-page__metric-value">{{ winRate }}</text>
-          <text class="stats-page__metric-label">胜率</text>
-        </view>
-        <view class="stats-page__metric stats-page__metric--pink">
-          <text class="stats-page__metric-value">{{ totalNetLabel }}</text>
-          <text class="stats-page__metric-label">累计积分</text>
-        </view>
-      </view>
+    <BaseNavbar title="我的战绩" />
+    <view class="summary-card card">
+          <view class="metrics">
+            <view class="metric"><text class="metric-value primary">{{ totalRounds }}</text><text class="metric-label">总局数</text></view>
+            <view class="metric"><text class="metric-value">{{ winRate }}</text><text class="metric-label">胜率</text></view>
+            <view class="metric metric-hero"><text :class="['metric-value', Number(totalNetLabel) > 0 ? 'pos' : Number(totalNetLabel) < 0 ? 'neg' : '']">{{ totalNetLabel }}</text><text class="metric-label">累计积分</text></view>
+          </view>
+          <text class="summary-caveat">各房间单价不同，累计金额仅供参考 · 平局不计入胜率</text>
     </view>
 
-    <text class="stats-page__disclaimer">各房间单价不同，仅供参考</text>
-
-    <!-- 局列表（排行榜风） -->
-    <view class="stats-page__list">
-      <text v-if="rooms.length" class="stats-page__list-title">局次排行</text>
-      <view v-if="rooms.length === 0 && !loading" class="stats-page__empty">
-        <text class="stats-page__empty-text">暂无战绩，先去打一局吧</text>
-      </view>
-      <view
-        v-for="(r, i) in rooms"
-        :key="`${r.roomId}:${r.round}`"
-        :class="['room-cell', i === 0 ? 'room-cell--a' : i === 1 ? 'room-cell--b' : i === 2 ? 'room-cell--c' : '']"
-        @tap="openDetail(r.roomId)"
-      >
-        <view class="room-cell__rank">
-          <text class="room-cell__rank-num">{{ i + 1 }}</text>
+    <view class="games-section">
+      <view class="games-head"><text class="games-title">对局记录</text><text class="games-hint">{{ rooms.length ? `近 ${rooms.length} 局` : '' }}</text></view>
+      <scroll-view class="games-scroll" scroll-y :show-scrollbar="false">
+        <view class="games-list">
+          <view v-if="rooms.length === 0 && !loading" class="stats-empty card">暂无战绩，先去打一局吧</view>
+          <view v-for="(r, i) in rooms" :key="`${r.roomId}:${r.round}`" class="game-row card" @tap="openDetail(r.roomId)">
+            <view :class="['playing-card', i % 2 ? 'red' : '']"><text>{{ ['A','Q','7','K'][i % 4] }}</text><text>{{ ['♠','♦','♣','♥'][i % 4] }}</text><text class="bold">{{ ['♠','♦','♣','♥'][i % 4] }}</text></view>
+            <view class="game-main"><text class="game-name">{{ r.title || r.roomId }}</text><text class="game-meta">{{ gameTimeLabel(r.settledAt) }}　|　{{ r.memberCount }} 人</text></view>
+            <view class="game-side"><text :class="['game-net', r.myNetCent > 0 ? 'pos' : r.myNetCent < 0 ? 'neg' : 'zero']">{{ formatScore(r.myNetCent) }}</text><text :class="['result-badge', r.myNetCent > 0 ? 'win' : r.myNetCent < 0 ? 'lose' : 'draw']">{{ r.myNetCent > 0 ? '赢' : r.myNetCent < 0 ? '输' : '平' }}</text></view><text class="chevron">›</text>
+          </view>
         </view>
-        <view class="room-cell__left">
-          <text class="room-cell__title">{{ r.title || r.roomId }}</text>
-          <text class="room-cell__sub">第 {{ r.round }} 局 · {{ r.memberCount }} 人</text>
-        </view>
-        <text :class="['room-cell__net', r.myNetCent > 0 ? 'room-cell__net--up' : r.myNetCent < 0 ? 'room-cell__net--down' : '']">
-          {{ formatSignedMoney(r.myNetCent) }}
-        </text>
-      </view>
+      </scroll-view>
     </view>
 
-    <!-- 底部导航占位 + 自绘 tabBar -->
-    <view class="stats-page__tabbar-space" />
+    <!-- 悬浮底部导航，沿用现有组件 -->
     <BaseTabBar active="stats" />
   </view>
 </template>
@@ -358,4 +318,37 @@ onHide(() => {
 .stats-page__tabbar-space {
   height: calc(#{$tabbar-height} + #{$tabbar-bottom-gap});
 }
+
+.stats-page { background:$color-bg-page; }
+.stats-page .card {background:#fff;border-radius:40rpx;box-shadow:0 4rpx 16rpx rgba(0,0,0,.04);}
+.stats-page__hero3d { padding:0; background:transparent; box-shadow:none; border-radius:0; margin-bottom:18rpx; }
+.stats-page__hero3d__glare { display:none; }
+.stats-page__hero { background:transparent; box-shadow:none; padding:12rpx 4rpx 24rpx; margin-bottom:0; }
+.stats-page__hero-title { color:$color-text-1; font-size:42rpx; }
+.stats-page__hero-sub { color:$color-text-3; font-size:$font-xs; }
+.stats-page__hero-emoji { font-size:68rpx; filter:none; }
+.stats-page__summary { background:#fff; border-radius:32rpx; padding:24rpx 12rpx; gap:0; box-shadow:0 4rpx 16rpx rgba(26,29,36,.04); }
+.stats-page__metric,.stats-page__metric--blue,.stats-page__metric--green,.stats-page__metric--pink { background:transparent; box-shadow:none; border-radius:0; padding:8rpx; }
+.stats-page__metric + .stats-page__metric { border-left:1rpx solid #ebedf2; }
+.stats-page__metric-value { color:$color-text-1; font-size:36rpx; }
+.stats-page__metric-label { color:$color-text-3; font-weight:400; }
+.stats-page__list-title { font-size:36rpx; font-weight:700; }
+.room-cell { border-radius:28rpx; box-shadow:0 4rpx 16rpx rgba(26,29,36,.04); margin-bottom:20rpx; }
+.room-cell--a .room-cell__rank,.room-cell--b .room-cell__rank,.room-cell--c .room-cell__rank { background:#f2f3f5; color:#52586a; }
+.room-cell__net,.room-cell__net--up,.room-cell__net--down { background:transparent; color:#52586a; font-size:28rpx; }
+.room-cell__net--up { color:#2bb673; }
+.room-cell__net--down { color:#e8544b; }
+.stats-scroll {flex:1;height:0;min-height:calc(100vh - 176rpx);}.stats-content {padding-bottom:20rpx;}
+.summary-card {padding:24rpx;border-radius:40rpx;margin-top:12rpx;}.metrics {display:flex;gap:20rpx;}.metric {flex:1;display:flex;flex-direction:column;align-items:center;padding:28rpx 12rpx 24rpx;border:2rpx solid #f4f2f2;border-radius:32rpx;background:#fff;text-align:center;box-shadow:0 4rpx 16rpx rgba(0,0,0,.04);}.metric-hero {background:linear-gradient(135deg,#eaf1fe,#f4f8ff);}.metric-value {font-size:54rpx;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;color:#1a1d24;}.metric-value.primary {color:#2b6de8;}.metric-value.pos {color:#2bb673;}.metric-value.neg {color:#e8544b;}.metric-label {margin-top:12rpx;font-size:24rpx;color:#8a8f99;}.summary-caveat {display:block;margin:20rpx 8rpx 0;text-align:center;font-size:22rpx;color:#8a8f99;}
+.games-section {margin-top:36rpx;}.games-head {display:flex;align-items:baseline;justify-content:space-between;padding:0 8rpx 20rpx;}.games-title {font-size:36rpx;font-weight:700;color:#1a1d24;}.games-hint {font-size:22rpx;color:#8a8f99;}.game-row {display:flex;align-items:center;gap:20rpx;padding:26rpx 28rpx;margin-bottom:20rpx;border-radius:32rpx;}.playing-card {position:relative;flex:none;width:80rpx;height:80rpx;border:2rpx solid #1a1d24;border-radius:12rpx;color:#1a1d24;background:#fff;padding:6rpx 8rpx;font-family:Georgia,serif;box-shadow:0 4rpx 10rpx rgba(26,29,36,.1);}.playing-card.red {color:#e8544b;border-color:#e8544b;}.playing-card text:first-child {display:block;font-size:18rpx;font-weight:700;line-height:1;}.playing-card text:nth-child(2) {display:block;font-size:14rpx;line-height:1;}.playing-card .bold {position:absolute;right:6rpx;bottom:3rpx;font-size:24rpx;}.game-main {flex:1;min-width:0;}.game-name {display:block;font-size:30rpx;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.game-meta {display:block;margin-top:10rpx;font-size:22rpx;color:#8a8f99;}.game-side {flex:none;text-align:right;}.game-net {display:block;font-size:36rpx;font-weight:800;font-variant-numeric:tabular-nums;}.game-net.pos {color:#2bb673;}.game-net.neg {color:#e8544b;}.game-net.zero {color:#8a8f99;}.result-badge {display:inline-block;margin-top:6rpx;padding:2rpx 16rpx;border-radius:12rpx;font-size:22rpx;font-weight:600;}.result-badge.win {background:#e9f7f0;color:#2bb673;}.result-badge.lose {background:#fdeceb;color:#e8544b;}.result-badge.draw {background:#f2f3f5;color:#52586a;}.stats-empty {padding:40rpx;text-align:center;color:#8a8f99;font-size:24rpx;}.stats-tabbar-space {height:160rpx;}
+.stats-page {height:100vh;min-height:100vh;padding-left:32rpx;padding-right:32rpx;box-sizing:border-box;overflow:hidden;}
+.summary-card {flex:none;}
+.games-section {flex:1;min-height:0;display:flex;flex-direction:column;}
+.games-head {flex:none;}
+.games-scroll {flex:1;min-height:0;height:0;}
+.games-list {padding-bottom:12rpx;}
+.game-row .playing-card {width:56rpx;height:82rpx;border-radius:10rpx;padding:5rpx 6rpx;}
+.game-row .playing-card text:first-child {font-size:18rpx;}
+.game-row .playing-card text:nth-child(2) {font-size:14rpx;}
+.game-row .playing-card .bold {right:5rpx;bottom:3rpx;font-size:22rpx;}
 </style>

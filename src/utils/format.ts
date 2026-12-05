@@ -18,6 +18,12 @@ export function formatNetCent(cent: number): string {
   return `${sign}${formatCent(Math.abs(cent))}`
 }
 
+/** Raw score in cents/points, matching the design prototype's 「单位 分」 labels. */
+export function formatScore(cent: number): string {
+  if (cent === 0) return '0'
+  return `${cent > 0 ? '+' : ''}${cent}`
+}
+
 /** 分 → 带 ¥ 前缀 */
 export function formatMoney(cent: number): string {
   return `¥${formatCent(cent)}`

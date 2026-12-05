@@ -8,19 +8,25 @@ import { useThemeVars } from '@/composables/useThemeVars'
 import { useSafeInset } from '@/composables/useSafeInset'
 import { ensureAuth } from '@/composables/useAuth'
 import { useCardStore } from '@/stores/card'
-import { getRoomState, listSettlements, type RoomSettlement } from '@/api/card'
-import { formatSignedMoney, formatDateTime } from '@/utils/format'
+import { getRoomState, listSettlements, listClaims, type RoomSettlement, type ListClaimsRes } from '@/api/card'
+import { formatScore, formatDateTime } from '@/utils/format'
+import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 
 const { vars } = useThemeVars()
 const { topInset } = useSafeInset()
 /** 主题变量 + 顶部状态栏留白，合并为内联 style 字符串 */
-const rootStyle = computed(() => `${vars.value}; padding-top: ${topInset.value};`)
+const rootStyle = computed(() => `${vars.value}; padding-top: calc(${topInset.value} + 44px);`)
 const card = useCardStore()
 
 const roomId = ref('')
 const members = ref<import('@/api/card').RoomStateRes['members']>([])
 const settlements = ref<RoomSettlement[]>([])
 const loading = ref(false)
+const claims = ref<ListClaimsRes['items']>([])
+const settlement = computed(() => settlements.value[0] ?? null)
+const myNetCent = computed(() => settlement.value?.balances.find((balance) => balance.openId === card.authOpenId)?.netCent ?? 0)
+const resultWord = computed(() => myNetCent.value > 0 ? '我赢了' : myNetCent.value < 0 ? '我输了' : '打平')
+const orderedBalances = computed(() => [...(settlement.value?.balances ?? [])].sort((a, b) => b.netCent - a.netCent))
 
 const nameMap = computed(() => {
   const m = new Map<string, string>()
@@ -32,20 +38,37 @@ function nameOf(id: string): string {
   return nameMap.value.get(id) || id.slice(0, 6)
 }
 
+function avatarFor(id: string): string {
+  const member = members.value.find((item) => item.openId === id)
+  if (member?.avatarUrl) return member.avatarUrl
+  const index = Math.max(0, members.value.findIndex((item) => item.openId === id))
+  return `/static/design/avatar-${['a', 'b', 'c', 'd'][index % 4]}.png`
+}
+
 async function load(): Promise<void> {
   if (!(await ensureAuth())) return
   loading.value = true
   try {
-    const [state, sets] = await Promise.all([
+    const [state, sets, claimRes] = await Promise.all([
       getRoomState(roomId.value).catch(() => null),
-      listSettlements(roomId.value).catch(() => [] as RoomSettlement[])
+      listSettlements(roomId.value).catch(() => [] as RoomSettlement[]),
+      listClaims(roomId.value, 1, 100).catch(() => ({ items: [], total: 0 }))
     ])
     members.value = state?.members ?? []
     card.currentRoom = state ? (state as unknown as import('@/stores/card').RoomState) : card.currentRoom
     settlements.value = sets
+    claims.value = claimRes.items.reverse()
   } finally {
     loading.value = false
   }
+}
+
+function goBack(): void {
+  uni.navigateBack()
+}
+
+function openSettlement(): void {
+  uni.navigateTo({ url: `/pages/settle/index?roomId=${roomId.value}` })
 }
 
 onLoad(async (query) => {
@@ -60,45 +83,40 @@ onLoad(async (query) => {
 
 <template>
   <view class="detail-page" :style="rootStyle">
-    <view class="detail-page__header">
-      <text class="detail-page__title">局明细</text>
-      <text class="detail-page__sub">共 {{ settlements.length }} 局</text>
-    </view>
+    <BaseNavbar :title="`${card.currentRoom?.title || '局明细'} · 第 ${settlement?.round || 1} 局`" show-back />
+    <scroll-view class="detail-scroll" scroll-y :show-scrollbar="false">
+      <view class="detail-content">
+        <view v-if="loading" class="detail-empty">正在加载局明细…</view>
+        <view v-else-if="!settlement" class="detail-empty card">该房间暂无结算记录</view>
+        <template v-else>
+          <view class="result-card">
+            <text :class="['result-score', myNetCent > 0 ? 'pos' : myNetCent < 0 ? 'neg' : 'zero']">{{ formatScore(myNetCent) }}</text>
+            <view class="result-copy"><text class="result-title">本局{{ resultWord }}</text><text class="result-meta">{{ formatDateTime(settlement.createdAt) }} · {{ members.length }} 人 · {{ settlement.claimCount }} 笔流水</text></view>
+            <view class="winner-icon">♛</view>
+          </view>
 
-    <view v-if="loading" class="detail-page__hint"><text class="detail-page__hint-text">加载中…</text></view>
-    <view v-else-if="settlements.length === 0" class="detail-page__hint">
-      <text class="detail-page__hint-text">该房间暂无结算记录</text>
-    </view>
+          <view class="detail-card card">
+            <view class="detail-card-head"><text>各家累计净额</text></view>
+            <view v-for="b in orderedBalances" :key="b.openId" class="balance-row">
+              <image class="balance-avatar" :src="avatarFor(b.openId)" mode="aspectFill" />
+              <text class="balance-name">{{ nameOf(b.openId) }}<text v-if="b.openId === card.authOpenId" class="small-text">我</text></text>
+              <text :class="['balance-net', b.netCent > 0 ? 'pos' : b.netCent < 0 ? 'neg' : 'zero']">{{ formatScore(b.netCent) }}</text>
+            </view>
+          </view>
 
-    <view v-for="s in settlements" :key="s.settlementId" class="round-card">
-      <view class="round-card__head">
-        <text class="round-card__round">第 {{ s.round }} 局</text>
-        <text class="round-card__time">{{ formatDateTime(s.createdAt) }}</text>
+          <view class="detail-card card">
+            <view class="detail-card-head"><text>流水明细</text><text>共 {{ settlement.claimCount }} 笔 · 含时间</text></view>
+            <view v-if="claims.length === 0" class="detail-empty-inline">暂无流水明细</view>
+            <view v-for="c in claims" :key="c.id" class="history-claim">
+              <view class="claim-pair"><image :src="avatarFor(c.fromOpenId)" mode="aspectFill"/><text>→</text><image :src="avatarFor(c.toOpenId)" mode="aspectFill"/></view>
+              <view class="claim-copy"><text class="claim-names"><text class="bold">{{ nameOf(c.fromOpenId) }}</text> 给 <text class="bold">{{ nameOf(c.toOpenId) }}</text><text v-if="c.note"> · {{ c.note }}</text></text><text class="claim-time">{{ formatDateTime(c.createdAt) }}</text></view><text class="claim-amount">{{ formatScore(c.amountCent) }}</text>
+            </view>
+          </view>
+          <view class="detail-bottom-space" />
+        </template>
       </view>
-
-      <!-- 每人净额 -->
-      <view class="round-card__section">
-        <text class="round-card__label">每人净额</text>
-        <view v-for="b in s.balances" :key="b.openId" class="round-card__row">
-          <text class="round-card__name">{{ nameOf(b.openId) }}</text>
-          <text :class="['round-card__net', b.netCent > 0 ? 'round-card__net--up' : b.netCent < 0 ? 'round-card__net--down' : '']">
-            {{ formatSignedMoney(b.netCent) }}
-          </text>
-        </view>
-      </view>
-
-      <!-- 最少转账 -->
-      <view class="round-card__section">
-        <text class="round-card__label">最少转账（{{ s.plan.length }} 笔）</text>
-        <view v-if="s.plan.length === 0" class="round-card__empty">
-          <text class="round-card__empty-text">净平衡，无需转账</text>
-        </view>
-        <view v-for="(t, i) in s.plan" :key="i" class="round-card__row">
-          <text class="round-card__name">{{ nameOf(t.from) }} 付 {{ nameOf(t.to) }}</text>
-          <text class="round-card__net">{{ formatSignedMoney(t.amountCent) }}</text>
-        </view>
-      </view>
-    </view>
+    </scroll-view>
+    <view v-if="settlement" class="detail-action-bar"><view class="detail-back" @tap="goBack">返回战绩</view><view class="detail-settle" @tap="openSettlement">✓　查看结算方案</view></view>
   </view>
 </template>
 
@@ -201,4 +219,12 @@ onLoad(async (query) => {
   font-size: $font-sm;
   color: $color-text-3;
 }
+
+.detail-page { background:$color-bg-page; }
+.round-card { border-radius:32rpx; box-shadow:0 4rpx 16rpx rgba(26,29,36,.04); margin-bottom:20rpx; }
+.round-card__section { padding:16rpx; background:#f7f8fa; border-radius:20rpx; }
+.detail-page {height:100vh;min-height:100vh;display:flex;flex-direction:column;padding:0 32rpx;overflow:hidden;background:#f5f6f8;}.detail-page .card {background:#fff;border-radius:40rpx;box-shadow:0 4rpx 16rpx rgba(0,0,0,.04);}.detail-scroll {flex:1;height:0;min-height:0;}.detail-content {padding:12rpx 0 20rpx;}.detail-empty {padding:38rpx;text-align:center;color:#8a8f99;font-size:24rpx;}
+.result-card {display:flex;align-items:center;gap:24rpx;padding:28rpx 30rpx;border:2rpx solid #cdeeda;border-radius:36rpx;background:linear-gradient(120deg,#e9f7f0,#f3fbf7);}.result-score {font-size:80rpx;font-weight:800;font-variant-numeric:tabular-nums;line-height:1;}.result-score.pos {color:#2bb673;}.result-score.neg {color:#e8544b;}.result-score.zero {color:#8a8f99;}.result-copy {flex:1;min-width:0;}.result-title {display:flex;align-items:center;gap:8rpx;font-size:32rpx;font-weight:700;color:#2bb673;}.result-meta {display:block;margin-top:12rpx;font-size:22rpx;color:#52586a;}.winner-icon {width:92rpx;height:92rpx;border-radius:50%;background:#2bb673;color:#fff;display:flex;align-items:center;justify-content:center;font-size:44rpx;}
+.detail-card {margin-top:24rpx;padding:12rpx 0;border-radius:32rpx;overflow:hidden;}.detail-card-head {display:flex;align-items:baseline;justify-content:space-between;padding:18rpx 32rpx 8rpx;font-size:30rpx;font-weight:700;}.detail-card-head text:last-child {font-size:22rpx;font-weight:400;color:#8a8f99;}.balance-row {display:flex;align-items:center;gap:18rpx;padding:18rpx 32rpx;}.balance-avatar,.claim-pair image,.claim-avatar-fallback {width:60rpx;height:60rpx;flex:none;border-radius:50%;object-fit:cover;}.balance-avatar.fallback,.claim-avatar-fallback {display:flex;align-items:center;justify-content:center;background:#eaf1fe;color:#2b6de8;font-size:22rpx;}.balance-name {flex:1;font-size:28rpx;}.balance-name .small-text {margin-left:8rpx;font-size:20rpx;color:#2b6de8;}.balance-net {font-size:32rpx;font-weight:700;font-variant-numeric:tabular-nums;}.balance-net.pos {color:#2bb673;}.balance-net.neg {color:#e8544b;}.balance-net.zero {color:#8a8f99;}
+.history-claim {display:flex;align-items:center;gap:18rpx;padding:20rpx 28rpx;border-top:1rpx solid #ebedf2;}.claim-pair {display:flex;align-items:center;}.claim-pair image + image {margin-left:-16rpx;}.claim-pair>text {margin:0 6rpx;color:#2b6de8;font-size:22rpx;}.claim-copy {flex:1;min-width:0;}.claim-names {display:block;font-size:22rpx;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.claim-names .bold {font-weight:600;}.claim-time {display:block;margin-top:4rpx;font-size:20rpx;color:#8a8f99;}.claim-amount {font-size:30rpx;font-weight:700;white-space:nowrap;}.claim-amount .small-text {font-size:20rpx;font-weight:400;color:#8a8f99;}.detail-empty-inline {padding:30rpx;text-align:center;color:#8a8f99;font-size:24rpx;}.detail-bottom-space {height:20rpx;}.detail-action-bar {position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;gap:16rpx;padding:16rpx 32rpx calc(16rpx + env(safe-area-inset-bottom));background:rgba(245,246,248,.96);}.detail-back,.detail-settle {height:96rpx;border-radius:999rpx;display:flex;align-items:center;justify-content:center;font-size:27rpx;font-weight:600;}.detail-back {width:36%;background:#fff;border:2rpx solid #ebedf2;color:#52586a;}.detail-settle {flex:1;background:#2b6de8;color:#fff;box-shadow:0 12rpx 32rpx rgba(43,109,232,.26);}
 </style>

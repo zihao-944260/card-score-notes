@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 /**
  * MemberRing —— 成员头像环（§8.2）
  * 点头像弹 ClaimSheet 记一笔，from 恒=我
@@ -6,7 +8,21 @@
 const props = defineProps<{
   members: Array<{ openId: string; nickName: string; avatarUrl?: string; role: string }>
   myOpenId: string
+  balances?: Array<{ openId: string; netCent: number }>
 }>()
+
+const orderedMembers = computed(() => {
+  const current = props.members.find((member) => member.openId === props.myOpenId)
+  return [current, ...props.members.filter((member) => member.openId !== props.myOpenId)].filter(Boolean).slice(0, 8) as typeof props.members
+})
+
+function netFor(openId: string): number {
+  return props.balances?.find((balance) => balance.openId === openId)?.netCent ?? 0
+}
+
+function fallbackAvatar(index: number): string {
+  return `/static/design/avatar-${['a', 'b', 'c', 'd'][index % 4]}.png`
+}
 
 const emit = defineEmits<{
   select: [member: { openId: string; nickName: string }]
@@ -21,17 +37,18 @@ function onTap(member: { openId: string; nickName: string }): void {
 <template>
   <view class="member-ring">
     <view
-      v-for="m in props.members"
+      v-for="(m, index) in orderedMembers"
       :key="m.openId"
       :class="['member-ring__item', { 'member-ring__item--self': m.openId === props.myOpenId }]"
       @tap="onTap(m)"
     >
-      <view :class="['member-ring__avatar', { 'member-ring__avatar--owner': m.role === 'owner' }]">
-        <image v-if="m.avatarUrl" :src="m.avatarUrl" class="member-ring__img" mode="aspectFill" />
-        <text v-else class="member-ring__initial">{{ m.nickName ? m.nickName[0] : '?' }}</text>
-        <view v-if="m.role === 'owner'" class="member-ring__badge"><text class="member-ring__badge-text">主</text></view>
+      <view :class="['member-ring__avatar', { 'member-ring__avatar--self': m.openId === props.myOpenId }]">
+        <text v-if="m.openId === props.myOpenId" class="member-ring__tag">我</text>
+        <image :src="m.avatarUrl || fallbackAvatar(index)" class="member-ring__img" mode="aspectFill" />
+        <view v-if="m.openId !== props.myOpenId" class="member-ring__plus">⇄</view>
       </view>
       <text class="member-ring__name">{{ m.nickName || '未知' }}</text>
+      <text :class="['member-ring__net', netFor(m.openId) > 0 ? 'pos' : netFor(m.openId) < 0 ? 'neg' : 'zero']">{{ netFor(m.openId) > 0 ? '+' : '' }}{{ netFor(m.openId) }}</text>
     </view>
   </view>
 </template>
@@ -41,8 +58,8 @@ function onTap(member: { openId: string; nickName: string }): void {
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
-  gap: $space-4;
-  justify-content: center;
+  justify-content: flex-start;
+  row-gap: 28rpx;
   padding: $space-3;
 }
 
@@ -51,32 +68,40 @@ function onTap(member: { openId: string; nickName: string }): void {
   flex-direction: column;
   align-items: center;
   gap: $space-1;
-  width: 120rpx;
+  width: 25%;
+  flex: 0 0 25%;
+  box-sizing: border-box;
 }
 
 .member-ring__item--self {
-  opacity: 0.5;
+  opacity: 1;
 }
 
 .member-ring__avatar {
   position: relative;
-  width: $avatar-md;
-  height: $avatar-md;
+  width: 108rpx;
+  height: 108rpx;
   border-radius: 50%;
+  border: 4rpx solid #fff;
   background-color: $color-fill;
+  box-shadow: 0 4rpx 16rpx rgba(26,29,36,.12);
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .member-ring__avatar--owner {
   border: 4rpx solid $color-primary;
 }
+.member-ring__avatar--self {border:4rpx solid #2b6de8;}
+.member-ring__tag {position:absolute;left:50%;top:-14rpx;z-index:2;transform:translateX(-50%);padding:2rpx 12rpx;border-radius:12rpx;background:#2b6de8;color:#fff;font-size:18rpx;font-weight:600;white-space:nowrap;}
+.member-ring__plus {position:absolute;right:-4rpx;bottom:-4rpx;width:40rpx;height:40rpx;border:4rpx solid #fff;border-radius:50%;background:#2b6de8;color:#fff;display:flex;align-items:center;justify-content:center;font-size:21rpx;font-weight:700;line-height:1;}
 
 .member-ring__img {
   width: 100%;
   height: 100%;
+  border-radius: 50%;
 }
 
 .member-ring__initial {
@@ -105,10 +130,12 @@ function onTap(member: { openId: string; nickName: string }): void {
 }
 
 .member-ring__name {
-  font-size: $font-xs;
+  font-size: 24rpx;
   color: $color-text-2;
   @include ellipsis;
   max-width: 120rpx;
   text-align: center;
 }
+
+.member-ring__net {font-size:28rpx;font-weight:700;font-variant-numeric:tabular-nums;}.member-ring__net.pos {color:#2bb673;}.member-ring__net.neg {color:#e8544b;}.member-ring__net.zero {color:#8a8f99;}
 </style>

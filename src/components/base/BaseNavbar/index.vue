@@ -83,7 +83,7 @@ function onBack(): void {
 
 .base-navbar__title {
   max-width: 70%;
-  font-size: $font-lg;
+  font-size: 34rpx;
   font-weight: $font-weight-semibold;
   line-height: 1.2;
   color: $color-text-1;

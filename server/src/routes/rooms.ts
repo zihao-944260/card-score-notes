@@ -47,7 +47,7 @@ roomRouter.post('/', authMiddleware, async (req, res) => {
         ownerOpenId: openId,
         title: body.title || '',
         unitCent: body.unitCent ?? 0,
-        memberLimit: body.memberLimit ?? 12
+        memberLimit: Math.min(Number(body.memberLimit ?? 8), 8)
       }
     })
 
@@ -62,12 +62,15 @@ roomRouter.post('/', authMiddleware, async (req, res) => {
       }
     })
 
-    // 开发/联调期：自动补两名成员 B、C（openId mock_B/mock_C，昵称 B/C），使每个新房间即有 A、B、C 三人可测试
+    // 开发/联调期：自动补齐其余七个 mock 座位；生产环境不会创建 mock 成员。
     if (seedDevMembers()) {
-      const extraMembers: Array<{ openId: string; seatNo: number; nickName: string }> = [
-        { openId: 'mock_B', seatNo: 2, nickName: 'B' },
-        { openId: 'mock_C', seatNo: 3, nickName: 'C' }
-      ]
+      const mockSeats = ['B', 'C', 'D', 'E', 'F', 'G', 'H']
+      const extraMembers = mockSeats.map((nickName, index) => ({
+        openId: `mock_${nickName}`,
+        seatNo: index + 2,
+        nickName,
+        avatarUrl: `/static/design/avatar-${['b', 'c', 'd', 'a'][index % 4]}.png`
+      }))
       for (const m of extraMembers) {
         await prisma.cardMember.create({
           data: {
@@ -75,7 +78,8 @@ roomRouter.post('/', authMiddleware, async (req, res) => {
             openId: m.openId,
             role: 'member',
             seatNo: m.seatNo,
-            nickName: m.nickName
+            nickName: m.nickName,
+            avatarUrl: m.avatarUrl
           }
         })
       }

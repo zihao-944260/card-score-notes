@@ -6,6 +6,7 @@
 import { Router } from 'express'
 import { authMiddleware, getOpenId } from '../auth/middleware'
 import { getPrisma } from '../db/prisma'
+import { computeBalances, type Claim } from '../ledger/cardLedger'
 
 export const statsRouter = Router()
 
@@ -103,18 +104,56 @@ statsRouter.get('/me/rooms', authMiddleware, async (req, res) => {
       orderBy: { updatedAt: 'desc' }
     })
 
+    const [claims, settlements] = await Promise.all([
+      prisma.cardClaim.findMany({
+        where: { roomId: { in: roomIds }, status: 'active' }
+      }),
+      prisma.cardSettlement.findMany({
+        where: { roomId: { in: roomIds } },
+        orderBy: { round: 'desc' }
+      })
+    ])
+    const latestSettlementByRoom = new Map<string, typeof settlements[number]>()
+    for (const settlement of settlements) {
+      if (!latestSettlementByRoom.has(settlement.roomId)) latestSettlementByRoom.set(settlement.roomId, settlement)
+    }
+
     res.json({
       code: 0,
-      data: rooms.map((r) => ({
-        roomId: r.id,
-        code: r.code,
-        title: r.title,
-        status: r.status,
-        round: r.round
-      })),
+      data: rooms.map((r) => {
+        let myNetCent = 0
+        if (r.status === 'active') {
+          const roomClaims: Claim[] = claims
+            .filter((claim) => claim.roomId === r.id && claim.round === r.round)
+            .map((claim) => ({
+              fromOpenId: claim.fromOpenId,
+              toOpenId: claim.toOpenId,
+              amountCent: claim.amountCent,
+              status: claim.status as 'active' | 'reversed'
+            }))
+          myNetCent = computeBalances(roomClaims).find((balance) => balance.openId === openId)?.netCent ?? 0
+        } else {
+          const rawBalances = latestSettlementByRoom.get(r.id)?.balances
+          const balances = typeof rawBalances === 'string'
+            ? JSON.parse(rawBalances) as Array<{ openId: string; netCent: number }>
+            : Array.isArray(rawBalances)
+              ? rawBalances as Array<{ openId: string; netCent: number }>
+              : []
+          myNetCent = balances?.find((balance) => balance.openId === openId)?.netCent ?? 0
+        }
+        return {
+          roomId: r.id,
+          code: r.code,
+          title: r.title,
+          status: r.status,
+          round: r.round,
+          myNetCent
+        }
+      }),
       serverTime: Date.now()
     })
   } catch (err) {
+    console.error('[GET /stats/me/rooms] failed:', err)
     res.status(500).json({ code: 500, data: null, message: '获取房间列表失败', serverTime: Date.now() })
   }
 })

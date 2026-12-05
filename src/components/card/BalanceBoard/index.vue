@@ -4,11 +4,12 @@
  * 按 |net| 降序，绿=净收（正），红=净付（负），随 claim.created 刷新
  */
 import { computed } from 'vue'
-import { formatNetCent } from '@/utils/format'
+import { formatScore } from '@/utils/format'
 
 interface Member {
   openId: string
   nickName: string
+  avatarUrl?: string
 }
 
 interface Balance {
@@ -19,6 +20,7 @@ interface Balance {
 const props = defineProps<{
   members: Member[]
   balances: Balance[]
+  myOpenId?: string
 }>()
 
 const nameMap = computed(() => {
@@ -27,14 +29,20 @@ const nameMap = computed(() => {
   return m
 })
 
-/** 净额榜：|net| 降序，并列 openId 升序（确定性，与账本一致） */
+/** 净额榜：净额降序，并列 openId 升序。 */
 const rows = computed(() => {
   return props.balances
     .map((b) => ({ ...b, name: nameMap.value.get(b.openId) || b.openId.slice(0, 6) }))
     .sort((a, b) => {
-      const diff = Math.abs(b.netCent) - Math.abs(a.netCent)
+      const diff = b.netCent - a.netCent
       if (diff !== 0) return diff
       return a.openId < b.openId ? -1 : a.openId > b.openId ? 1 : 0
+    })
+    .map((row, index) => {
+      const member = props.members.find((m) => m.openId === row.openId)
+      const memberIndex = props.members.findIndex((m) => m.openId === row.openId)
+      const avatarSeed = ['a', 'b', 'c', 'd'][Math.max(memberIndex, 0) % 4]
+      return { ...row, rank: index + 1, member, avatarUrl: member?.avatarUrl || `/static/design/avatar-${avatarSeed}.png` }
     })
 })
 function netClass(netCent: number): string {
@@ -47,9 +55,14 @@ function netClass(netCent: number): string {
 <template>
   <view class="balance-board">
     <view v-for="r in rows" :key="r.openId" class="balance-board__row">
-      <text class="balance-board__name">{{ r.name }}</text>
+      <text class="balance-board__rank" :class="{ 'balance-board__rank--top': r.rank === 1 }">{{ r.rank }}</text>
+      <image class="balance-board__avatar" :src="r.avatarUrl" mode="aspectFill" />
+      <view class="balance-board__person">
+        <text class="balance-board__name">{{ r.name }}</text>
+        <text v-if="r.openId === props.myOpenId" class="balance-board__me">我</text>
+      </view>
       <text :class="['balance-board__net', netClass(r.netCent)]">
-        {{ formatNetCent(r.netCent) }}
+        {{ formatScore(r.netCent) }}
       </text>
     </view>
     <view v-if="rows.length === 0" class="balance-board__empty">
@@ -63,32 +76,43 @@ function netClass(netCent: number): string {
   display: flex;
   flex-direction: column;
   gap: $space-2;
-  padding: $space-3;
-  background-color: $color-bg-card;
-  border-radius: $radius-md;
+  padding: 0;
+  background-color: transparent;
+  border-radius: 0;
 }
 
 .balance-board__row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: $space-2 0;
+  gap: 0;
+  padding: 18rpx 28rpx;
   border-bottom: 1rpx solid $color-border;
 }
+
+.balance-board__rank { width:36rpx;flex:none;margin-right:20rpx;text-align:center;font-size:24rpx;font-weight:700;color:#8a8f99; }
+.balance-board__rank--top { color:#2b6de8; }
+.balance-board__avatar { width:60rpx;height:60rpx;flex:none;margin-right:20rpx;border-radius:50%;object-fit:cover; }
+.balance-board__avatar--fallback { display:flex;align-items:center;justify-content:center;background:#eaf1fe;color:#2b6de8;font-size:24rpx;font-weight:600; }
+.balance-board__person {display:flex;align-items:center;gap:0;flex:0 1 auto;min-width:0;max-width:55%;}
+.balance-board__me {flex:none;margin-left:16rpx;padding:2rpx 8rpx;border-radius:10rpx;background:#eaf1fe;color:#2b6de8;font-size:20rpx;line-height:1.4;}
 
 .balance-board__row:last-child {
   border-bottom: none;
 }
 
 .balance-board__name {
-  font-size: $font-base;
+  flex:0 1 auto;
+  min-width:0;
+  max-width:220rpx;
+  font-size: 28rpx;
   color: $color-text-2;
   @include ellipsis;
-  max-width: 40%;
 }
 
 .balance-board__net {
-  font-size: $font-md;
+  flex:none;
+  margin-left:auto;
+  font-size: 32rpx;
   font-weight: $font-weight-semibold;
 }
 
