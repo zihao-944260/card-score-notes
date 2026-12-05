@@ -1,2 +1,0 @@
-page{background:var(--d-page-grad, linear-gradient(180deg, #e9f1ff, #f4f0ff));background-color:var(--d-bg-page, #f5f6f8);font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,PingFang SC,sans-serif;font-size:30rpx;line-height:1.5;color:var(--d-text-1, #1a1d24);-webkit-font-smoothing:antialiased}
-page{--status-bar-height:25px;--top-window-height:0px;--window-top:0px;--window-bottom:0px;--window-left:0px;--window-right:0px;--window-magin:0px}[data-c-h="true"]{display: none !important;}

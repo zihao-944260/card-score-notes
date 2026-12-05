@@ -1,1 +1,0 @@
-<view wx:if="{{a}}" class="{{['data-v-1e809fc3', 'base-toast', c]}}"><text class="base-toast__text data-v-1e809fc3">{{b}}</text></view>

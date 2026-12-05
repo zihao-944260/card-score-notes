@@ -1,1 +1,0 @@
-"use strict";const e=require("../common/vendor.js");exports.useSafeInset=function(){const t=e.index.getSystemInfoSync(),s=e.ref(t.statusBarHeight||0),o=e.ref(t.safeArea&&t.screenHeight?Math.max(0,t.screenHeight-t.safeArea.bottom):0),n=e.computed(()=>`${s.value}px`),r=e.computed(()=>`${o.value}px`);return{statusBar:s,safeBottom:o,topInset:n,bottomInset:r}};

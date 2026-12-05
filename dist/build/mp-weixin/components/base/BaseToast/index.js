@@ -1,1 +1,0 @@
-"use strict";const e=require("../../../common/vendor.js"),s=e.defineComponent({__name:"index",props:{visible:{type:Boolean},message:{},variant:{}},setup:s=>(s,t)=>e.e({a:s.visible},s.visible?{b:e.t(s.message),c:e.n(`base-toast--${s.variant}`)}:{})}),t=e._export_sfc(s,[["__scopeId","data-v-fdbd5512"]]);wx.createComponent(t);

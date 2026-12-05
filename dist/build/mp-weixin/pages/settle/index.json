@@ -1,7 +1,0 @@
-{
-  "navigationStyle": "custom",
-  "navigationBarTitleText": "结算",
-  "usingComponents": {
-    "settle-plan": "../../components/card/SettlePlan/index"
-  }
-}

@@ -1,1 +1,0 @@
-<view class="{{['data-v-15636d9c', 'base-button', a, b]}}" bindtap="{{c}}"><slot/></view>

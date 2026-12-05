@@ -1,7 +1,0 @@
-{
-  "component": true,
-  "usingComponents": {
-    "base-popup": "../../base/BasePopup/index",
-    "base-button": "../../base/BaseButton/index"
-  }
-}
