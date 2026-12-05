@@ -12,7 +12,7 @@
     "compileWorklet": true
   },
   "compileType": "miniprogram",
-  "libVersion": "3.0.0",
+  "libVersion": "3.4.0",
   "srcMiniprogramRoot": "dist/dev/mp-weixin/",
   "compileHotReLoad": false
 }

@@ -29,18 +29,25 @@ const nameMap = computed(() => {
   return m
 })
 
+const orderedMembers = computed(() => {
+  const mine = props.members.find((member) => member.openId === props.myOpenId)
+  return [mine, ...props.members.filter((member) => member.openId !== props.myOpenId)]
+    .filter((member): member is NonNullable<typeof member> => Boolean(member))
+})
+
 /** 净额榜：净额降序，并列 openId 升序。 */
 const rows = computed(() => {
-  return props.balances
+  const balances = props.balances
     .map((b) => ({ ...b, name: nameMap.value.get(b.openId) || b.openId.slice(0, 6) }))
-    .sort((a, b) => {
+  const mine = balances.find((row) => row.openId === props.myOpenId)
+  const others = balances.filter((row) => row.openId !== props.myOpenId).sort((a, b) => {
       const diff = b.netCent - a.netCent
       if (diff !== 0) return diff
       return a.openId < b.openId ? -1 : a.openId > b.openId ? 1 : 0
     })
-    .map((row, index) => {
+  return [mine, ...others].filter((row): row is NonNullable<typeof row> => Boolean(row)).map((row, index) => {
       const member = props.members.find((m) => m.openId === row.openId)
-      const memberIndex = props.members.findIndex((m) => m.openId === row.openId)
+      const memberIndex = orderedMembers.value.findIndex((m) => m.openId === row.openId)
       const avatarSeed = ['a', 'b', 'c', 'd'][Math.max(memberIndex, 0) % 4]
       return { ...row, rank: index + 1, member, avatarUrl: member?.avatarUrl || `/static/design/avatar-${avatarSeed}.png` }
     })
@@ -56,10 +63,12 @@ function netClass(netCent: number): string {
   <view class="balance-board">
     <view v-for="r in rows" :key="r.openId" class="balance-board__row">
       <text class="balance-board__rank" :class="{ 'balance-board__rank--top': r.rank === 1 }">{{ r.rank }}</text>
-      <image class="balance-board__avatar" :src="r.avatarUrl" mode="aspectFill" />
+      <view :class="['balance-board__avatar-wrap', { 'balance-board__avatar-wrap--self': r.openId === props.myOpenId }]">
+        <text v-if="r.openId === props.myOpenId" class="balance-board__me-tag">我</text>
+        <image class="balance-board__avatar" :src="r.avatarUrl" mode="aspectFill" />
+      </view>
       <view class="balance-board__person">
         <text class="balance-board__name">{{ r.name }}</text>
-        <text v-if="r.openId === props.myOpenId" class="balance-board__me">我</text>
       </view>
       <text :class="['balance-board__net', netClass(r.netCent)]">
         {{ formatScore(r.netCent) }}
@@ -91,10 +100,9 @@ function netClass(netCent: number): string {
 
 .balance-board__rank { width:36rpx;flex:none;margin-right:20rpx;text-align:center;font-size:24rpx;font-weight:700;color:#8a8f99; }
 .balance-board__rank--top { color:#2b6de8; }
-.balance-board__avatar { width:60rpx;height:60rpx;flex:none;margin-right:20rpx;border-radius:50%;object-fit:cover; }
+.balance-board__avatar-wrap {position:relative;width:60rpx;height:60rpx;flex:none;margin-right:20rpx;}.balance-board__avatar {width:60rpx;height:60rpx;border-radius:50%;object-fit:cover;}.balance-board__avatar-wrap--self .balance-board__avatar {box-sizing:border-box;border:4rpx solid #2b6de8;}.balance-board__me-tag {position:absolute;left:50%;top:-14rpx;z-index:2;transform:translateX(-50%);padding:2rpx 12rpx;border-radius:12rpx;background:#2b6de8;color:#fff;font-size:18rpx;font-weight:600;white-space:nowrap;}
 .balance-board__avatar--fallback { display:flex;align-items:center;justify-content:center;background:#eaf1fe;color:#2b6de8;font-size:24rpx;font-weight:600; }
 .balance-board__person {display:flex;align-items:center;gap:0;flex:0 1 auto;min-width:0;max-width:55%;}
-.balance-board__me {flex:none;margin-left:16rpx;padding:2rpx 8rpx;border-radius:10rpx;background:#eaf1fe;color:#2b6de8;font-size:20rpx;line-height:1.4;}
 
 .balance-board__row:last-child {
   border-bottom: none;

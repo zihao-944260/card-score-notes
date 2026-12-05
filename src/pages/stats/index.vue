@@ -23,22 +23,34 @@ const rootStyle = computed(
 const tabbar = useTabBarStore()
 const card = useCardStore()
 const loading = ref(false)
+const hasMore = ref(true)
+const page = ref(0)
+const totalRecords = ref(0)
 
 const winRate = ref('0%')
 const totalRounds = ref(0)
 const totalNetLabel = ref('¥0')
 const rooms = ref<import('@/api/card').MyStatsRes['rooms']>([])
 
-async function load(): Promise<void> {
+async function load(reset = true): Promise<void> {
+  if (loading.value || (!reset && !hasMore.value)) return
   if (!(await ensureAuth())) return
   loading.value = true
   try {
-    const s = await getMyStats()
-    card.myStats = s as unknown as import('@/stores/card').StatsSummary
-    totalRounds.value = s.totalRounds
-    winRate.value = `${Math.round(s.winRate * 100)}%`
-    totalNetLabel.value = formatScore(s.totalNetCent)
-    rooms.value = s.rooms
+    const nextPage = reset ? 1 : page.value + 1
+    const s = await getMyStats(nextPage)
+    if (reset) {
+      card.myStats = s as unknown as import('@/stores/card').StatsSummary
+      totalRounds.value = s.totalRounds
+      winRate.value = `${Math.round(s.winRate * 100)}%`
+      totalNetLabel.value = formatScore(s.totalNetCent)
+      rooms.value = s.rooms
+    } else {
+      rooms.value = [...rooms.value, ...s.rooms]
+    }
+    page.value = s.page
+    totalRecords.value = s.total
+    hasMore.value = s.hasMore
   } catch {
     // toast 已处理
   } finally {
@@ -78,8 +90,8 @@ onShow(() => {
     </view>
 
     <view class="games-section">
-      <view class="games-head"><text class="games-title">对局记录</text><text class="games-hint">{{ rooms.length ? `近 ${rooms.length} 局` : '' }}</text></view>
-      <scroll-view class="games-scroll" scroll-y :show-scrollbar="false">
+      <view class="games-head"><text class="games-title">对局记录</text><text class="games-hint">{{ totalRecords ? `共 ${totalRecords} 局` : '' }}</text></view>
+      <scroll-view class="games-scroll" scroll-y :show-scrollbar="false" lower-threshold="100" @scrolltolower="load(false)">
         <view class="games-list">
           <view v-if="rooms.length === 0 && !loading" class="stats-empty card">暂无战绩，先去打一局吧</view>
           <view v-for="(r, i) in rooms" :key="`${r.roomId}:${r.round}`" class="game-row card" @tap="openDetail(r.roomId)">
@@ -87,6 +99,9 @@ onShow(() => {
             <view class="game-main"><text class="game-name">{{ r.title || r.roomId }}</text><text class="game-meta">{{ gameTimeLabel(r.settledAt) }}　|　{{ r.memberCount }} 人</text></view>
             <view class="game-side"><text :class="['game-net', r.myNetCent > 0 ? 'pos' : r.myNetCent < 0 ? 'neg' : 'zero']">{{ formatScore(r.myNetCent) }}</text><text :class="['result-badge', r.myNetCent > 0 ? 'win' : r.myNetCent < 0 ? 'lose' : 'draw']">{{ r.myNetCent > 0 ? '赢' : r.myNetCent < 0 ? '输' : '平' }}</text></view><text class="chevron">›</text>
           </view>
+          <view v-if="loading && rooms.length" class="stats-page-hint">加载中…</view>
+          <view v-else-if="!hasMore && rooms.length" class="stats-page-hint">没有更多了</view>
+          <view class="stats-tabbar-space" />
         </view>
       </scroll-view>
     </view>
@@ -351,4 +366,5 @@ onShow(() => {
 .game-row .playing-card text:first-child {font-size:18rpx;}
 .game-row .playing-card text:nth-child(2) {font-size:14rpx;}
 .game-row .playing-card .bold {right:5rpx;bottom:3rpx;font-size:22rpx;}
+.stats-page-hint {padding:16rpx;text-align:center;font-size:22rpx;color:#8a8f99;}
 </style>

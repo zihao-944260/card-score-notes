@@ -58,7 +58,8 @@ roomRouter.post('/', authMiddleware, async (req, res) => {
         openId,
         role: 'owner',
         seatNo: 1,
-        nickName: body.nickName || 'A'
+        nickName: body.nickName || 'A',
+        avatarUrl: body.avatarUrl || null
       }
     })
 
@@ -146,7 +147,9 @@ roomRouter.post('/join', authMiddleware, async (req, res) => {
           roomId: room.id,
           openId,
           role: 'member',
-          seatNo
+          seatNo,
+          nickName: typeof req.body?.nickName === 'string' ? req.body.nickName : '',
+          avatarUrl: typeof req.body?.avatarUrl === 'string' ? req.body.avatarUrl : null
         }
       })
       // stateVersion+1

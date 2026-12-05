@@ -9,8 +9,9 @@ import { useThemeVars } from '@/composables/useThemeVars'
 import { useSafeInset } from '@/composables/useSafeInset'
 import { ensureAuth } from '@/composables/useAuth'
 import { useCardStore } from '@/stores/card'
-import { getMyRooms, getMyStats } from '@/api/card'
+import { getMyRooms, updateMyProfile } from '@/api/card'
 import { formatScore } from '@/utils/format'
+import { DEFAULT_PROFILE, PROFILE_AVATARS, readLocalProfile, saveLocalProfile } from '@/utils/profile'
 import RoomSettingsSheet from '@/components/card/RoomSettingsSheet/index.vue'
 import BaseTabBar from '@/components/base/BaseTabBar/index.vue'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
@@ -26,24 +27,82 @@ const card = useCardStore()
 
 const settingsVisible = ref(false)
 const editVisible = ref(false)
-const displayName = ref('阿滚')
-const myRooms = ref<ReturnType<typeof getMyRooms> extends Promise<infer T> ? T : never>([])
+const displayName = ref(DEFAULT_PROFILE.nickName)
+const avatarUrl = ref(DEFAULT_PROFILE.avatarUrl)
+const draftName = ref(DEFAULT_PROFILE.nickName)
+const draftAvatar = ref(DEFAULT_PROFILE.avatarUrl)
+const profileSaving = ref(false)
+const myRooms = ref<Awaited<ReturnType<typeof getMyRooms>>['items']>([])
 const stats = ref({ totalRounds: 0, winRate: 0, totalNetCent: 0 })
 const displayRooms = computed(() => [...myRooms.value].sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active')))
+const roomsPage = ref(0)
+const roomsTotal = ref(0)
+const roomsHasMore = ref(true)
+const roomsLoading = ref(false)
 
-async function loadRooms(): Promise<void> {
+async function loadRooms(reset = true): Promise<void> {
+  if (roomsLoading.value || (!reset && !roomsHasMore.value)) return
   if (!(await ensureAuth())) return
+  const profile = readLocalProfile(card.authOpenId)
+  displayName.value = profile.nickName
+  avatarUrl.value = profile.avatarUrl
+  roomsLoading.value = true
   try {
-    const [rooms, summary] = await Promise.all([getMyRooms(), getMyStats()])
-    myRooms.value = rooms
-    stats.value = summary
+    const nextPage = reset ? 1 : roomsPage.value + 1
+    const rooms = await getMyRooms(nextPage)
+    myRooms.value = reset ? rooms.items : [...myRooms.value, ...rooms.items]
+    roomsPage.value = rooms.page
+    roomsTotal.value = rooms.total
+    roomsHasMore.value = rooms.hasMore
+    if (reset && rooms.summary) stats.value = rooms.summary
   } catch {
     // ignore
+  } finally {
+    roomsLoading.value = false
   }
 }
 
-function openRoom(roomId: string): void {
-  uni.navigateTo({ url: `/pages/room/index?roomId=${roomId}` })
+function startProfileEdit(): void {
+  draftName.value = displayName.value
+  draftAvatar.value = avatarUrl.value
+  editVisible.value = true
+}
+
+async function saveProfile(): Promise<void> {
+  const nickName = draftName.value.trim()
+  if (!nickName) {
+    uni.showToast({ title: '昵称不能为空', icon: 'none' })
+    return
+  }
+  if (nickName.length > 12) {
+    uni.showToast({ title: '昵称最多 12 个字', icon: 'none' })
+    return
+  }
+  if (profileSaving.value) return
+  profileSaving.value = true
+  try {
+    const profile = await updateMyProfile({ nickName, avatarUrl: draftAvatar.value })
+    saveLocalProfile(card.authOpenId, profile)
+    displayName.value = profile.nickName
+    avatarUrl.value = profile.avatarUrl
+    editVisible.value = false
+    uni.showToast({ title: '资料已保存', icon: 'success' })
+  } catch {
+    // toast 已处理
+  } finally {
+    profileSaving.value = false
+  }
+}
+
+function openRoom(room: (typeof myRooms.value)[number]): void {
+  const url = room.status === 'active'
+    ? `/pages/room/index?roomId=${room.roomId}`
+    : `/pages/stats/detail/index?roomId=${room.roomId}`
+  uni.navigateTo({ url })
+}
+
+function showNotReady(): void {
+  uni.showToast({ title: '暂未开通', icon: 'none' })
 }
 
 onShow(async () => {
@@ -56,12 +115,12 @@ onShow(async () => {
 <template>
   <view class="mine-page" :style="rootStyle">
     <BaseNavbar title="我的" />
-    <scroll-view class="mine-scroll" scroll-y :show-scrollbar="false">
+      <scroll-view class="mine-scroll" scroll-y :show-scrollbar="false" lower-threshold="120" @scrolltolower="loadRooms(false)">
       <view class="mine-content">
     <view class="profile-card">
-          <image class="profile-avatar" src="/static/design/avatar-a.png" mode="aspectFill" />
-          <view class="profile-info"><text class="profile-name">{{ displayName }}</text><text class="profile-sub">微信用户 · 已加入 {{ myRooms.length }} 个房间</text></view>
-          <view class="profile-edit" @tap="editVisible = true">✎　编辑</view>
+          <image class="profile-avatar" :src="avatarUrl" mode="aspectFill" />
+          <view class="profile-info"><text class="profile-name">{{ displayName }}</text><text class="profile-sub">微信用户 · 已加入 {{ roomsTotal }} 个房间</text></view>
+          <view class="profile-edit" @tap="startProfileEdit">✎　编辑</view>
     </view>
 
     <view class="stat-strip card">
@@ -72,19 +131,24 @@ onShow(async () => {
 
     <view class="settings-list card">
       <view class="settings-row" @tap="settingsVisible = true"><view class="settings-icon blue">☷</view><text class="settings-label">房间设置</text><text class="settings-value">提醒 · 语音 · 常亮</text><text class="chevron">›</text></view>
-      <view class="settings-row"><view class="settings-icon gray">ⓘ</view><text class="settings-label">关于打牌记账</text><text class="settings-value">v1.0</text><text class="chevron">›</text></view>
-      <view class="settings-row"><view class="settings-icon green">▤</view><text class="settings-label">意见反馈</text><text class="settings-value"></text><text class="chevron">›</text></view>
+      <view class="settings-row" @tap="showNotReady"><view class="settings-icon green">▤</view><text class="settings-label">意见反馈</text><text class="settings-value"></text><text class="chevron">›</text></view>
+      <view class="settings-row" @tap="showNotReady"><view class="settings-icon gray">ⓘ</view><text class="settings-label">关于打牌记账</text><text class="settings-value">v1.0</text><text class="chevron">›</text></view>
     </view>
 
     <view class="history-section">
-      <view class="section-head"><text>房间历史</text><text class="history-hint">进行中在上</text></view>
+      <view class="section-head"><text>房间历史</text><text class="history-hint">共 {{ roomsTotal }} 个 · 进行中在上</text></view>
       <view class="history-list">
-          <view v-if="myRooms.length === 0" class="history-empty card">暂无房间记录</view>
-          <view v-for="(r, i) in displayRooms" :key="r.roomId" class="history-room card" @tap="openRoom(r.roomId)">
+          <view v-if="myRooms.length === 0 && !roomsLoading" class="history-empty card">暂无房间记录</view>
+          <view v-else-if="myRooms.length === 0 && roomsLoading" class="history-empty card">正在加载房间…</view>
+          <open-container v-for="(r, i) in displayRooms" :key="r.roomId" class="history-open-container" closed-color="#ffffff" :closed-elevation="2" :closed-border-radius="24" open-color="#f5f6f8" :open-elevation="0" :open-border-radius="0" transition-type="fade" :transition-duration="300" @tap="openRoom(r)">
+          <view class="history-room card">
             <view class="playing-card" :class="i % 2 ? 'red' : ''"><text>{{ i % 2 ? 'Q' : 'A' }}</text><text>{{ i % 2 ? '♦' : '♠' }}</text><text class="bold">{{ i % 2 ? '♦' : '♠' }}</text></view>
             <view class="history-room-main"><view class="room-title-line"><text class="history-room-title">{{ r.title }}</text><text :class="['badge', r.status === 'active' ? 'live' : 'done']">{{ r.status === 'active' ? '进行中' : '已结算' }}</text></view><text class="history-room-meta">{{ r.code }} · {{ r.status === 'active' ? `第 ${r.round} 局` : `共 ${r.round} 局` }}</text></view>
             <view class="history-room-side"><text :class="['history-net', r.myNetCent > 0 ? 'pos' : r.myNetCent < 0 ? 'neg' : 'zero']">{{ formatScore(r.myNetCent) }}</text><text class="history-net-label">{{ r.status === 'active' ? '我的净额' : '已结清' }}</text></view><text class="chevron">›</text>
           </view>
+          </open-container>
+          <view v-if="roomsLoading && myRooms.length" class="rooms-page-hint">加载中…</view>
+          <view v-else-if="!roomsHasMore && myRooms.length" class="rooms-page-hint">没有更多了</view>
       </view>
     </view>
     <view class="mine-tabbar-space" />
@@ -92,7 +156,25 @@ onShow(async () => {
     </scroll-view>
 
     <view v-if="editVisible" class="edit-overlay" @tap.self="editVisible = false">
-      <view class="edit-sheet"><view class="sheet-grab"/><text class="edit-title">编辑资料</text><image class="edit-avatar" src="/static/design/avatar-a.png" mode="aspectFill"/><text class="edit-hint">点击更换头像</text><text class="edit-label">昵称</text><input v-model="displayName" class="edit-input" maxlength="12"/><view class="edit-save" @tap="editVisible = false">保存</view></view>
+      <view class="edit-sheet" @tap.stop>
+        <view class="sheet-grab" />
+        <text class="edit-title">编辑资料</text>
+        <image class="edit-avatar" :src="draftAvatar" mode="aspectFill" />
+        <text class="edit-hint">选择头像</text>
+        <view class="avatar-choices">
+          <image
+            v-for="avatar in PROFILE_AVATARS"
+            :key="avatar"
+            :src="avatar"
+            :class="['avatar-choice', { selected: draftAvatar === avatar }]"
+            mode="aspectFill"
+            @tap="draftAvatar = avatar"
+          />
+        </view>
+        <text class="edit-label">昵称</text>
+        <input v-model="draftName" class="edit-input" maxlength="12" placeholder="请输入昵称" confirm-type="done" />
+        <view :class="['edit-save', { disabled: profileSaving }]" @tap="saveProfile">{{ profileSaving ? '保存中…' : '保存' }}</view>
+      </view>
     </view>
 
     <!-- 房间设置浮层 -->
@@ -261,9 +343,15 @@ onShow(async () => {
 .history-section {flex:none;min-height:0;display:flex;flex-direction:column;margin-bottom:24rpx;}
 .history-section>.section-head {flex:none;}
 .history-list {padding-bottom:0;}
+.rooms-page-hint {padding:16rpx;text-align:center;font-size:22rpx;color:#8a8f99;}
 .mine-tabbar-space {height:180rpx;flex:none;}
 .history-room .playing-card {width:56rpx;height:82rpx;border-radius:10rpx;padding:5rpx 6rpx;}
 .history-room .playing-card text:first-child {font-size:18rpx;}
 .history-room .playing-card text:nth-child(2) {font-size:14rpx;}
 .history-room .playing-card .bold {right:5rpx;bottom:3rpx;font-size:22rpx;}
+.history-open-container {display:block;margin-bottom:20rpx;}.history-open-container .history-room {margin-bottom:0;}
+.avatar-choices {display:flex;justify-content:center;gap:20rpx;margin:8rpx 0 28rpx;}
+.avatar-choice {width:76rpx;height:76rpx;border:4rpx solid transparent;border-radius:50%;}
+.avatar-choice.selected {border-color:#2b6de8;box-shadow:0 0 0 4rpx #eaf1fe;}
+.edit-save.disabled {opacity:.6;}
 </style>

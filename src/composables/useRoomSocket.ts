@@ -142,6 +142,7 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
         break
       case 'member.joined':
       case 'member.left':
+      case 'member.updated':
         handleMemberChange(msg.payload)
         break
       case 'round.settled':

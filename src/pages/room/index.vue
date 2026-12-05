@@ -49,7 +49,11 @@ const balances = computed(() => room.value?.balances ?? [])
 function avatarFor(openId: string): string {
   const member = members.value.find((item) => item.openId === openId)
   if (member?.avatarUrl) return member.avatarUrl
-  const index = Math.max(0, members.value.findIndex((item) => item.openId === openId))
+  const orderedMembers = [
+    ...members.value.filter((item) => item.openId === myOpenId.value),
+    ...members.value.filter((item) => item.openId !== myOpenId.value)
+  ]
+  const index = Math.max(0, orderedMembers.findIndex((item) => item.openId === openId))
   return `/static/design/avatar-${['a', 'b', 'c', 'd'][index % 4]}.png`
 }
 
@@ -210,11 +214,17 @@ onUnload(() => {
           <view v-if="claimLines.length === 0 && !claimsLoading" class="claims-empty">暂无流水</view>
           <view v-for="c in claimLines" :key="c.id" class="claim-row">
             <view class="claim-pair">
-              <image v-if="c.fromAvatar" :src="c.fromAvatar" mode="aspectFill" />
-              <view v-else class="claim-avatar-fallback">{{ c.fromName.slice(0, 1) }}</view>
+              <view :class="['claim-avatar-wrap', { 'claim-avatar-wrap--self': c.fromOpenId === myOpenId }]">
+                <text v-if="c.fromOpenId === myOpenId" class="claim-me-tag">我</text>
+                <image v-if="c.fromAvatar" class="claim-avatar-image" :src="c.fromAvatar" mode="aspectFill" />
+                <view v-else class="claim-avatar-fallback">{{ c.fromName.slice(0, 1) }}</view>
+              </view>
               <text class="claim-arrow">→</text>
-              <image v-if="c.toAvatar" :src="c.toAvatar" mode="aspectFill" />
-              <view v-else class="claim-avatar-fallback">{{ c.toName.slice(0, 1) }}</view>
+              <view :class="['claim-avatar-wrap', { 'claim-avatar-wrap--self': c.toOpenId === myOpenId }]">
+                <text v-if="c.toOpenId === myOpenId" class="claim-me-tag">我</text>
+                <image v-if="c.toAvatar" class="claim-avatar-image" :src="c.toAvatar" mode="aspectFill" />
+                <view v-else class="claim-avatar-fallback">{{ c.toName.slice(0, 1) }}</view>
+              </view>
             </view>
             <view class="claim-copy"><text class="claim-line"><text class="bold">{{ c.fromName }}</text> 给 <text class="bold">{{ c.toName }}</text><text v-if="c.note"> · {{ c.note }}</text></text><text class="claim-time">{{ formatDateTime(c.createdAt) }}</text></view>
             <view class="claim-amount"><text>{{ formatScore(c.amountCent) }}</text><text v-if="c.dir === 'in' && c.status === 'active' && !isArchived" class="reverse-link" @tap="onReversal(c)">记反向流水</text></view>
@@ -435,7 +445,7 @@ onUnload(() => {
 .room-meta-info {font-size:22rpx;color:#8a8f99;white-space:nowrap;}.room-status {padding:5rpx 14rpx;border-radius:12rpx;background:#e9f7f0;color:#2bb673;font-size:20rpx;white-space:nowrap;}.room-status:before {content:'';display:inline-block;width:10rpx;height:10rpx;margin-right:8rpx;border-radius:50%;background:#2bb673;}.room-status.ended {background:#f2f3f5;color:#52586a;}.room-status.ended:before {display:none;}.room-meta-grow {flex:1;}.qr-open {width:68rpx;height:68rpx;border-radius:20rpx;background:#fff;border:2rpx solid #ebedf2;display:flex;align-items:center;justify-content:center;color:#52586a;font-size:34rpx;}
 .room-scroll {flex:1;min-height:0;height:0;}.room-scroll--active {margin-bottom:0;}.room-scroll-content {padding-bottom:20rpx;}.room-scroll--active .room-scroll-content {padding-bottom:calc(128rpx + env(safe-area-inset-bottom));}.ring-card,.board-card,.claims-card {overflow:hidden;margin-bottom:24rpx;border-radius:32rpx;background:#fff;box-shadow:0 4rpx 16rpx rgba(0,0,0,.04);}.card-cap {display:flex;align-items:center;justify-content:space-between;padding:24rpx 32rpx 10rpx;}.card-title {font-size:30rpx;font-weight:700;color:#1a1d24;}.card-hint {font-size:22rpx;color:#8a8f99;}.ring-card :deep(.member-ring) {gap:30rpx 0;padding:22rpx 18rpx 28rpx;}.room-empty,.claims-empty {padding:40rpx 0;text-align:center;font-size:24rpx;color:#8a8f99;}
 .board-card :deep(.balance-board__row:last-child) {border-bottom:none;}.board-card :deep(.balance-board__name) {flex:1;max-width:none;font-size:28rpx;color:#1a1d24;}.board-card :deep(.balance-board__net) {font-size:32rpx;font-variant-numeric:tabular-nums;}
-.claims-card {padding-bottom:8rpx;}.claim-row {display:flex;align-items:center;gap:18rpx;padding:22rpx 28rpx;border-top:1rpx solid #ebedf2;}.claim-pair {flex:none;display:flex;align-items:center;}.claim-pair image,.claim-avatar-fallback {width:56rpx;height:56rpx;border:4rpx solid #fff;border-radius:50%;object-fit:cover;}.claim-pair image + image {margin-left:-18rpx;}.claim-arrow {margin:0 4rpx;color:#2b6de8;font-size:24rpx;}.claim-avatar-fallback {display:flex;align-items:center;justify-content:center;background:#eaf1fe;color:#2b6de8;font-size:20rpx;}.claim-copy {flex:1;min-width:0;}.claim-line {display:block;font-size:26rpx;line-height:1.4;color:#1a1d24;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.claim-line .bold {font-weight:600;}.claim-time {display:block;margin-top:4rpx;font-size:22rpx;color:#8a8f99;}.claim-amount {flex:none;text-align:right;font-size:30rpx;font-weight:700;color:#1a1d24;font-variant-numeric:tabular-nums;}.claim-amount .small-text {font-size:20rpx;font-weight:400;color:#8a8f99;}.reverse-link {display:block;margin-top:6rpx;font-size:18rpx;font-weight:400;color:#2b6de8;}.room-bottom-space {height:20rpx;}
+.claims-card {padding-bottom:8rpx;}.claim-row {display:flex;align-items:center;gap:18rpx;padding:22rpx 28rpx;border-top:1rpx solid #ebedf2;}.claim-pair {flex:none;display:flex;align-items:center;}.claim-avatar-wrap {position:relative;width:56rpx;height:56rpx;flex:none;}.claim-avatar-image,.claim-avatar-fallback {width:56rpx;height:56rpx;box-sizing:border-box;border:4rpx solid #fff;border-radius:50%;object-fit:cover;}.claim-avatar-wrap--self .claim-avatar-image,.claim-avatar-wrap--self .claim-avatar-fallback {border-color:#2b6de8;}.claim-me-tag {position:absolute;left:50%;top:-14rpx;z-index:2;transform:translateX(-50%);padding:2rpx 12rpx;border-radius:12rpx;background:#2b6de8;color:#fff;font-size:18rpx;font-weight:600;white-space:nowrap;}.claim-arrow {margin:0 8rpx;color:#2b6de8;font-size:24rpx;}.claim-avatar-fallback {display:flex;align-items:center;justify-content:center;background:#eaf1fe;color:#2b6de8;font-size:20rpx;}.claim-copy {flex:1;min-width:0;}.claim-line {display:block;font-size:26rpx;line-height:1.4;color:#1a1d24;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.claim-line .bold {font-weight:600;}.claim-time {display:block;margin-top:4rpx;font-size:22rpx;color:#8a8f99;}.claim-amount {flex:none;text-align:right;font-size:30rpx;font-weight:700;color:#1a1d24;font-variant-numeric:tabular-nums;}.claim-amount .small-text {font-size:20rpx;font-weight:400;color:#8a8f99;}.reverse-link {display:block;margin-top:6rpx;font-size:18rpx;font-weight:400;color:#2b6de8;}.room-bottom-space {height:20rpx;}
 .room-action-bar {position:fixed;left:0;right:0;bottom:0;z-index:10;padding:16rpx 32rpx calc(16rpx + env(safe-area-inset-bottom));background:transparent;}.room-button {height:96rpx;border-radius:999rpx;display:flex;align-items:center;justify-content:center;font-size:28rpx;font-weight:600;}.room-button-primary {width:100%;background:#2b6de8;color:#fff;box-shadow:0 8rpx 18rpx rgba(25,75,170,.20),0 16rpx 36rpx rgba(43,109,232,.32);}
 .qr-overlay {position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;}.qr-sheet {width:100%;padding:24rpx 40rpx calc(32rpx + env(safe-area-inset-bottom));background:#fff;border-radius:32rpx 32rpx 0 0;display:flex;flex-direction:column;align-items:center;}.sheet-grab {width:72rpx;height:8rpx;border-radius:8rpx;background:#d9dce2;margin-bottom:24rpx;}.qr-title {font-size:36rpx;font-weight:700;}.qr-subtitle {margin-top:8rpx;font-size:22rpx;color:#8a8f99;}.qr-image,.qr-placeholder {width:300rpx;height:300rpx;margin-top:24rpx;}.qr-placeholder {display:flex;align-items:center;justify-content:center;background:#f7f8fa;color:#2b6de8;font-size:150rpx;}.qr-code-large {margin-top:12rpx;color:#2b6de8;font-size:38rpx;font-weight:800;letter-spacing:10rpx;}.qr-tip {margin-top:16rpx;text-align:center;font-size:22rpx;line-height:1.5;color:#8a8f99;}.qr-actions {width:100%;display:flex;gap:20rpx;margin-top:28rpx;}.qr-refresh,.qr-done {flex:1;height:88rpx;border-radius:999rpx;display:flex;align-items:center;justify-content:center;font-size:26rpx;font-weight:600;}.qr-refresh {background:#f2f3f5;color:#52586a;}.qr-done {background:#2b6de8;color:#fff;}
 </style>

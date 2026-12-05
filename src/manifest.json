@@ -25,7 +25,7 @@
       "skyline": {
         "defaultDisplayBlock": true,
         "disableABTest": true,
-        "sdkVersionBegin": "3.0.0",
+        "sdkVersionBegin": "3.4.0",
         "sdkVersionEnd": "15.255.255"
       }
     }

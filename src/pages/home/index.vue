@@ -10,7 +10,7 @@ import { useSafeInset } from '@/composables/useSafeInset'
 import { ensureAuth } from '@/composables/useAuth'
 import { useCardStore } from '@/stores/card'
 import { formatScore } from '@/utils/format'
-import { createRoom, joinRoom, getMyRooms, getRoomState } from '@/api/card'
+import { createRoom, joinRoom, getMyActiveRooms } from '@/api/card'
 import BaseTabBar from '@/components/base/BaseTabBar/index.vue'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 
@@ -21,8 +21,8 @@ interface MyRoomItem {
   status: string
   round: number
   myNetCent: number
-  ownerOpenId?: string
-  members?: Array<{ openId: string; avatarUrl?: string; nickName: string }>
+  ownerOpenId: string
+  members: Array<{ openId: string; avatarUrl?: string; nickName: string; role: string; seatNo: number }>
 }
 
 const { vars } = useThemeVars()
@@ -65,6 +65,13 @@ function openJoinModal(): void {
 
 async function goRoom(roomId: string): Promise<void> {
   uni.navigateTo({ url: `/pages/room/index?roomId=${roomId}` })
+}
+
+function openRoomCard(room: MyRoomItem): void {
+  const url = room.status === 'active'
+    ? `/pages/room/index?roomId=${room.roomId}`
+    : `/pages/stats/detail/index?roomId=${room.roomId}`
+  uni.navigateTo({ url })
 }
 
 async function onCreateRoom(): Promise<void> {
@@ -141,13 +148,7 @@ function handleShareEntry(query?: Record<string, string | undefined>): void {
 async function loadMyRooms(): Promise<void> {
   if (!(await ensureAuth())) return
   try {
-    const rooms = await getMyRooms()
-    myRooms.value = await Promise.all(rooms.map(async (room) => {
-      try {
-        const state = await getRoomState(room.roomId, undefined, true)
-        return { ...room, ownerOpenId: state.ownerOpenId, members: state.members.slice(0, 8) }
-      } catch { return room }
-    }))
+    myRooms.value = (await getMyActiveRooms()).items
     roomsLoaded.value = true
   } catch {
     // ignore
@@ -209,11 +210,13 @@ onShow(async () => {
       <view class="section-head"><text>我的房间</text><text class="room-count">进行中 <text class="bold">{{ activeRooms.length }}</text> · 已结算 <text class="bold">{{ closedRooms.length }}</text></text></view>
       <view class="home-room-list">
           <view v-if="myRooms.length === 0" class="room-empty card"><text>还没有房间，开一局吧</text></view>
-          <view v-for="(r, i) in displayRooms" :key="r.roomId" class="room-card card" @tap="goRoom(r.roomId)">
+          <open-container v-for="(r, i) in displayRooms" :key="r.roomId" class="room-open-container" closed-color="#ffffff" :closed-elevation="2" :closed-border-radius="24" open-color="#f5f6f8" :open-elevation="0" :open-border-radius="0" transition-type="fade" :transition-duration="300" @tap="openRoomCard(r)">
+          <view class="room-card card">
             <view class="playing-card" :class="i % 2 ? 'red' : ''"><text>{{ i % 2 ? 'Q' : 'A' }}</text><text>{{ i % 2 ? '♦' : '♠' }}</text><text class="bold">{{ i % 2 ? '♦' : '♠' }}</text></view>
             <view class="room-main"><view class="room-title-line"><text class="room-title">{{ r.title }}</text><text :class="['badge', r.status === 'active' ? 'live' : 'done']">{{ r.status === 'active' ? '进行中' : '已结算' }}</text></view><view class="room-meta"><text>{{ r.code }} · {{ r.status === 'active' ? `第 ${r.round} 局` : `共 ${r.round} 局` }}</text><view class="room-members-stack"><image v-for="(member, memberIndex) in (r.members || [])" :key="member.openId" :src="member.avatarUrl || `/static/design/avatar-${['a','b','c','d'][memberIndex % 4]}.png`" /></view></view></view>
             <view class="room-score"><text :class="['room-net', r.myNetCent > 0 ? 'pos' : r.myNetCent < 0 ? 'neg' : 'zero']">{{ scoreLabel(r.myNetCent) }}</text><text class="room-score-cap">{{ r.status === 'active' ? '我的净额' : '已结清' }}</text></view><text class="chevron">›</text>
           </view>
+          </open-container>
       </view>
     </view>
     <view class="home-foot">ⓘ　仅作记账 · 不涉及真实资金</view>
@@ -445,6 +448,7 @@ onShow(async () => {
 .hero-title { display:block; font-size:50rpx; line-height:1.34; font-weight:800; letter-spacing:1rpx; color:#1a1d24; }
 .hero-mark { background:linear-gradient(to top,rgba(43,109,232,.3) 0 38%,transparent 38%); }
 .hero-sub { display:block; margin-top:14rpx; font-size:24rpx; line-height:1.6; color:#52586a; }
+.hero-sub + .hero-sub { margin-top:4rpx; }
 .hero-art { position:relative; flex:none; width:276rpx; height:276rpx; }
 .hero-disc { width:100%;height:100%;border-radius:50%;background:#fff;box-shadow:0 16rpx 48rpx rgba(43,109,232,.14);overflow:hidden; }
 .hero-disc image { width:100%;height:100%;transform:scale(1.28); }
@@ -476,7 +480,7 @@ onShow(async () => {
 .section { margin-top:36rpx; }
 .section-head { display:flex;align-items:baseline;justify-content:space-between;padding:0 8rpx 20rpx;font-size:36rpx;font-weight:700;color:#1a1d24; }
 .room-count { font-size:22rpx;font-weight:400;color:#8a8f99; }.room-count .bold {color:#52586a;font-weight:600;}
-.room-card { display:flex;align-items:center;gap:20rpx;padding:24rpx;margin-bottom:20rpx; }
+.room-open-container {display:block;margin-bottom:20rpx;}.room-card { display:flex;align-items:center;gap:20rpx;padding:24rpx;margin-bottom:0; }
 .playing-card { position:relative;flex:none;width:88rpx;height:88rpx;border:2rpx solid #1a1d24;border-radius:14rpx;color:#1a1d24;background:#fff;font-family:Georgia,serif;padding:6rpx 8rpx;box-shadow:0 4rpx 10rpx rgba(26,29,36,.1); }
 .playing-card.red { color:#e8544b;border-color:#e8544b; }.playing-card text:first-child {display:block;font-size:20rpx;font-weight:700;line-height:1;}.playing-card text:nth-child(2) {display:block;font-size:16rpx;line-height:1.1;}.playing-card .bold {position:absolute;right:8rpx;bottom:4rpx;font-size:28rpx;}
 .room-main { flex:1;min-width:0; }.room-title-line {display:flex;align-items:center;gap:14rpx;}.room-title {font-size:30rpx;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}.badge {display:inline-flex;align-items:center;gap:6rpx;padding:4rpx 16rpx;border-radius:12rpx;font-size:22rpx;white-space:nowrap;}.badge.live {background:#e9f7f0;color:#2bb673;}.badge.live:before {content:'';width:12rpx;height:12rpx;border-radius:50%;background:#2bb673;}.badge.done {background:#f2f3f5;color:#52586a;}

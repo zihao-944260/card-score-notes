@@ -2,6 +2,12 @@
  * 打牌记账 REST API 封装（§6.2 路由）
  */
 import { get, post } from './request'
+import { DEFAULT_PROFILE, readLocalProfile, type LocalProfile } from '@/utils/profile'
+
+function currentProfile(): LocalProfile {
+  const openId = uni.getStorageSync('card_openid') || ''
+  return readLocalProfile(openId)
+}
 
 // ─── 登录 ─────────────────────────────────────────────────
 
@@ -32,13 +38,15 @@ export interface CreateRoomRes {
 }
 
 export function createRoom(data: CreateRoomReq = {}): Promise<CreateRoomRes> {
-  return post<CreateRoomRes>('/rooms', data)
+  return post<CreateRoomRes>('/rooms', { ...DEFAULT_PROFILE, ...currentProfile(), ...data })
 }
 
 export interface JoinRoomReq {
   code?: string
   roomId?: string
   invCode?: string
+  nickName?: string
+  avatarUrl?: string
 }
 export interface JoinRoomRes {
   roomId: string
@@ -46,7 +54,11 @@ export interface JoinRoomRes {
 }
 
 export function joinRoom(data: JoinRoomReq): Promise<JoinRoomRes> {
-  return post<JoinRoomRes>('/rooms/join', data)
+  return post<JoinRoomRes>('/rooms/join', { ...currentProfile(), ...data })
+}
+
+export function updateMyProfile(profile: LocalProfile): Promise<LocalProfile> {
+  return post<LocalProfile>('/stats/me/profile', profile)
 }
 
 export interface RoomStateRes {
@@ -172,21 +184,51 @@ export interface MyStatsRes {
     memberCount: number
     settledAt: string
   }>
+  page: number
+  pageSize: number
+  total: number
+  hasMore: boolean
 }
 
-export function getMyStats(): Promise<MyStatsRes> {
-  return get<MyStatsRes>('/stats/me')
+export function getMyStats(page = 1): Promise<MyStatsRes> {
+  return post<MyStatsRes>('/stats/me', { page })
 }
 
-export function getMyRooms(): Promise<
-  Array<{
+export interface MyRoomItem {
     roomId: string
     code: string
     title: string
     status: string
     round: number
     myNetCent: number
-  }>
-> {
-  return get('/stats/me/rooms')
+    ownerOpenId: string
+    members: Array<{
+      openId: string
+      nickName: string
+      avatarUrl?: string
+      role: string
+      seatNo: number
+    }>
+}
+
+export interface MyRoomsPage {
+  items: MyRoomItem[]
+  page: number
+  pageSize: number
+  total: number
+  hasMore: boolean
+  summary?: {
+    totalRounds: number
+    winRate: number
+    totalNetCent: number
+  }
+}
+
+export function getMyRooms(page = 1): Promise<MyRoomsPage> {
+  return post<MyRoomsPage>('/stats/me/rooms', { page })
+}
+
+/** 首页只需要用户参加的进行中牌局 */
+export function getMyActiveRooms(): Promise<MyRoomsPage> {
+  return post<MyRoomsPage>('/stats/me/rooms', { status: 'active', page: 1 })
 }

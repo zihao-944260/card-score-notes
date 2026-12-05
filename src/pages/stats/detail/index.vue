@@ -26,7 +26,12 @@ const claims = ref<ListClaimsRes['items']>([])
 const settlement = computed(() => settlements.value[0] ?? null)
 const myNetCent = computed(() => settlement.value?.balances.find((balance) => balance.openId === card.authOpenId)?.netCent ?? 0)
 const resultWord = computed(() => myNetCent.value > 0 ? '我赢了' : myNetCent.value < 0 ? '我输了' : '打平')
-const orderedBalances = computed(() => [...(settlement.value?.balances ?? [])].sort((a, b) => b.netCent - a.netCent))
+const orderedBalances = computed(() => {
+  const balances = settlement.value?.balances ?? []
+  const mine = balances.find((balance) => balance.openId === card.authOpenId)
+  return [mine, ...balances.filter((balance) => balance.openId !== card.authOpenId).sort((a, b) => b.netCent - a.netCent)]
+    .filter((balance): balance is NonNullable<typeof balance> => Boolean(balance))
+})
 
 const nameMap = computed(() => {
   const m = new Map<string, string>()
@@ -41,7 +46,11 @@ function nameOf(id: string): string {
 function avatarFor(id: string): string {
   const member = members.value.find((item) => item.openId === id)
   if (member?.avatarUrl) return member.avatarUrl
-  const index = Math.max(0, members.value.findIndex((item) => item.openId === id))
+  const orderedMembers = [
+    ...members.value.filter((item) => item.openId === card.authOpenId),
+    ...members.value.filter((item) => item.openId !== card.authOpenId)
+  ]
+  const index = Math.max(0, orderedMembers.findIndex((item) => item.openId === id))
   return `/static/design/avatar-${['a', 'b', 'c', 'd'][index % 4]}.png`
 }
 
@@ -75,7 +84,7 @@ onLoad(async (query) => {
   const id = query?.roomId ?? query?.id ?? ''
   if (id) {
     roomId.value = id
-    uni.setNavigationBarTitle({ title: '局明细' })
+    uni.setNavigationBarTitle({ title: '对局明细' })
     await load()
   }
 })
@@ -83,13 +92,13 @@ onLoad(async (query) => {
 
 <template>
   <view class="detail-page" :style="rootStyle">
-    <BaseNavbar :title="`${card.currentRoom?.title || '局明细'} · 第 ${settlement?.round || 1} 局`" show-back />
+    <BaseNavbar title="对局明细" show-back />
     <scroll-view class="detail-scroll" scroll-y :show-scrollbar="false">
       <view class="detail-content">
         <view v-if="loading" class="detail-empty">正在加载局明细…</view>
         <view v-else-if="!settlement" class="detail-empty card">该房间暂无结算记录</view>
         <template v-else>
-          <view class="result-card">
+          <view :class="['result-card', myNetCent < 0 ? 'loss' : myNetCent === 0 ? 'draw' : '']">
             <text :class="['result-score', myNetCent > 0 ? 'pos' : myNetCent < 0 ? 'neg' : 'zero']">{{ formatScore(myNetCent) }}</text>
             <view class="result-copy"><text class="result-title">本局{{ resultWord }}</text><text class="result-meta">{{ formatDateTime(settlement.createdAt) }} · {{ members.length }} 人 · {{ settlement.claimCount }} 笔流水</text></view>
             <view class="winner-icon">♛</view>
@@ -98,8 +107,11 @@ onLoad(async (query) => {
           <view class="detail-card card">
             <view class="detail-card-head"><text>各家累计净额</text></view>
             <view v-for="b in orderedBalances" :key="b.openId" class="balance-row">
-              <image class="balance-avatar" :src="avatarFor(b.openId)" mode="aspectFill" />
-              <text class="balance-name">{{ nameOf(b.openId) }}<text v-if="b.openId === card.authOpenId" class="small-text">我</text></text>
+              <view :class="['balance-avatar-wrap', { 'balance-avatar-wrap--self': b.openId === card.authOpenId }]">
+                <text v-if="b.openId === card.authOpenId" class="balance-me-tag">我</text>
+                <image class="balance-avatar" :src="avatarFor(b.openId)" mode="aspectFill" />
+              </view>
+              <text class="balance-name">{{ nameOf(b.openId) }}</text>
               <text :class="['balance-net', b.netCent > 0 ? 'pos' : b.netCent < 0 ? 'neg' : 'zero']">{{ formatScore(b.netCent) }}</text>
             </view>
           </view>
@@ -108,7 +120,17 @@ onLoad(async (query) => {
             <view class="detail-card-head"><text>流水明细</text><text>共 {{ settlement.claimCount }} 笔 · 含时间</text></view>
             <view v-if="claims.length === 0" class="detail-empty-inline">暂无流水明细</view>
             <view v-for="c in claims" :key="c.id" class="history-claim">
-              <view class="claim-pair"><image :src="avatarFor(c.fromOpenId)" mode="aspectFill"/><text>→</text><image :src="avatarFor(c.toOpenId)" mode="aspectFill"/></view>
+              <view class="claim-pair">
+                <view :class="['detail-claim-avatar-wrap', { 'detail-claim-avatar-wrap--self': c.fromOpenId === card.authOpenId }]">
+                  <text v-if="c.fromOpenId === card.authOpenId" class="detail-claim-me-tag">我</text>
+                  <image :src="avatarFor(c.fromOpenId)" mode="aspectFill"/>
+                </view>
+                <text>→</text>
+                <view :class="['detail-claim-avatar-wrap', { 'detail-claim-avatar-wrap--self': c.toOpenId === card.authOpenId }]">
+                  <text v-if="c.toOpenId === card.authOpenId" class="detail-claim-me-tag">我</text>
+                  <image :src="avatarFor(c.toOpenId)" mode="aspectFill"/>
+                </view>
+              </view>
               <view class="claim-copy"><text class="claim-names"><text class="bold">{{ nameOf(c.fromOpenId) }}</text> 给 <text class="bold">{{ nameOf(c.toOpenId) }}</text><text v-if="c.note"> · {{ c.note }}</text></text><text class="claim-time">{{ formatDateTime(c.createdAt) }}</text></view><text class="claim-amount">{{ formatScore(c.amountCent) }}</text>
             </view>
           </view>
@@ -224,7 +246,7 @@ onLoad(async (query) => {
 .round-card { border-radius:32rpx; box-shadow:0 4rpx 16rpx rgba(26,29,36,.04); margin-bottom:20rpx; }
 .round-card__section { padding:16rpx; background:#f7f8fa; border-radius:20rpx; }
 .detail-page {height:100vh;min-height:100vh;display:flex;flex-direction:column;padding:0 32rpx;overflow:hidden;background:#f5f6f8;}.detail-page .card {background:#fff;border-radius:40rpx;box-shadow:0 4rpx 16rpx rgba(0,0,0,.04);}.detail-scroll {flex:1;height:0;min-height:0;}.detail-content {padding:12rpx 0 20rpx;}.detail-empty {padding:38rpx;text-align:center;color:#8a8f99;font-size:24rpx;}
-.result-card {display:flex;align-items:center;gap:24rpx;padding:28rpx 30rpx;border:2rpx solid #cdeeda;border-radius:36rpx;background:linear-gradient(120deg,#e9f7f0,#f3fbf7);}.result-score {font-size:80rpx;font-weight:800;font-variant-numeric:tabular-nums;line-height:1;}.result-score.pos {color:#2bb673;}.result-score.neg {color:#e8544b;}.result-score.zero {color:#8a8f99;}.result-copy {flex:1;min-width:0;}.result-title {display:flex;align-items:center;gap:8rpx;font-size:32rpx;font-weight:700;color:#2bb673;}.result-meta {display:block;margin-top:12rpx;font-size:22rpx;color:#52586a;}.winner-icon {width:92rpx;height:92rpx;border-radius:50%;background:#2bb673;color:#fff;display:flex;align-items:center;justify-content:center;font-size:44rpx;}
-.detail-card {margin-top:24rpx;padding:12rpx 0;border-radius:32rpx;overflow:hidden;}.detail-card-head {display:flex;align-items:baseline;justify-content:space-between;padding:18rpx 32rpx 8rpx;font-size:30rpx;font-weight:700;}.detail-card-head text:last-child {font-size:22rpx;font-weight:400;color:#8a8f99;}.balance-row {display:flex;align-items:center;gap:18rpx;padding:18rpx 32rpx;}.balance-avatar,.claim-pair image,.claim-avatar-fallback {width:60rpx;height:60rpx;flex:none;border-radius:50%;object-fit:cover;}.balance-avatar.fallback,.claim-avatar-fallback {display:flex;align-items:center;justify-content:center;background:#eaf1fe;color:#2b6de8;font-size:22rpx;}.balance-name {flex:1;font-size:28rpx;}.balance-name .small-text {margin-left:8rpx;font-size:20rpx;color:#2b6de8;}.balance-net {font-size:32rpx;font-weight:700;font-variant-numeric:tabular-nums;}.balance-net.pos {color:#2bb673;}.balance-net.neg {color:#e8544b;}.balance-net.zero {color:#8a8f99;}
-.history-claim {display:flex;align-items:center;gap:18rpx;padding:20rpx 28rpx;border-top:1rpx solid #ebedf2;}.claim-pair {display:flex;align-items:center;}.claim-pair image + image {margin-left:-16rpx;}.claim-pair>text {margin:0 6rpx;color:#2b6de8;font-size:22rpx;}.claim-copy {flex:1;min-width:0;}.claim-names {display:block;font-size:22rpx;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.claim-names .bold {font-weight:600;}.claim-time {display:block;margin-top:4rpx;font-size:20rpx;color:#8a8f99;}.claim-amount {font-size:30rpx;font-weight:700;white-space:nowrap;}.claim-amount .small-text {font-size:20rpx;font-weight:400;color:#8a8f99;}.detail-empty-inline {padding:30rpx;text-align:center;color:#8a8f99;font-size:24rpx;}.detail-bottom-space {height:20rpx;}.detail-action-bar {position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;gap:16rpx;padding:16rpx 32rpx calc(16rpx + env(safe-area-inset-bottom));background:rgba(245,246,248,.96);}.detail-back,.detail-settle {height:96rpx;border-radius:999rpx;display:flex;align-items:center;justify-content:center;font-size:27rpx;font-weight:600;}.detail-back {width:36%;background:#fff;border:2rpx solid #ebedf2;color:#52586a;}.detail-settle {flex:1;background:#2b6de8;color:#fff;box-shadow:0 12rpx 32rpx rgba(43,109,232,.26);}
+.result-card {display:flex;align-items:center;gap:24rpx;padding:28rpx 30rpx;border:2rpx solid #cdeeda;border-radius:36rpx;background:linear-gradient(120deg,#e9f7f0,#f3fbf7);}.result-card.loss {border-color:#f5d5d2;background:linear-gradient(120deg,#fff1ef,#fff8f7);}.result-card.draw {border-color:#e5e7eb;background:linear-gradient(120deg,#f2f3f5,#fafafa);}.result-score {font-size:80rpx;font-weight:800;font-variant-numeric:tabular-nums;line-height:1;}.result-score.pos {color:#2bb673;}.result-score.neg {color:#e8544b;}.result-score.zero {color:#8a8f99;}.result-copy {flex:1;min-width:0;}.result-title {display:flex;align-items:center;gap:8rpx;font-size:32rpx;font-weight:700;color:#2bb673;}.result-card.loss .result-title {color:#e8544b;}.result-card.draw .result-title {color:#52586a;}.result-meta {display:block;margin-top:12rpx;font-size:22rpx;color:#52586a;}.winner-icon {width:92rpx;height:92rpx;border-radius:50%;background:#2bb673;color:#fff;display:flex;align-items:center;justify-content:center;font-size:44rpx;}.result-card.loss .winner-icon {background:#e8544b;}.result-card.draw .winner-icon {background:#8a8f99;}
+.detail-card {margin-top:24rpx;padding:12rpx 0;border-radius:32rpx;overflow:hidden;}.detail-card-head {display:flex;align-items:baseline;justify-content:space-between;padding:18rpx 32rpx 8rpx;font-size:30rpx;font-weight:700;}.detail-card-head text:last-child {font-size:22rpx;font-weight:400;color:#8a8f99;}.balance-row {display:flex;align-items:center;gap:18rpx;padding:18rpx 32rpx;}.balance-avatar-wrap {position:relative;width:60rpx;height:60rpx;flex:none;}.balance-avatar,.claim-pair image,.claim-avatar-fallback {width:60rpx;height:60rpx;flex:none;border-radius:50%;object-fit:cover;}.balance-avatar-wrap--self .balance-avatar {box-sizing:border-box;border:4rpx solid #2b6de8;}.balance-me-tag {position:absolute;left:50%;top:-14rpx;z-index:2;transform:translateX(-50%);padding:2rpx 12rpx;border-radius:12rpx;background:#2b6de8;color:#fff;font-size:18rpx;font-weight:600;white-space:nowrap;}.balance-avatar.fallback,.claim-avatar-fallback {display:flex;align-items:center;justify-content:center;background:#eaf1fe;color:#2b6de8;font-size:22rpx;}.balance-name {flex:1;min-width:0;font-size:28rpx;}.balance-net {font-size:32rpx;font-weight:700;font-variant-numeric:tabular-nums;}.balance-net.pos {color:#2bb673;}.balance-net.neg {color:#e8544b;}.balance-net.zero {color:#8a8f99;}
+.history-claim {display:flex;align-items:center;gap:18rpx;padding:20rpx 28rpx;border-top:1rpx solid #ebedf2;}.claim-pair {display:flex;align-items:center;}.detail-claim-avatar-wrap {position:relative;width:60rpx;height:60rpx;flex:none;}.detail-claim-avatar-wrap--self image {box-sizing:border-box;border:4rpx solid #2b6de8;}.detail-claim-me-tag {position:absolute;left:50%;top:-14rpx;z-index:2;transform:translateX(-50%);padding:2rpx 12rpx;border-radius:12rpx;background:#2b6de8;color:#fff;font-size:18rpx;font-weight:600;white-space:nowrap;}.claim-pair>text {margin:0 6rpx;color:#2b6de8;font-size:22rpx;}.claim-copy {flex:1;min-width:0;}.claim-names {display:block;font-size:22rpx;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.claim-names .bold {font-weight:600;}.claim-time {display:block;margin-top:4rpx;font-size:20rpx;color:#8a8f99;}.claim-amount {font-size:30rpx;font-weight:700;white-space:nowrap;}.claim-amount .small-text {font-size:20rpx;font-weight:400;color:#8a8f99;}.detail-empty-inline {padding:30rpx;text-align:center;color:#8a8f99;font-size:24rpx;}.detail-bottom-space {height:calc(152rpx + env(safe-area-inset-bottom));}.detail-action-bar {position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;gap:16rpx;padding:16rpx 32rpx calc(16rpx + env(safe-area-inset-bottom));background:transparent;}.detail-back,.detail-settle {flex:1;height:96rpx;border:0;border-radius:999rpx;display:flex;align-items:center;justify-content:center;font-size:27rpx;font-weight:600;background:#2b6de8;color:#fff;box-shadow:0 8rpx 18rpx rgba(25,75,170,.20),0 16rpx 36rpx rgba(43,109,232,.32);}
 </style>

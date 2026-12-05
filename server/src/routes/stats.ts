@@ -7,13 +7,51 @@ import { Router } from 'express'
 import { authMiddleware, getOpenId } from '../auth/middleware'
 import { getPrisma } from '../db/prisma'
 import { computeBalances, type Claim } from '../ledger/cardLedger'
+import { broadcastToRoom } from '../ws/roomChannel'
 
 export const statsRouter = Router()
+const PAGE_SIZE = 10
+
+function requestedPage(value: unknown): number {
+  const page = Number.parseInt(String(value ?? '1'), 10)
+  return Number.isFinite(page) && page > 0 ? page : 1
+}
+
+// POST /stats/me/profile
+statsRouter.post('/me/profile', authMiddleware, async (req, res) => {
+  const openId = getOpenId(req)
+  const nickName = typeof req.body?.nickName === 'string' ? req.body.nickName.trim() : ''
+  const avatarUrl = typeof req.body?.avatarUrl === 'string' ? req.body.avatarUrl : ''
+  const allowedAvatars = new Set(['a', 'b', 'c', 'd'].map((name) => `/static/design/avatar-${name}.png`))
+
+  if (!nickName || nickName.length > 12 || !allowedAvatars.has(avatarUrl)) {
+    res.status(400).json({ code: 6005, data: null, message: '昵称或头像无效', serverTime: Date.now() })
+    return
+  }
+
+  try {
+    const prisma = getPrisma()
+    const memberships = await prisma.cardMember.findMany({ where: { openId }, select: { roomId: true } })
+    await prisma.cardMember.updateMany({
+      where: { openId },
+      data: { nickName, avatarUrl }
+    })
+    for (const { roomId } of memberships) {
+      broadcastToRoom(roomId, 'member.updated', { openId, nickName, avatarUrl })
+    }
+    res.json({ code: 0, data: { nickName, avatarUrl }, serverTime: Date.now() })
+  } catch (err) {
+    console.error('[POST /stats/me/profile] failed:', err)
+    res.status(500).json({ code: 500, data: null, message: '保存个人资料失败', serverTime: Date.now() })
+  }
+})
 
 // GET /stats/me
-statsRouter.get('/me', authMiddleware, async (req, res) => {
+statsRouter.post('/me', authMiddleware, async (req, res) => {
   const openId = getOpenId(req)
   const prisma = getPrisma()
+  const page = requestedPage(req.body?.page)
+  const offset = (page - 1) * PAGE_SIZE
 
   try {
     // 查我参与过的所有结算
@@ -23,7 +61,7 @@ statsRouter.get('/me', authMiddleware, async (req, res) => {
     if (roomIds.length === 0) {
       res.json({
         code: 0,
-        data: { totalRounds: 0, winRate: 0, totalNetCent: 0, rooms: [] },
+        data: { totalRounds: 0, winRate: 0, totalNetCent: 0, rooms: [], page, pageSize: PAGE_SIZE, total: 0, hasMore: false },
         serverTime: Date.now()
       })
       return
@@ -48,8 +86,12 @@ statsRouter.get('/me', authMiddleware, async (req, res) => {
       settledAt: string
     }> = []
 
-    for (const s of settlements) {
-      const balArray = JSON.parse(s.balances as string) as Array<{ openId: string; netCent: number }>
+    for (const [index, s] of settlements.entries()) {
+      const balArray = typeof s.balances === 'string'
+        ? JSON.parse(s.balances) as Array<{ openId: string; netCent: number }>
+        : Array.isArray(s.balances)
+          ? s.balances as Array<{ openId: string; netCent: number }>
+          : []
       const myBalance = balArray.find((b) => b.openId === openId)
       const myNet = myBalance?.netCent ?? 0
 
@@ -59,17 +101,20 @@ statsRouter.get('/me', authMiddleware, async (req, res) => {
 
       totalNetCent += myNet
 
-      const room = await prisma.cardRoom.findUnique({ where: { id: s.roomId } })
-      const memberCount = await prisma.cardMember.count({ where: { roomId: s.roomId } })
-
-      rooms.push({
-        roomId: s.roomId,
-        title: room?.title || '',
-        round: s.round,
-        myNetCent: myNet,
-        memberCount,
-        settledAt: s.createdAt.toISOString()
-      })
+      // The complete settlement set is needed for summary metrics; only hydrate
+      // room metadata for the requested page.
+      if (index >= offset && index < offset + PAGE_SIZE) {
+        const room = await prisma.cardRoom.findUnique({ where: { id: s.roomId } })
+        const memberCount = await prisma.cardMember.count({ where: { roomId: s.roomId } })
+        rooms.push({
+          roomId: s.roomId,
+          title: room?.title || '',
+          round: s.round,
+          myNetCent: myNet,
+          memberCount,
+          settledAt: s.createdAt.toISOString()
+        })
+      }
     }
 
     const decisive = winCount + loseCount
@@ -81,35 +126,59 @@ statsRouter.get('/me', authMiddleware, async (req, res) => {
         totalRounds: settlements.length,
         winRate,
         totalNetCent,
-        rooms
+        rooms,
+        page,
+        pageSize: PAGE_SIZE,
+        total: settlements.length,
+        hasMore: offset + PAGE_SIZE < settlements.length
       },
       serverTime: Date.now()
     })
   } catch (err) {
+    console.error('[GET /stats/me] failed:', err)
     res.status(500).json({ code: 500, data: null, message: '获取战绩失败', serverTime: Date.now() })
   }
 })
 
 // GET /stats/me/rooms
-statsRouter.get('/me/rooms', authMiddleware, async (req, res) => {
+statsRouter.post('/me/rooms', authMiddleware, async (req, res) => {
   const openId = getOpenId(req)
   const prisma = getPrisma()
+  const activeOnly = req.body?.status === 'active'
+  const page = requestedPage(req.body?.page)
+  const offset = (page - 1) * PAGE_SIZE
 
   try {
     const myMemberships = await prisma.cardMember.findMany({ where: { openId } })
     const roomIds = myMemberships.map((m) => m.roomId)
 
-    const rooms = await prisma.cardRoom.findMany({
-      where: { id: { in: roomIds } },
-      orderBy: { updatedAt: 'desc' }
-    })
+    const whereRooms = { id: { in: roomIds }, ...(activeOnly ? { status: 'active' } : {}) }
+    const [rooms, total] = await Promise.all([prisma.cardRoom.findMany({
+      where: whereRooms,
+      include: {
+        members: {
+          select: {
+            openId: true,
+            nickName: true,
+            avatarUrl: true,
+            role: true,
+            seatNo: true
+          },
+          orderBy: { seatNo: 'asc' }
+        }
+      },
+      orderBy: { updatedAt: 'desc' },
+      skip: offset,
+      take: PAGE_SIZE
+    }), prisma.cardRoom.count({ where: whereRooms })])
+    const pageRoomIds = rooms.map((room) => room.id)
 
     const [claims, settlements] = await Promise.all([
       prisma.cardClaim.findMany({
-        where: { roomId: { in: roomIds }, status: 'active' }
+        where: { roomId: { in: pageRoomIds }, status: 'active' }
       }),
       prisma.cardSettlement.findMany({
-        where: { roomId: { in: roomIds } },
+        where: { roomId: { in: activeOnly ? pageRoomIds : roomIds } },
         orderBy: { round: 'desc' }
       })
     ])
@@ -117,10 +186,28 @@ statsRouter.get('/me/rooms', authMiddleware, async (req, res) => {
     for (const settlement of settlements) {
       if (!latestSettlementByRoom.has(settlement.roomId)) latestSettlementByRoom.set(settlement.roomId, settlement)
     }
+    let wins = 0
+    let losses = 0
+    let totalNetCent = 0
+    if (!activeOnly) {
+      for (const settlement of settlements) {
+        const balances = typeof settlement.balances === 'string'
+          ? JSON.parse(settlement.balances) as Array<{ openId: string; netCent: number }>
+          : Array.isArray(settlement.balances)
+            ? settlement.balances as Array<{ openId: string; netCent: number }>
+            : []
+        const netCent = balances.find((balance) => balance.openId === openId)?.netCent ?? 0
+        totalNetCent += netCent
+        if (netCent > 0) wins++
+        else if (netCent < 0) losses++
+      }
+    }
+    const decisive = wins + losses
 
     res.json({
       code: 0,
-      data: rooms.map((r) => {
+      data: {
+        items: rooms.map((r) => {
         let myNetCent = 0
         if (r.status === 'active') {
           const roomClaims: Claim[] = claims
@@ -147,9 +234,23 @@ statsRouter.get('/me/rooms', authMiddleware, async (req, res) => {
           title: r.title,
           status: r.status,
           round: r.round,
-          myNetCent
+          myNetCent,
+          ownerOpenId: r.ownerOpenId,
+          members: r.members
         }
-      }),
+        }),
+        page,
+        pageSize: PAGE_SIZE,
+        total,
+        hasMore: offset + rooms.length < total,
+        ...(!activeOnly ? {
+          summary: {
+            totalRounds: settlements.length,
+            winRate: decisive > 0 ? Math.round((wins / decisive) * 100) / 100 : 0,
+            totalNetCent
+          }
+        } : {})
+      },
       serverTime: Date.now()
     })
   } catch (err) {
