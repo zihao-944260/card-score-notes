@@ -12,6 +12,7 @@ import { isRef, onUnmounted, ref, type Ref } from 'vue'
 import { onHide, onShow } from '@dcloudio/uni-app'
 import { useCardStore } from '@/stores/card'
 import { getRoomState } from '@/api/card'
+import { ErrorCode } from '@/constants/error-code'
 import { logger } from '@/utils/logger'
 
 /** 心跳间隔 25s（§6.3） */
@@ -39,6 +40,16 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   let reconnectAttempts = 0
   let disposed = false
+  /** 连接代际：每次换连接/主动关闭就 +1，旧连接的回调与过期重连计时器据此失效 */
+  let gen = 0
+  /** 心跳存活探测：距上次心跳检查是否已收到 pong；连续一个周期没收到即判定假死并重连 */
+  let heartbeatPong = true
+  /** 当前 socket task 是否已触发过 onClose（已关闭的 task 不再显式 close，避免 "task not found"） */
+  let socketClosed = false
+  /** 房间已失效（不存在/非成员），永久停止重连 */
+  let stopped = false
+  /** 是否曾经成功连接过（区分"首次连接"与"前台返回重连"，避免 onLoad+onShow 双重连接） */
+  let everConnected = false
 
   /** 服务端事件类型 */
   interface WsEvent {
@@ -47,23 +58,23 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     serverTime?: number
   }
 
-  /** 连接 WS */
+  /** 连接 WS（代际 gen 保证旧连接/过期重连不会污染新连接） */
   function connect(): void {
-    if (disposed) return
+    if (disposed || stopped) return
     const room = rid()
     if (!room) {
       logger.warn('useRoomSocket', 'roomId 为空，跳过连接')
       return
     }
-    if (socketTask) {
-      closeSocket()
-    }
-
     const token = card.getToken()
     if (!token) {
       logger.warn('useRoomSocket', '无 token，跳过 WS 连接')
       return
     }
+
+    // 关闭既有连接并抬代际：旧连接的所有回调（onClose/onError）随即失效，不会误触发重连
+    teardown()
+    const myGen = gen
 
     // 开发期用 http/localhost，生产用 wss/域名
     const wsBase = getWsBase()
@@ -77,12 +88,16 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
         // complete 在连接成功或失败时都会触发
       }
     })
+    socketClosed = false // 新 task 尚未关闭
 
     socketTask.onOpen(() => {
+      if (myGen !== gen) return // 已被新连接取代，忽略
       logger.info('useRoomSocket', '连接成功')
       connected.value = true
+      everConnected = true
       reconnecting.value = false
       reconnectAttempts = 0
+      heartbeatPong = true // 新连接视为健康，下个心跳周期开始探测
       startHeartbeat()
       // 清屏亮（进房间时如果开了常亮）
       if (card.settings.keepScreenOn) {
@@ -91,6 +106,7 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     })
 
     socketTask.onMessage((res) => {
+      if (myGen !== gen) return
       try {
         const msg = JSON.parse(res.data as string) as WsEvent
         handleEvent(msg)
@@ -100,13 +116,16 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     })
 
     socketTask.onClose((res) => {
+      if (myGen !== gen) return // 已被新连接取代 / 已主动关闭，忽略
       logger.info('useRoomSocket', `连接关闭 code=${res.code}`)
       connected.value = false
       clearHeartbeat()
-      scheduleReconnect()
+      socketClosed = true // 该 task 已关闭，teardown 不再对它显式 close（避免 "task not found"）
+      maybeReconnect()
     })
 
     socketTask.onError((err) => {
+      if (myGen !== gen) return
       logger.error('useRoomSocket', 'WS 错误', err.errMsg)
       connected.value = false
     })
@@ -129,7 +148,8 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
         handleRoundSettled(msg.payload)
         break
       case 'pong':
-        // 心跳应答，不做事
+        // 心跳应答：标记连接存活（供心跳周期探测用）
+        heartbeatPong = true
         break
       default:
         logger.debug('useRoomSocket', `未知事件: ${msg.event}`)
@@ -200,18 +220,20 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     syncState()
   }
 
-  /** 结算事件 */
+  /** 结算事件（终态：结算即整场结束，房间归档） */
   function handleRoundSettled(payload: Record<string, unknown>): void {
-    const { balances, plan, matrix, round } = payload as {
+    const { balances, plan, matrix, round, status } = payload as {
       balances: Array<{ openId: string; netCent: number }>
       plan: Array<{ from: string; to: string; amountCent: number }>
       matrix: Array<{ from: string; to: string; netCent: number }>
       round: number
+      status?: 'active' | 'archived'
     }
     // 更新当前房间
     if (card.currentRoom) {
       card.currentRoom.balances = balances
       card.currentRoom.round = round
+      if (status) card.currentRoom.status = status
     }
     // 存结算快照
     card.settlement = {
@@ -304,11 +326,16 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     verifyAudio = null
   }
 
-  /** 心跳 */
+  /** 心跳：周期发 ping，探测连接是否假死（连续一个周期收不到 pong 即强制重连） */
   function startHeartbeat(): void {
     clearHeartbeat()
     heartbeatTimer = setInterval(() => {
-      if (socketTask && connected.value) {
+      if (disposed) return
+      if (!socketTask || !connected.value) return
+
+      if (heartbeatPong) {
+        // 上一周期收到过 pong → 连接健康：发 ping 并等待下一周期应答
+        heartbeatPong = false
         try {
           socketTask.send({
             data: JSON.stringify({ type: 'ping' }),
@@ -317,8 +344,49 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
         } catch {
           // 发送失败不处理，onClose 会触发重连
         }
+      } else {
+        // 连续一个心跳周期都没收到 pong：TCP 可能半开（假死），WS 事件不会再到达。
+        // 主动断开并重连，避免 UI 卡在“在线”却收不到任何推送。
+        logger.warn('useRoomSocket', '心跳超时（未收到 pong），强制重连')
+        forceReconnect()
       }
     }, HEARTBEAT_MS)
+  }
+
+  /** 心跳超时触发的强制重连：断开假死连接并立即重建（不走指数退避） */
+  function forceReconnect(): void {
+    if (disposed || stopped) return
+    clearHeartbeat()
+    reconnectAttempts = 0
+    connect() // connect() 内部会 teardown 旧连接并建立新连接
+    syncState() // 重连后 sinceVersion 对账兜底
+  }
+
+  /**
+   * 连接关闭后的决策：先经 REST 校验房间是否仍有效（我仍是成员）。
+   * - 房间不存在/非成员（6001/6003，服务端 4001 拒绝在 WS 层被 WeChat 归并成 1006）→ 永久停止重连。
+   * - 其余（网络抖动等瞬时故障）→ 走指数退避重连。
+   * 这样避免"房间已失效却无限重连"的死循环。
+   */
+  async function maybeReconnect(): Promise<void> {
+    if (disposed || stopped) return
+    const room = rid()
+    if (!room) return
+    try {
+      const s = await getRoomState(room, undefined, true)
+      card.currentRoom = s as unknown as import('@/stores/card').RoomState
+      card.lastKnownVersion = s.stateVersion
+    } catch (err) {
+      const code = (err as { code?: number }).code
+      if (code === ErrorCode.ROOM_NOT_FOUND || code === ErrorCode.NOT_MEMBER) {
+        logger.warn('useRoomSocket', `房间已失效(code=${code})，停止重连`)
+        stopped = true
+        connected.value = false
+        return
+      }
+      // 其他（网络异常等）→ 继续重连
+    }
+    scheduleReconnect()
   }
 
   function clearHeartbeat(): void {
@@ -328,9 +396,10 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     }
   }
 
-  /** 指数退避重连（§8.3 断线自动重连） */
+  /** 指数退避重连（§8.3 断线自动重连）；期间若连接已换新/已关闭/房间已失效则放弃本次重连 */
   function scheduleReconnect(): void {
-    if (disposed) return
+    if (disposed || stopped) return
+    const myGen = gen
     reconnecting.value = true
 
     const delay = Math.min(
@@ -341,6 +410,8 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
 
     logger.info('useRoomSocket', `重连延迟 ${delay}ms（第 ${reconnectAttempts} 次）`)
     reconnectTimer = setTimeout(() => {
+      reconnectTimer = null
+      if (disposed || stopped || myGen !== gen) return // 期间已换连接/已关闭/房间失效，不再重连
       reconnecting.value = false
       connect()
       // 重连后 sinceVersion 对账兜底
@@ -348,21 +419,32 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     }, delay)
   }
 
-  function closeSocket(): void {
+  /** 拆掉当前 socket：清心跳/清重连计时器，抬代际令旧连接回调失效 */
+  function teardown(): void {
     clearHeartbeat()
     if (reconnectTimer) {
       clearTimeout(reconnectTimer)
       reconnectTimer = null
     }
-    if (socketTask) {
+    gen++
+    // 仅对"尚未关闭"的 task 显式 close；已触发过 onClose 的 task（如 1006 异常断连）
+    // 微信运行时已回收，再 close 会报 "closeSocket:fail task not found"
+    if (socketTask && !socketClosed) {
       try {
         socketTask.close({})
       } catch {
         // ignore
       }
-      socketTask = null
     }
+    socketTask = null
+    socketClosed = false
+  }
+
+  /** 主动断开（离房/手动），并抬代际停止重连 */
+  function closeSocket(): void {
+    teardown()
     connected.value = false
+    reconnecting.value = false
     // 离房/后台恢复屏幕常亮
     if (card.settings.keepScreenOn) {
       uni.setKeepScreenOn({ keepScreenOn: false })
@@ -379,11 +461,27 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     // #endif
   }
 
-  /** 销毁（onUnmounted 调用） */
+  /**
+   * 销毁（onUnmounted / onUnload 调用）：页面销毁时 WeChat 运行时会自动拆掉 socket task，
+   * 这里只清 JS 侧状态，不再显式 socketTask.close()——对已被销毁的 task 调 close
+   * 会触发 WeChat 的 "closeSocket:fail task not found" 警告。
+   */
   function dispose(): void {
     disposed = true
     stopAudio()
-    closeSocket()
+    clearHeartbeat()
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer)
+      reconnectTimer = null
+    }
+    gen++ // 令在途的旧连接回调 / 过期重连计时器全部失效
+    socketTask = null
+    connected.value = false
+    reconnecting.value = false
+    // 离房/后台恢复屏幕常亮
+    if (card.settings.keepScreenOn) {
+      uni.setKeepScreenOn({ keepScreenOn: false })
+    }
   }
 
   // 生命周期
@@ -399,8 +497,8 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
   })
 
   onShow(() => {
-    // 前台恢复：重连 + sinceVersion 对账
-    if (!connected.value && !disposed) {
+    // 前台恢复：仅当"曾经连过且现在断了"才重连（避免与首次连接/已失效房间重复触发）
+    if (everConnected && !connected.value && !disposed && !stopped) {
       connect()
       syncState()
     }

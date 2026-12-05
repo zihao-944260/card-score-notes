@@ -21,6 +21,11 @@ function generateRoomCode(): string {
   return code
 }
 
+// 开发/联调期：为新房间自动塞入第二成员 B（昵称 B），便于手动测试；生产环境不生效
+function seedDevMembers(): boolean {
+  return process.env.NODE_ENV !== 'production'
+}
+
 // POST /rooms — 建房间
 roomRouter.post('/', authMiddleware, async (req, res) => {
   const openId = getOpenId(req)
@@ -46,16 +51,35 @@ roomRouter.post('/', authMiddleware, async (req, res) => {
       }
     })
 
-    // 房主自动成为成员
+    // 房主自动成为成员（昵称默认 A）
     await prisma.cardMember.create({
       data: {
         roomId: room.id,
         openId,
         role: 'owner',
         seatNo: 1,
-        nickName: body.nickName || ''
+        nickName: body.nickName || 'A'
       }
     })
+
+    // 开发/联调期：自动补两名成员 B、C（openId mock_B/mock_C，昵称 B/C），使每个新房间即有 A、B、C 三人可测试
+    if (seedDevMembers()) {
+      const extraMembers: Array<{ openId: string; seatNo: number; nickName: string }> = [
+        { openId: 'mock_B', seatNo: 2, nickName: 'B' },
+        { openId: 'mock_C', seatNo: 3, nickName: 'C' }
+      ]
+      for (const m of extraMembers) {
+        await prisma.cardMember.create({
+          data: {
+            roomId: room.id,
+            openId: m.openId,
+            role: 'member',
+            seatNo: m.seatNo,
+            nickName: m.nickName
+          }
+        })
+      }
+    }
 
     res.json({
       code: 0,

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
- * SettlePlan —— 结算方案展示（§8.2）
- * plan（最少转账）+ matrix（全两两净额）+ 逐笔已付勾选
+ * SettlePlan —— 结算方案只读展示（§8.2）
+ * plan（最少转账）+ matrix（全两两净额）。结算即终态：方案仅作只读记录，不做逐笔已付确认。
  * 数据来自服务端结算结果（前端不算，§7 同源约束）
  */
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { formatMoney } from '@/utils/format'
 
 interface Member {
@@ -28,22 +28,11 @@ const props = defineProps<{
   members: Member[]
 }>()
 
-const emit = defineEmits<{
-  'paid-change': [paidMarks: Transfer[]]
-}>()
-
-/** 已付勾选（本组件本地态，结算时可回传） */
-const paidSet = ref<Set<string>>(new Set())
-
 const nameMap = computed(() => {
   const m = new Map<string, string>()
   for (const mem of props.members) m.set(mem.openId, mem.nickName || '未知')
   return m
 })
-
-function keyOf(t: { from: string; to: string; amountCent: number }): string {
-  return `${t.from}→${t.to}:${t.amountCent}`
-}
 
 function nameOf(id: string): string {
   return nameMap.value.get(id) || id.slice(0, 6)
@@ -51,29 +40,6 @@ function nameOf(id: string): string {
 
 /** 只展示非零 matrix（两两净额） */
 const matrixRows = computed(() => props.matrix.filter((c) => c.netCent !== 0))
-
-function togglePaid(t: Transfer): void {
-  const k = keyOf(t)
-  if (paidSet.value.has(k)) paidSet.value.delete(k)
-  else paidSet.value.add(k)
-}
-
-function markAll(): void {
-  for (const t of props.plan) paidSet.value.add(keyOf(t))
-}
-
-function emitPaid(): void {
-  const marks = props.plan.filter((t) => paidSet.value.has(keyOf(t)))
-  emit('paid-change', marks)
-}
-
-function allPaid(): boolean {
-  return props.plan.every((t) => paidSet.value.has(keyOf(t)))
-}
-
-function isPaid(t: Transfer): boolean {
-  return paidSet.value.has(keyOf(t))
-}
 
 function cellLabel(c: MatrixCell): string {
   return nameOf(c.from) + ' 付给 ' + nameOf(c.to)
@@ -94,19 +60,7 @@ function cellLabel(c: MatrixCell): string {
           <text class="settle-plan__arrow">付给</text>
           <text class="settle-plan__who settle-plan__who--to">{{ nameOf(t.to) }}</text>
         </view>
-        <view class="settle-plan__right">
-          <text class="settle-plan__amount">{{ formatMoney(t.amountCent) }}</text>
-          <view
-            :class="['settle-plan__check', { 'settle-plan__check--on': isPaid(t) }]"
-            @tap="togglePaid(t)"
-          >
-            <text class="settle-plan__check-text">已付</text>
-          </view>
-        </view>
-      </view>
-      <view v-if="plan.length > 0" class="settle-plan__actions">
-        <text class="settle-plan__markall" @tap="markAll">全部标记已付</text>
-        <text class="settle-plan__done" @tap="emitPaid">{{ allPaid() ? '已确认全部' : '确认' }}</text>
+        <text class="settle-plan__amount">{{ formatMoney(t.amountCent) }}</text>
       </view>
     </view>
 
@@ -180,53 +134,10 @@ function cellLabel(c: MatrixCell): string {
   color: $color-text-3;
 }
 
-.settle-plan__right {
-  display: flex;
-  align-items: center;
-  gap: $space-3;
-}
-
 .settle-plan__amount {
   font-size: $font-md;
   font-weight: $font-weight-semibold;
   color: $color-text-1;
-}
-
-.settle-plan__check {
-  padding: 4rpx $space-2;
-  border: 2rpx solid $color-border;
-  border-radius: $radius-sm;
-}
-
-.settle-plan__check--on {
-  border-color: $color-agree;
-  background-color: $color-agree-light;
-}
-
-.settle-plan__check-text {
-  font-size: $font-xs;
-  color: $color-text-3;
-}
-
-.settle-plan__check--on .settle-plan__check-text {
-  color: $color-agree;
-}
-
-.settle-plan__actions {
-  display: flex;
-  justify-content: space-between;
-  padding-top: $space-3;
-}
-
-.settle-plan__markall {
-  font-size: $font-sm;
-  color: $color-text-3;
-}
-
-.settle-plan__done {
-  font-size: $font-sm;
-  color: $color-primary;
-  font-weight: $font-weight-semibold;
 }
 
 .settle-plan__cell-names {

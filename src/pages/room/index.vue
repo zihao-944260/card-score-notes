@@ -38,6 +38,8 @@ const roomSocket = useRoomSocket(roomId, { autoConnect: false })
 const room = computed(() => card.currentRoom)
 const myOpenId = computed(() => card.authOpenId)
 const isOwner = computed(() => !!room.value && room.value.ownerOpenId === myOpenId.value)
+/** 结算 = 终态：房间归档后整场结束 */
+const isArchived = computed(() => room.value?.status === 'archived')
 const members = computed(() => room.value?.members ?? [])
 const balances = computed(() => room.value?.balances ?? [])
 
@@ -76,6 +78,7 @@ async function initRoom(): Promise<void> {
 }
 
 function onMemberSelect(m: { openId: string; nickName: string }): void {
+  if (isArchived.value) return // 已结束，不可再记分
   targetMember.value = m
   // 普通记分时不带反向预填
   reverseAmountCent.value = 0
@@ -103,6 +106,7 @@ function onSettle(): void {
  * 我可向原付款方支付等额流水以抵消该笔。打开记分面板并预填反向金额。
  */
 function onReversal(c: ListClaimsRes['items'][number] & { fromName: string; toName: string; dir: string }): void {
+  if (isArchived.value) return // 已结束，不可再记分
   if (c.dir !== 'in') return
   const payer = members.value.find((m) => m.openId === c.fromOpenId)
   if (!payer) return
@@ -134,7 +138,8 @@ onUnload(() => {
         <text v-if="room" class="room-page__code">房号 {{ room.code }}</text>
       </view>
       <view class="room-page__header-right">
-        <text class="room-page__round">第 {{ room?.round ?? 1 }} 局</text>
+        <text v-if="isArchived" class="room-page__round room-page__round--ended">已结束</text>
+        <text v-else class="room-page__round">第 {{ room?.round ?? 1 }} 局</text>
         <text :class="['room-page__conn', `room-page__conn--${roomSocket.connected.value ? 'on' : 'off'}`]">
           {{ roomSocket.connected.value ? '在线' : '连接中' }}
         </text>
@@ -143,7 +148,7 @@ onUnload(() => {
 
     <!-- 成员头像环 -->
     <view class="room-page__members">
-      <text class="room-page__section-title">玩家（点击记分）</text>
+      <text class="room-page__section-title">{{ isArchived ? '玩家' : '玩家（点击记分）' }}</text>
       <MemberRing v-if="members.length" :members="members" :my-open-id="myOpenId" @select="onMemberSelect" />
       <text v-else class="room-page__hint">加载中…</text>
     </view>
@@ -169,15 +174,18 @@ onUnload(() => {
           <text :class="['claim-item__amount', `claim-item__amount--${c.dir}`]">
             {{ c.dir === 'in' ? '+' : c.dir === 'out' ? '-' : '' }}{{ formatCent(c.amountCent) }}
           </text>
-          <text v-if="c.dir === 'in' && c.status === 'active'" class="claim-item__reverse" @tap="onReversal(c)">记反向流水</text>
+          <text v-if="c.dir === 'in' && c.status === 'active' && !isArchived" class="claim-item__reverse" @tap="onReversal(c)">记反向流水</text>
         </view>
       </view>
     </view>
 
-    <!-- 结算按钮（房主） -->
-    <view v-if="isOwner" class="room-page__actions">
+    <!-- 已结束 / 结算按钮（房主） -->
+    <view v-if="isArchived" class="room-page__ended">
+      <text class="room-page__ended-text">本场已结束</text>
+    </view>
+    <view v-else-if="isOwner" class="room-page__actions">
       <view class="room-page__settle-btn" @tap="onSettle">
-        <text class="room-page__settle-text">本局结算</text>
+        <text class="room-page__settle-text">结束本场</text>
       </view>
     </view>
 
@@ -351,5 +359,23 @@ onUnload(() => {
   font-size: $font-md;
   font-weight: $font-weight-semibold;
   color: $color-text-inverse;
+}
+
+.room-page__ended {
+  margin-top: auto;
+  padding: $space-4;
+  text-align: center;
+  background-color: $color-bg-card;
+  border-radius: $radius-md;
+}
+
+.room-page__ended-text {
+  font-size: $font-base;
+  font-weight: $font-weight-semibold;
+  color: $color-text-3;
+}
+
+.room-page__round--ended {
+  color: $color-danger;
 }
 </style>

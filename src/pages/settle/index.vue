@@ -49,11 +49,11 @@ async function loadState(): Promise<void> {
   }
 }
 
-async function doSettle(paidMarks?: SettleRes['plan']): Promise<void> {
+async function doSettle(): Promise<void> {
   if (!roomId.value || settling.value) return
   settling.value = true
   try {
-    const res = await settle(roomId.value, { paidMarks })
+    const res = await settle(roomId.value)
     result.value = res
     card.settlement = {
       settlementId: res.settlementId,
@@ -71,10 +71,6 @@ async function doSettle(paidMarks?: SettleRes['plan']): Promise<void> {
   } finally {
     settling.value = false
   }
-}
-
-function onPaidChange(marks: SettleRes['plan']): void {
-  doSettle(marks)
 }
 
 onLoad(async (query) => {
@@ -112,17 +108,16 @@ onLoad(async (query) => {
         :plan="(showPlan as SettleRes).plan"
         :matrix="(showPlan as SettleRes).matrix"
         :members="members"
-        @paid-change="onPaidChange"
       />
       <view class="settle-page__settled">
-        <text class="settle-page__settled-text">第 {{ (showPlan as SettleRes).round }} 局已结算</text>
+        <text class="settle-page__settled-text">本场已结束（第 {{ (showPlan as SettleRes).round }} 局结算归档）</text>
       </view>
     </view>
 
     <!-- 未结算 & 房主：发起结算 -->
     <view v-if="!showPlan" class="settle-page__actions">
       <view v-if="isOwner" class="settle-page__btn" @tap="doSettle()">
-        <text class="settle-page__btn-text">{{ settling ? '结算中…' : '确认结算本局' }}</text>
+        <text class="settle-page__btn-text">{{ settling ? '结算中…' : '确认结束本场' }}</text>
       </view>
       <view v-else class="settle-page__hint">
         <text class="settle-page__hint-text">等待房主结算</text>

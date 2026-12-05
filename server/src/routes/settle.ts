@@ -119,22 +119,26 @@ settleRouter.post('/:id/settle', authMiddleware, async (req, res) => {
       }
     })
 
-    // round+1（清零开新一轮）
+    // 结算 = 终态（需求变更 2026-12-05）：结算即整场结束。
+    // 不再 round+1 开下一局，而是把房间归档为 archived，此后不可再记分 / 进房 / 再次结算。
     await prisma.cardRoom.update({
       where: { id: roomId },
       data: {
-        round: { increment: 1 },
+        status: 'archived',
+        archivedAt: new Date(),
         stateVersion: { increment: 1 }
       }
     })
 
-    // WS 广播
+    // WS 广播（终态：客户端据此把房间切到"已结束"态）
     broadcastToRoom(roomId, 'round.settled', {
       settlementId: settlement.id,
       round: room.round,
       balances,
       plan,
-      matrix
+      matrix,
+      status: 'archived',
+      archived: true
     })
 
     res.json({

@@ -1,6 +1,7 @@
 // 打牌记账 · Prisma schema（MySQL 8，§5 数据模型）
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["windows", "darwin-arm64"]
 }
 
 datasource db {

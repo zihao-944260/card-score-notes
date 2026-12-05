@@ -68,10 +68,14 @@ export interface RoomStateRes {
   lastClaimSeq: number
 }
 
-export function getRoomState(roomId: string, sinceVersion?: number): Promise<RoomStateRes> {
+export function getRoomState(
+  roomId: string,
+  sinceVersion?: number,
+  silent = false
+): Promise<RoomStateRes> {
   const params: Record<string, string> = {}
   if (sinceVersion !== undefined) params['sinceVersion'] = String(sinceVersion)
-  return get<RoomStateRes>(`/rooms/${roomId}/state`, {}, params)
+  return get<RoomStateRes>(`/rooms/${roomId}/state`, { silent }, params)
 }
 
 // ─── 流水 ─────────────────────────────────────────────────

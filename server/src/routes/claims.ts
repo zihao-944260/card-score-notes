@@ -39,6 +39,12 @@ claimRouter.post('/:id/claims', authMiddleware, async (req, res) => {
       return
     }
 
+    // 结算 = 终态：房间归档后不可再记分（需求变更 2026-12-05）
+    if (room.status === 'archived') {
+      res.status(400).json({ code: 6008, data: null, message: '房间已结束，不可再记分', serverTime: Date.now() })
+      return
+    }
+
     const member = await prisma.cardMember.findUnique({
       where: { roomId_openId: { roomId, openId } }
     })
