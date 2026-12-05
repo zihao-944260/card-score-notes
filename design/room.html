@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>打牌记账 · 房间</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .page { height: 100%; display: flex; flex-direction: column; }
+
+  /* 房间信息条 */
+  .room-meta {
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 20px 12px;
+  }
+  .room-meta .code {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 10px; border-radius: 8px;
+    background: var(--d-primary-light); color: var(--d-primary);
+    font-size: 13px; font-weight: 700; letter-spacing: 1px;
+  }
+  .room-meta .info { font-size: 12px; color: var(--d-text-3); }
+  .room-meta .grow { flex: 1; }
+  .icon-btn {
+    width: 34px; height: 34px; border-radius: 10px;
+    background: #fff; border: 1px solid var(--d-border);
+    display: flex; align-items: center; justify-content: center;
+    color: var(--d-text-2); cursor: pointer;
+  }
+
+  /* 成员头像环 */
+  .ring-card { padding: 16px 12px 14px; }
+  .ring-card .cap {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 6px 12px;
+  }
+  .ring-card .cap b { font-size: 15px; }
+  .ring-card .cap span { font-size: 11px; color: var(--d-text-3); }
+  .ring { display: flex; justify-content: space-around; }
+  .seat { display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer; width: 72px; }
+  .seat .ava-wrap { position: relative; }
+  .seat img {
+    width: 54px; height: 54px; border-radius: 50%;
+    object-fit: cover; object-position: 50% 12%;
+    border: 2px solid #fff; box-shadow: 0 2px 8px rgba(26,29,36,.12);
+  }
+  .seat.me img { border-color: var(--d-primary); }
+  .seat .plus {
+    position: absolute; right: -2px; bottom: -2px;
+    width: 20px; height: 20px; border-radius: 50%;
+    background: var(--d-primary); color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    border: 2px solid #fff; font-size: 13px; line-height: 1;
+  }
+  .seat .tag {
+    position: absolute; left: 50%; top: -7px; transform: translateX(-50%);
+    padding: 1px 6px; border-radius: 6px; font-size: 9px; font-weight: 600;
+    background: var(--d-primary); color: #fff; white-space: nowrap;
+  }
+  .seat .nm { font-size: 12px; color: var(--d-text-2); max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .seat .net { font-size: 14px; font-weight: 700; }
+  .seat .net.zero { color: var(--d-text-3); }
+
+  /* 净额榜 */
+  .board { margin-top: 12px; padding: 6px 0; }
+  .board .brow { display: flex; align-items: center; gap: 10px; padding: 9px 16px; }
+  .board .rank { width: 18px; font-size: 12px; font-weight: 700; color: var(--d-text-3); text-align: center; }
+  .board .rank.top { color: var(--d-primary); }
+  .board img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; object-position: 50% 12%; }
+  .board .nm { flex: 1; font-size: 14px; }
+  .board .nm .me-tag { font-size: 10px; color: var(--d-primary); margin-left: 4px; }
+  .board .val { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .board .bar-track { position: absolute; }
+
+  /* 流水 */
+  .claims { margin-top: 12px; padding: 6px 0 4px; }
+  .claim {
+    display: flex; align-items: center; gap: 10px;
+    padding: 11px 16px;
+  }
+  .claim + .claim { border-top: 1px solid var(--d-border); }
+  .claim .pair { display: flex; align-items: center; }
+  .claim .pair img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; object-position: 50% 12%; border: 2px solid #fff; }
+  .claim .pair img + img { margin-left: -9px; }
+  .claim .pair .ar { margin: 0 3px; color: var(--d-primary); }
+  .claim .txt { flex: 1; min-width: 0; }
+  .claim .txt .l { font-size: 13px; }
+  .claim .txt .l b { font-weight: 600; }
+  .claim .txt .tm { margin-top: 2px; font-size: 11px; color: var(--d-text-3); }
+  .claim .amt { font-size: 15px; font-weight: 700; color: var(--d-text-1); font-variant-numeric: tabular-nums; }
+  .claim .amt small { font-size: 11px; font-weight: 400; color: var(--d-text-3); margin-left: 1px; }
+  .empty { padding: 26px 0; text-align: center; font-size: 12px; color: var(--d-text-3); }
+
+  /* 录入面板 */
+  .claim-sheet .target { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 4px 0 14px; }
+  .claim-sheet .target img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; object-position: 50% 12%; }
+  .claim-sheet .target .to { font-size: 15px; }
+  .claim-sheet .target .to b { font-size: 17px; }
+  .amount-display {
+    margin: 0 20px; padding: 16px 18px;
+    background: var(--d-fill); border-radius: 16px;
+    display: flex; align-items: baseline; justify-content: space-between;
+  }
+  .amount-display .lab { font-size: 12px; color: var(--d-text-3); }
+  .amount-display .num { font-size: 38px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  .amount-display .num small { font-size: 15px; font-weight: 600; color: var(--d-text-3); margin-left: 3px; }
+  .quick { display: flex; gap: 8px; padding: 12px 20px 4px; }
+  .quick .chip {
+    flex: 1; height: 34px; border-radius: var(--r-pill);
+    background: var(--d-primary-light); color: var(--d-primary);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 10px 20px 6px; }
+  .key {
+    height: 52px; border-radius: 14px; background: var(--d-fill);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; font-weight: 600; cursor: pointer; user-select: none;
+    transition: background .1s, transform .05s;
+  }
+  .key:active { background: #e4e6ea; transform: scale(.97); }
+  .key.fn { font-size: 15px; color: var(--d-text-2); }
+  .note-input {
+    margin: 6px 20px 0; height: 42px; padding: 0 14px;
+    border: 1px solid var(--d-border); border-radius: 12px;
+    font-size: 13px; color: var(--d-text-1); background: #fff;
+    display: flex; align-items: center;
+  }
+  .note-input input { border: 0; outline: 0; flex: 1; font-size: 13px; font-family: inherit; background: transparent; }
+  .confirm {
+    margin: 12px 20px 0; height: 50px; border-radius: var(--r-pill);
+    background: var(--d-primary); color: #fff;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    font-size: 16px; font-weight: 700; cursor: pointer;
+    box-shadow: 0 8px 20px rgba(43,109,232,.30);
+  }
+  .confirm.disabled { background: #c4d4f5; box-shadow: none; pointer-events: none; }
+
+  /* 二维码面板 */
+  .qr-sheet { text-align: center; }
+  .qr-box {
+    width: 190px; height: 190px; margin: 10px auto 12px;
+    background: #fff; border: 1px solid var(--d-border); border-radius: 16px;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 16px rgba(26,29,36,.06);
+  }
+  .qr-code { font-size: 26px; font-weight: 800; letter-spacing: 6px; color: var(--d-primary); }
+  .qr-tip { font-size: 12px; color: var(--d-text-3); padding: 0 30px 6px; line-height: 1.6; }
+  .qr-actions { display: flex; gap: 10px; padding: 10px 20px 0; }
+
+  /* 转送浮层提示 */
+  .toast {
+    position: absolute; left: 50%; top: 96px; transform: translateX(-50%) translateY(-8px);
+    background: var(--d-text-1); color: #fff; padding: 10px 16px; border-radius: 12px;
+    font-size: 13px; display: flex; align-items: center; gap: 8px;
+    opacity: 0; pointer-events: none; transition: all .3s; z-index: 40; white-space: nowrap;
+    box-shadow: 0 8px 24px rgba(26,29,36,.25);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .toast b { color: #7af0b6; }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="statusbar">
+    <span>20:15</span>
+    <div class="icons">
+      <svg width="17" height="11" viewBox="0 0 17 11"><g fill="#1a1d24"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></g></svg>
+      <svg width="16" height="11" viewBox="0 0 16 11" fill="none" stroke="#1a1d24" stroke-width="1.7" stroke-linecap="round"><path d="M1.5 3.8a9.3 9.3 0 0 1 13 0"/><path d="M4 6.5a5.8 5.8 0 0 1 8 0"/><circle cx="8" cy="9.3" r="1.1" fill="#1a1d24" stroke="none"/></svg>
+      <svg width="25" height="12" viewBox="0 0 25 12"><rect x="0.5" y="0.5" width="21" height="11" rx="3" fill="none" stroke="#1a1d24" opacity=".4"/><rect x="2" y="2" width="15" height="8" rx="1.6" fill="#1a1d24"/><rect x="22.5" y="4" width="1.8" height="4" rx="0.9" fill="#1a1d24" opacity=".4"/></svg>
+    </div>
+  </div>
+  <div class="navbar">
+    <div class="back"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 5 7 11l6.5 6"/></svg></div>
+    <div class="title">周末麻将</div>
+    <div class="capsule">
+      <svg width="20" height="4" viewBox="0 0 20 4" fill="#1a1d24"><circle cx="2" cy="2" r="2"/><circle cx="10" cy="2" r="2"/><circle cx="18" cy="2" r="2"/></svg>
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#1a1d24" stroke-width="1.6"><circle cx="9" cy="9" r="7"/><circle cx="9" cy="9" r="2.6"/></svg>
+    </div>
+  </div>
+
+  <div class="page">
+    <div class="room-meta">
+      <span class="code">7694
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><path d="M8.5 8.5V10a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1h1.5"/></svg>
+      </span>
+      <span class="info">第 2 局 · 4 人</span>
+      <span class="badge live">进行中</span>
+      <span class="grow"></span>
+      <div class="icon-btn" id="qrBtn" title="房间二维码">
+        <svg width="17" height="17" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="1.5" width="5" height="5" rx="1"/><rect x="10.5" y="1.5" width="5" height="5" rx="1"/><rect x="1.5" y="10.5" width="5" height="5" rx="1"/><path d="M10.5 10.5h2v2h-2zM13.5 13.5h2v2h-2z" fill="currentColor" stroke="none"/></svg>
+      </div>
+    </div>
+
+    <div class="scroll">
+      <!-- 成员头像环 -->
+      <div class="ring-card card">
+        <div class="cap"><b>房间成员</b><span>点头像，向 TA 记一笔</span></div>
+        <div class="ring" id="ring"></div>
+      </div>
+
+      <!-- 实时净额榜 -->
+      <div class="board card">
+        <div class="sec-head" style="padding:10px 16px 4px"><h2 style="font-size:15px">实时净额</h2><span class="hint">本局 · 单位 分</span></div>
+        <div id="board"></div>
+      </div>
+
+      <!-- 本局流水 -->
+      <div class="claims card">
+        <div class="sec-head" style="padding:10px 16px 4px"><h2 style="font-size:15px">本局流水</h2><span class="hint" id="claimCount"></span></div>
+        <div id="claims"></div>
+      </div>
+      <div style="height:86px"></div>
+    </div>
+
+    <div class="action-bar">
+      <div class="btn ghost flex0" id="newClaimBtn">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 3.5v11M3.5 9h11"/></svg>
+        记一笔
+      </div>
+      <a class="btn primary" href="settle.html" style="text-decoration:none">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5 7 13l8-8.5"/></svg>
+        结算本局
+      </a>
+    </div>
+  </div>
+
+  <!-- 录入面板 -->
+  <div class="sheet-overlay" id="claimSheet">
+    <div class="sheet claim-sheet">
+      <div class="grab"></div>
+      <div class="target">
+        <span style="font-size:13px;color:var(--d-text-3)">我 支付给</span>
+        <img id="csAvatar" src="assets/avatar-b.png" alt="">
+        <span class="to"><b id="csName">小林</b></span>
+      </div>
+      <div class="amount-display">
+        <span class="lab">金额</span>
+        <span class="num"><span id="csAmount">0</span><small>分</small></span>
+      </div>
+      <div class="quick">
+        <div class="chip" data-add="10">+10</div>
+        <div class="chip" data-add="50">+50</div>
+        <div class="chip" data-add="100">+100</div>
+      </div>
+      <div class="keypad" id="keypad">
+        <div class="key" data-k="1">1</div><div class="key" data-k="2">2</div><div class="key" data-k="3">3</div>
+        <div class="key" data-k="4">4</div><div class="key" data-k="5">5</div><div class="key" data-k="6">6</div>
+        <div class="key" data-k="7">7</div><div class="key" data-k="8">8</div><div class="key" data-k="9">9</div>
+        <div class="key fn" data-k="clear">清空</div><div class="key" data-k="0">0</div>
+        <div class="key fn" data-k="del">
+          <svg width="22" height="18" viewBox="0 0 22 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 2h13a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H7l-6-7z"/><path d="M11 6.5l5 5M16 6.5l-5 5"/></svg>
+        </div>
+      </div>
+      <div class="note-input">
+        <svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="#8a8f99" stroke-width="1.4" style="margin-right:8px"><path d="M2 11.5V13h1.5l8-8L10 3.5z"/><path d="M9 4.5 10.5 6"/></svg>
+        <input id="csNote" type="text" maxlength="30" placeholder="备注（选填，如：自摸清一色）">
+      </div>
+      <div class="confirm disabled" id="csConfirm">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5 7 13l8-8.5"/></svg>
+        确认支付
+      </div>
+    </div>
+  </div>
+
+  <!-- 二维码面板 -->
+  <div class="sheet-overlay" id="qrSheet">
+    <div class="sheet qr-sheet">
+      <div class="grab"></div>
+      <h3>扫码进房<small>面对面，让朋友扫一扫</small></h3>
+      <div class="qr-box"><svg id="qrSvg" width="150" height="150" viewBox="0 0 150 150"></svg></div>
+      <div class="qr-code">7694</div>
+      <div class="qr-tip">也可把房号告诉朋友，在首页「加入房间」输入</div>
+      <div class="qr-actions">
+        <div class="btn ghost" id="qrRefresh">刷新二维码</div>
+        <div class="btn primary" id="qrClose">完成</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 转送提醒浮层 -->
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+  const ME = 'me';
+  const members = {
+    me: { name:'阿滚', ava:'assets/avatar-a.png' },
+    b:  { name:'小林', ava:'assets/avatar-b.png' },
+    c:  { name:'大伟', ava:'assets/avatar-c.png' },
+    d:  { name:'琪琪', ava:'assets/avatar-d.png' },
+  };
+  const seatOrder = ['me','b','c','d'];
+  // 本局初始流水（整数分，零和）
+  let claims = [
+    { from:'c', to:'me', amt:50, time:'18:02', note:'杠上开花' },
+    { from:'d', to:'me', amt:18, time:'18:15', note:'' },
+    { from:'me', to:'b', amt:30, time:'18:31', note:'点炮' },
+  ];
+
+  function nets() {
+    const n = { me:0, b:0, c:0, d:0 };
+    claims.forEach(c => { n[c.from] -= c.amt; n[c.to] += c.amt; });
+    return n;
+  }
+  const fmt = v => (v>0?'+':'') + v;
+  const cls = v => v>0?'pos':(v<0?'neg':'zero');
+
+  function renderRing() {
+    const n = nets();
+    document.getElementById('ring').innerHTML = seatOrder.map(id => {
+      const m = members[id], isMe = id===ME;
+      return `<div class="seat ${isMe?'me':''}" data-seat="${id}">
+        <div class="ava-wrap">
+          ${isMe?'<span class="tag">我</span>':''}
+          <img src="${m.ava}" alt="">
+          ${isMe?'':'<span class="plus">+</span>'}
+        </div>
+        <span class="nm">${m.name}</span>
+        <span class="net ${cls(n[id])}">${fmt(n[id])}</span>
+      </div>`;
+    }).join('');
+    document.querySelectorAll('.seat').forEach(el => {
+      el.addEventListener('click', () => {
+        const id = el.dataset.seat;
+        if (id===ME) { showToast('只能向他人记分，选一位牌友'); return; }
+        openClaim(id);
+      });
+    });
+  }
+
+  function renderBoard() {
+    const n = nets();
+    const sorted = seatOrder.slice().sort((a,b)=> n[b]-n[a]);
+    document.getElementById('board').innerHTML = sorted.map((id,i) => {
+      const m = members[id];
+      return `<div class="brow">
+        <span class="rank ${i===0?'top':''}">${i+1}</span>
+        <img src="${m.ava}" alt="">
+        <span class="nm">${m.name}${id===ME?'<span class="me-tag">我</span>':''}</span>
+        <span class="val ${cls(n[id])}">${fmt(n[id])}</span>
+      </div>`;
+    }).join('');
+  }
+
+  function renderClaims() {
+    document.getElementById('claimCount').textContent = `共 ${claims.length} 笔`;
+    const box = document.getElementById('claims');
+    if (!claims.length) { box.innerHTML = '<div class="empty">还没有流水，点头像记第一笔</div>'; return; }
+    box.innerHTML = claims.slice().reverse().map(c => {
+      const f = members[c.from], t = members[c.to];
+      return `<div class="claim">
+        <div class="pair">
+          <img src="${f.ava}" alt="">
+          <svg class="ar" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7h9M8 3.5 11.5 7 8 10.5"/></svg>
+          <img src="${t.ava}" alt="">
+        </div>
+        <div class="txt">
+          <div class="l"><b>${f.name}</b> 给 <b>${t.name}</b>${c.note?` · ${c.note}`:''}</div>
+          <div class="tm">${c.time}</div>
+        </div>
+        <div class="amt">${c.amt}<small>分</small></div>
+      </div>`;
+    }).join('');
+  }
+
+  function renderAll(){ renderRing(); renderBoard(); renderClaims(); }
+
+  /* ── 录入面板 ── */
+  const claimSheet = document.getElementById('claimSheet');
+  let target = 'b', amount = 0;
+  function openClaim(id) {
+    target = id; amount = 0;
+    document.getElementById('csAvatar').src = members[id].ava;
+    document.getElementById('csName').textContent = members[id].name;
+    document.getElementById('csNote').value = '';
+    updateAmount();
+    claimSheet.classList.add('open');
+  }
+  function updateAmount() {
+    document.getElementById('csAmount').textContent = amount;
+    document.getElementById('csConfirm').classList.toggle('disabled', amount<=0);
+  }
+  document.getElementById('keypad').addEventListener('click', e => {
+    const k = e.target.closest('.key'); if(!k) return;
+    const v = k.dataset.k;
+    if (v==='del') amount = Math.floor(amount/10);
+    else if (v==='clear') amount = 0;
+    else amount = Math.min(amount*10 + (+v), 1000000); // 单笔上限 1 万元 = 1000000 分
+    updateAmount();
+  });
+  document.querySelectorAll('.quick .chip').forEach(c =>
+    c.addEventListener('click', () => { amount = Math.min(amount + (+c.dataset.add), 1000000); updateAmount(); }));
+  document.getElementById('csConfirm').addEventListener('click', () => {
+    if (amount<=0) return;
+    const now = new Date();
+    const time = String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+    claims.push({ from:ME, to:target, amt:amount, time, note:document.getElementById('csNote').value.trim() });
+    claimSheet.classList.remove('open');
+    renderAll();
+    showToast(`已记：我 给 ${members[target].name} <b>${amount} 分</b>`);
+  });
+  claimSheet.addEventListener('click', e => { if(e.target===claimSheet) claimSheet.classList.remove('open'); });
+  document.getElementById('newClaimBtn').addEventListener('click', () => openClaim('b'));
+
+  /* ── 二维码 ── */
+  const qrSheet = document.getElementById('qrSheet');
+  function drawQR() {
+    // 装饰性伪二维码（示意），三个定位角 + 随机点阵
+    let s = '';
+    const cell = 6, n = 25;
+    const finder = (x,y) => `<rect x="${x}" y="${y}" width="42" height="42" fill="#1a1d24"/><rect x="${x+6}" y="${y+6}" width="30" height="30" fill="#fff"/><rect x="${x+12}" y="${y+12}" width="18" height="18" fill="#1a1d24"/>`;
+    s += finder(0,0)+finder(108,0)+finder(0,108);
+    for(let y=0;y<n;y++) for(let x=0;x<n;x++){
+      const inFinder = (x<8&&y<8)||(x>16&&y<8)||(x<8&&y>16);
+      if(inFinder) continue;
+      if(Math.random()>0.55) s += `<rect x="${x*cell}" y="${y*cell}" width="${cell-1}" height="${cell-1}" fill="#1a1d24"/>`;
+    }
+    document.getElementById('qrSvg').innerHTML = s;
+  }
+  document.getElementById('qrBtn').addEventListener('click', () => { drawQR(); qrSheet.classList.add('open'); });
+  document.getElementById('qrRefresh').addEventListener('click', drawQR);
+  document.getElementById('qrClose').addEventListener('click', () => qrSheet.classList.remove('open'));
+  qrSheet.addEventListener('click', e => { if(e.target===qrSheet) qrSheet.classList.remove('open'); });
+
+  /* ── 浮层 ── */
+  let toastTimer;
+  function showToast(html) {
+    const t = document.getElementById('toast');
+    t.innerHTML = html; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(()=>t.classList.remove('show'), 2200);
+  }
+
+  renderAll();
+</script>
+</body>
+</html>

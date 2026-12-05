@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>打牌记账 · 局明细</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .page { height: 100%; display: flex; flex-direction: column; }
+
+  .result {
+    margin-top: 6px; padding: 20px 18px;
+    border-radius: var(--r-card);
+    background: linear-gradient(135deg, #e9f7f0, #f3fbf7);
+    border: 1px solid #cdeeda;
+    display: flex; align-items: center; gap: 14px;
+  }
+  .result .big { font-size: 40px; font-weight: 800; color: var(--d-agree); line-height: 1; font-variant-numeric: tabular-nums; }
+  .result .info { flex: 1; }
+  .result .info .t { font-size: 16px; font-weight: 700; color: var(--d-agree); display: flex; align-items: center; gap: 6px; }
+  .result .info .m { margin-top: 6px; font-size: 12px; color: var(--d-text-2); }
+  .result .win-ico {
+    width: 46px; height: 46px; border-radius: 50%;
+    background: var(--d-agree); color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 6px 16px rgba(43,182,115,.3);
+  }
+
+  .board { margin-top: 14px; padding: 6px 0; }
+  .brow { display: flex; align-items: center; gap: 10px; padding: 10px 16px; }
+  .brow + .brow { border-top: 1px solid var(--d-border); }
+  .brow img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; object-position: 50% 12%; }
+  .brow .nm { flex: 1; font-size: 14px; }
+  .brow .nm .me-tag { font-size: 10px; color: var(--d-primary); margin-left: 4px; }
+  .brow .val { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .brow .val.zero { color: var(--d-text-3); }
+
+  .claims { margin-top: 12px; padding: 6px 0 4px; }
+  .claim { display: flex; align-items: center; gap: 10px; padding: 11px 16px; }
+  .claim + .claim { border-top: 1px solid var(--d-border); }
+  .claim .pair { display: flex; align-items: center; }
+  .claim .pair img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; object-position: 50% 12%; border: 2px solid #fff; }
+  .claim .pair img + img { margin-left: -9px; }
+  .claim .pair .ar { margin: 0 3px; color: var(--d-primary); }
+  .claim .txt { flex: 1; min-width: 0; }
+  .claim .txt .l { font-size: 13px; }
+  .claim .txt .l b { font-weight: 600; }
+  .claim .txt .tm { margin-top: 2px; font-size: 11px; color: var(--d-text-3); }
+  .claim .amt { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .claim .amt small { font-size: 11px; font-weight: 400; color: var(--d-text-3); }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="statusbar">
+    <span>20:15</span>
+    <div class="icons">
+      <svg width="17" height="11" viewBox="0 0 17 11"><g fill="#1a1d24"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></g></svg>
+      <svg width="16" height="11" viewBox="0 0 16 11" fill="none" stroke="#1a1d24" stroke-width="1.7" stroke-linecap="round"><path d="M1.5 3.8a9.3 9.3 0 0 1 13 0"/><path d="M4 6.5a5.8 5.8 0 0 1 8 0"/><circle cx="8" cy="9.3" r="1.1" fill="#1a1d24" stroke="none"/></svg>
+      <svg width="25" height="12" viewBox="0 0 25 12"><rect x="0.5" y="0.5" width="21" height="11" rx="3" fill="none" stroke="#1a1d24" opacity=".4"/><rect x="2" y="2" width="15" height="8" rx="1.6" fill="#1a1d24"/><rect x="22.5" y="4" width="1.8" height="4" rx="0.9" fill="#1a1d24" opacity=".4"/></svg>
+    </div>
+  </div>
+  <div class="navbar">
+    <a class="back" href="stats.html" style="color:inherit"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 5 7 11l6.5 6"/></svg></a>
+    <div class="title">周末麻将 · 第 2 局</div>
+    <div class="capsule">
+      <svg width="20" height="4" viewBox="0 0 20 4" fill="#1a1d24"><circle cx="2" cy="2" r="2"/><circle cx="10" cy="2" r="2"/><circle cx="18" cy="2" r="2"/></svg>
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#1a1d24" stroke-width="1.6"><circle cx="9" cy="9" r="7"/><circle cx="9" cy="9" r="2.6"/></svg>
+    </div>
+  </div>
+
+  <div class="page">
+    <div class="scroll">
+      <div class="result">
+        <div class="big">+38</div>
+        <div class="info">
+          <div class="t">本局我赢了
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.5 10 6l4.5.5-3.3 3 1 4.5L8 11.7 3.8 14l1-4.5-3.3-3L6 6z"/></svg>
+          </div>
+          <div class="m">今天 18:00 · 4 人 · 3 笔流水</div>
+        </div>
+        <div class="win-ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v3a5 5 0 0 1-10 0zM7 5H4.5a2.5 2.5 0 0 0 2.6 3M17 5h2.5a2.5 2.5 0 0 1-2.6 3M12 12v3M8.5 19h7l-.7-4h-5.6z"/></svg></div>
+      </div>
+
+      <div class="board card">
+        <div class="sec-head" style="padding:12px 16px 2px"><h2 style="font-size:15px">各家累计净额</h2><span class="hint">单位 分</span></div>
+        <div class="brow"><img src="assets/avatar-a.png"><span class="nm">阿滚<span class="me-tag">我</span></span><span class="val pos">+38</span></div>
+        <div class="brow"><img src="assets/avatar-b.png"><span class="nm">小林</span><span class="val pos">+30</span></div>
+        <div class="brow"><img src="assets/avatar-d.png"><span class="nm">琪琪</span><span class="val neg">−18</span></div>
+        <div class="brow"><img src="assets/avatar-c.png"><span class="nm">大伟</span><span class="val neg">−50</span></div>
+      </div>
+
+      <div class="claims card">
+        <div class="sec-head" style="padding:12px 16px 2px"><h2 style="font-size:15px">流水明细</h2><span class="hint">共 3 笔 · 含时间</span></div>
+        <div class="claim">
+          <div class="pair"><img src="assets/avatar-c.png"><svg class="ar" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7h9M8 3.5 11.5 7 8 10.5"/></svg><img src="assets/avatar-a.png"></div>
+          <div class="txt"><div class="l"><b>大伟</b> 给 <b>阿滚</b> · 杠上开花</div><div class="tm">18:02</div></div>
+          <div class="amt">50<small> 分</small></div>
+        </div>
+        <div class="claim">
+          <div class="pair"><img src="assets/avatar-d.png"><svg class="ar" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7h9M8 3.5 11.5 7 8 10.5"/></svg><img src="assets/avatar-a.png"></div>
+          <div class="txt"><div class="l"><b>琪琪</b> 给 <b>阿滚</b></div><div class="tm">18:15</div></div>
+          <div class="amt">18<small> 分</small></div>
+        </div>
+        <div class="claim">
+          <div class="pair"><img src="assets/avatar-a.png"><svg class="ar" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7h9M8 3.5 11.5 7 8 10.5"/></svg><img src="assets/avatar-b.png"></div>
+          <div class="txt"><div class="l"><b>阿滚</b> 给 <b>小林</b> · 点炮</div><div class="tm">18:31</div></div>
+          <div class="amt">30<small> 分</small></div>
+        </div>
+      </div>
+      <div style="height:86px"></div>
+    </div>
+
+    <div class="action-bar">
+      <a class="btn ghost flex0" href="stats.html" style="text-decoration:none">返回战绩</a>
+      <a class="btn primary" href="settle.html" style="text-decoration:none">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5 7 13l8-8.5"/></svg>
+        查看结算方案
+      </a>
+    </div>
+  </div>
+</div>
+</body>
+</html>

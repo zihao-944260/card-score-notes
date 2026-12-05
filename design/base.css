@@ -188,3 +188,102 @@ body {
 .neg { color: var(--d-danger); }
 
 .chev { color: #c3c7cf; flex: none; }
+
+/* ── 其余页面共用组件 ── */
+
+/* 带返回的导航栏 */
+.navbar .back {
+  position: absolute;
+  left: 12px; top: 6px;
+  width: 32px; height: 32px;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--d-text-1);
+}
+.navbar .nav-sub {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  top: 30px; font-size: 10px; color: var(--d-text-3);
+}
+
+/* 可滚动内容区（自定义滚动条，取调色板） */
+.scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 16px;
+  scrollbar-width: thin;
+  scrollbar-color: #c9ced8 transparent;
+}
+.scroll::-webkit-scrollbar { width: 5px; }
+.scroll::-webkit-scrollbar-track { background: transparent; }
+.scroll::-webkit-scrollbar-thumb { background: #c9ced8; border-radius: 3px; }
+.scroll::-webkit-scrollbar-thumb:hover { background: var(--d-primary); }
+
+/* 区块标题 */
+.sec-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  padding: 0 4px 10px;
+}
+.sec-head h2 { font-size: var(--fs-title); font-weight: 700; }
+.sec-head .hint { font-size: 12px; color: var(--d-text-3); }
+
+/* 通用列表行 */
+.row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 13px 16px;
+}
+.row + .row { border-top: 1px solid var(--d-border); }
+.row .grow { flex: 1; min-width: 0; }
+.row .t { font-size: var(--fs-body); font-weight: 500; }
+.row .d { margin-top: 2px; font-size: 11px; color: var(--d-text-3); }
+
+/* 底部主操作按钮 */
+.action-bar {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 18px));
+  background: linear-gradient(to top, var(--d-bg-page) 62%, rgba(245,246,248,0));
+  display: flex; gap: 10px;
+}
+.btn {
+  flex: 1; height: 50px;
+  border-radius: var(--r-pill);
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  font-size: 16px; font-weight: 600;
+}
+.btn.primary { background: var(--d-primary); color: #fff; box-shadow: 0 8px 20px rgba(43,109,232,.30); }
+.btn.ghost { background: #fff; color: var(--d-text-2); border: 1px solid var(--d-border); }
+.btn.ghost.flex0 { flex: 0 0 auto; padding: 0 20px; }
+
+/* 半屏 sheet（录入 / 设置通用） */
+.sheet-overlay {
+  position: absolute; inset: 0; z-index: 30;
+  background: rgba(26, 29, 36, 0.45);
+  display: flex; align-items: flex-end;
+  opacity: 0; pointer-events: none;
+  transition: opacity .25s ease;
+}
+.sheet-overlay.open { opacity: 1; pointer-events: auto; }
+.sheet {
+  width: 100%; background: #fff;
+  border-radius: 24px 24px 0 0;
+  padding: 10px 0 18px;
+  transform: translateY(100%);
+  transition: transform .32s cubic-bezier(.2,.8,.2,1);
+}
+.sheet-overlay.open .sheet { transform: translateY(0); }
+.sheet .grab { width: 36px; height: 4px; border-radius: 2px; background: #d9dce2; margin: 4px auto 12px; }
+.sheet h3 { text-align: center; font-size: 16px; font-weight: 700; }
+.sheet h3 small { display: block; margin-top: 3px; font-size: 11px; font-weight: 400; color: var(--d-text-3); }
+
+/* 开关（通用尺寸） */
+.switch {
+  flex: none; width: 40px; height: 24px;
+  border-radius: var(--r-pill); background: #d9dce2; position: relative; cursor: pointer;
+}
+.switch.on { background: var(--d-primary); }
+.switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px;
+  width: 20px; height: 20px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2);
+}
+.switch.on::after { left: auto; right: 2px; }
+

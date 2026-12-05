@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>打牌记账 · UI 总览</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "PingFang SC", sans-serif;
+    background: #eceef2;
+    color: #1a1d24;
+    padding: 40px 32px 64px;
+  }
+  header { max-width: 1240px; margin: 0 auto 32px; }
+  header h1 { font-size: 26px; font-weight: 800; }
+  header h1 span { color: #2b6de8; }
+  header p { margin-top: 8px; font-size: 14px; color: #52586a; line-height: 1.6; }
+  .legend { display: flex; gap: 18px; margin-top: 14px; flex-wrap: wrap; font-size: 12px; color: #52586a; }
+  .legend .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .grid {
+    max-width: 1240px; margin: 0 auto;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 32px 28px;
+  }
+  .item { display: flex; flex-direction: column; align-items: center; }
+  .item .label { font-size: 15px; font-weight: 700; margin-bottom: 4px; }
+  .item .desc { font-size: 12px; color: #8a8f99; margin-bottom: 14px; text-align: center; }
+  .frame-wrap {
+    width: 300px; height: 650px; overflow: hidden;
+    border-radius: 28px; box-shadow: 0 16px 44px rgba(26,29,36,.16);
+    background: #f5f6f8; position: relative;
+  }
+  iframe {
+    width: 375px; height: 812px; border: 0;
+    transform: scale(0.8); transform-origin: top left;
+  }
+  .open { margin-top: 12px; font-size: 12px; color: #2b6de8; text-decoration: none; }
+  .open:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>打牌记账 <span>· UI 设计稿</span></h1>
+    <p>按《技术方案.md》§2.6 配色与 §8 页面结构实现的高保真原型。主色 #2b6de8，赢绿 #2bb673 / 输红 #e8544b，悬浮胶囊 3-tab。下方每屏可交互：房间页点头像记分、结算页标记已付、我的页编辑昵称。</p>
+    <div class="legend">
+      <span><span class="dot" style="background:#2b6de8"></span>品牌主色</span>
+      <span><span class="dot" style="background:#2bb673"></span>赢 / 正净额</span>
+      <span><span class="dot" style="background:#e8544b"></span>输 / 负净额</span>
+      <span><span class="dot" style="background:#f5f6f8;border:1px solid #ddd"></span>页面底</span>
+    </div>
+  </header>
+  <div class="grid">
+    <div class="item"><div class="label">首页</div><div class="desc">开房 / 进房三入口 / 我的房间 / 设置</div><div class="frame-wrap"><iframe src="home.html"></iframe></div><a class="open" href="home.html" target="_blank">单独打开 ↗</a></div>
+    <div class="item"><div class="label">房间主界面</div><div class="desc">头像环记分 / 实时净额 / 流水 / 结算</div><div class="frame-wrap"><iframe src="room.html"></iframe></div><a class="open" href="room.html" target="_blank">单独打开 ↗</a></div>
+    <div class="item"><div class="label">结算页</div><div class="desc">最少转账方案 / 标记已付 / 全矩阵</div><div class="frame-wrap"><iframe src="settle.html"></iframe></div><a class="open" href="settle.html" target="_blank">单独打开 ↗</a></div>
+    <div class="item"><div class="label">战绩</div><div class="desc">总局数 / 胜率 / 累计积分 / 局列表</div><div class="frame-wrap"><iframe src="stats.html"></iframe></div><a class="open" href="stats.html" target="_blank">单独打开 ↗</a></div>
+    <div class="item"><div class="label">局明细</div><div class="desc">本局结果 / 各家净额 / 流水含时间</div><div class="frame-wrap"><iframe src="round.html"></iframe></div><a class="open" href="round.html" target="_blank">单独打开 ↗</a></div>
+    <div class="item"><div class="label">我的</div><div class="desc">资料 / 战绩速览 / 房间历史 / 设置</div><div class="frame-wrap"><iframe src="mine.html"></iframe></div><a class="open" href="mine.html" target="_blank">单独打开 ↗</a></div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>打牌记账 · 结算</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .page { height: 100%; display: flex; flex-direction: column; }
+
+  .summary {
+    margin-top: 6px; padding: 18px 18px 16px;
+    background: linear-gradient(120deg, #2b6de8, #4a86f0);
+    color: #fff; border-radius: var(--r-card);
+    box-shadow: 0 8px 22px rgba(43,109,232,.28);
+  }
+  .summary .top { display: flex; align-items: center; gap: 8px; }
+  .summary .top .ok {
+    width: 26px; height: 26px; border-radius: 50%;
+    background: rgba(255,255,255,.2); display: flex; align-items: center; justify-content: center;
+  }
+  .summary .top b { font-size: 17px; }
+  .summary .meta { margin-top: 8px; font-size: 12px; opacity: .85; display: flex; gap: 14px; }
+  .summary .chips { display: flex; gap: 8px; margin-top: 14px; }
+  .summary .chip {
+    flex: 1; background: rgba(255,255,255,.14); border-radius: 12px;
+    padding: 9px 6px; text-align: center;
+  }
+  .summary .chip .nm { font-size: 11px; opacity: .85; }
+  .summary .chip .v { margin-top: 3px; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .summary .chip .v.up { color: #9df3c6; }
+  .summary .chip .v.down { color: #ffc4bf; }
+
+  .plan { margin-top: 14px; padding: 6px 0; }
+  .plan-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 13px 16px; cursor: pointer;
+    transition: background .15s;
+  }
+  .plan-item + .plan-item { border-top: 1px solid var(--d-border); }
+  .plan-item .pair { display: flex; align-items: center; }
+  .plan-item .pair img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; object-position: 50% 12%; border: 2px solid #fff; }
+  .plan-item .pair img + img { margin-left: -10px; }
+  .plan-item .pair .ar { margin: 0 4px; color: var(--d-primary); }
+  .plan-item .who { flex: 1; min-width: 0; }
+  .plan-item .who .l { font-size: 14px; }
+  .plan-item .who .l b { font-weight: 600; }
+  .plan-item .who .s { margin-top: 2px; font-size: 11px; color: var(--d-text-3); }
+  .plan-item .amt { font-size: 19px; font-weight: 800; color: var(--d-text-1); font-variant-numeric: tabular-nums; }
+  .plan-item .amt small { font-size: 12px; font-weight: 500; color: var(--d-text-3); }
+  .plan-item .check {
+    flex: none; width: 26px; height: 26px; border-radius: 50%;
+    border: 2px solid #d5d8df; display: flex; align-items: center; justify-content: center;
+    color: transparent; transition: all .15s;
+  }
+  .plan-item.paid { background: var(--d-agree-light); }
+  .plan-item.paid .check { background: var(--d-agree); border-color: var(--d-agree); color: #fff; }
+  .plan-item.paid .amt { color: var(--d-agree); }
+  .plan-item.paid .who .l { color: var(--d-text-3); }
+
+  .progress { display: flex; align-items: center; gap: 8px; padding: 10px 16px 12px; }
+  .progress .track { flex: 1; height: 6px; border-radius: 3px; background: var(--d-fill); overflow: hidden; }
+  .progress .fill { height: 100%; width: 0; background: var(--d-agree); border-radius: 3px; transition: width .3s; }
+  .progress .lab { font-size: 12px; color: var(--d-text-2); font-weight: 600; }
+
+  .matrix { margin-top: 12px; overflow: hidden; }
+  .matrix .mhead { display: flex; align-items: center; gap: 8px; padding: 14px 16px; cursor: pointer; }
+  .matrix .mhead b { flex: 1; font-size: 15px; }
+  .matrix .mhead .hint { font-size: 12px; color: var(--d-text-3); }
+  .matrix .mhead .chev { transition: transform .25s; }
+  .matrix.open .mhead .chev { transform: rotate(90deg); }
+  .matrix .mbody { max-height: 0; overflow: hidden; transition: max-height .3s ease; }
+  .matrix.open .mbody { max-height: 240px; }
+  .mrow { display: flex; align-items: center; gap: 8px; padding: 9px 16px; border-top: 1px solid var(--d-border); font-size: 13px; }
+  .mrow .ar { color: var(--d-primary); }
+  .mrow .grow { flex: 1; }
+  .mrow .v { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  .note {
+    margin: 14px 4px 0; padding: 12px 14px;
+    background: var(--d-primary-light); border-radius: 12px;
+    font-size: 12px; color: var(--d-text-2); line-height: 1.6;
+    display: flex; gap: 8px;
+  }
+  .note svg { flex: none; margin-top: 1px; color: var(--d-primary); }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="statusbar">
+    <span>20:15</span>
+    <div class="icons">
+      <svg width="17" height="11" viewBox="0 0 17 11"><g fill="#1a1d24"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></g></svg>
+      <svg width="16" height="11" viewBox="0 0 16 11" fill="none" stroke="#1a1d24" stroke-width="1.7" stroke-linecap="round"><path d="M1.5 3.8a9.3 9.3 0 0 1 13 0"/><path d="M4 6.5a5.8 5.8 0 0 1 8 0"/><circle cx="8" cy="9.3" r="1.1" fill="#1a1d24" stroke="none"/></svg>
+      <svg width="25" height="12" viewBox="0 0 25 12"><rect x="0.5" y="0.5" width="21" height="11" rx="3" fill="none" stroke="#1a1d24" opacity=".4"/><rect x="2" y="2" width="15" height="8" rx="1.6" fill="#1a1d24"/><rect x="22.5" y="4" width="1.8" height="4" rx="0.9" fill="#1a1d24" opacity=".4"/></svg>
+    </div>
+  </div>
+  <div class="navbar">
+    <a class="back" href="room.html" style="color:inherit"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 5 7 11l6.5 6"/></svg></a>
+    <div class="title">结算 · 第 2 局</div>
+    <div class="capsule">
+      <svg width="20" height="4" viewBox="0 0 20 4" fill="#1a1d24"><circle cx="2" cy="2" r="2"/><circle cx="10" cy="2" r="2"/><circle cx="18" cy="2" r="2"/></svg>
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#1a1d24" stroke-width="1.6"><circle cx="9" cy="9" r="7"/><circle cx="9" cy="9" r="2.6"/></svg>
+    </div>
+  </div>
+
+  <div class="page">
+    <div class="scroll">
+      <div class="summary">
+        <div class="top">
+          <span class="ok"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8 6 11.5 12.5 4"/></svg></span>
+          <b>本局净额已算清</b>
+        </div>
+        <div class="meta"><span>3 笔流水</span><span>4 位成员</span><span>Σ 净额 = 0 ✓</span></div>
+        <div class="chips">
+          <div class="chip"><div class="nm">阿滚</div><div class="v up">+38</div></div>
+          <div class="chip"><div class="nm">小林</div><div class="v up">+30</div></div>
+          <div class="chip"><div class="nm">琪琪</div><div class="v down">−18</div></div>
+          <div class="chip"><div class="nm">大伟</div><div class="v down">−50</div></div>
+        </div>
+      </div>
+
+      <div class="plan card">
+        <div class="sec-head" style="padding:12px 16px 2px">
+          <h2 style="font-size:15px">最少转账方案</h2>
+          <span class="hint">3 笔 · 点一笔标记已付</span>
+        </div>
+        <div id="planList"></div>
+        <div class="progress">
+          <div class="track"><div class="fill" id="pFill"></div></div>
+          <span class="lab" id="pLab">已付 0/3</span>
+        </div>
+      </div>
+
+      <div class="matrix card" id="matrix">
+        <div class="mhead" id="mHead">
+          <b>全两两明细</b>
+          <span class="hint">仅列非 0</span>
+          <svg class="chev" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg>
+        </div>
+        <div class="mbody">
+          <div class="mrow"><span>阿滚</span><svg class="ar" width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6.5h9M7.5 3 11 6.5 7.5 10"/></svg><span>小林</span><span class="grow"></span><span class="v">30 分</span></div>
+          <div class="mrow"><span>大伟</span><svg class="ar" width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6.5h9M7.5 3 11 6.5 7.5 10"/></svg><span>阿滚</span><span class="grow"></span><span class="v">50 分</span></div>
+          <div class="mrow"><span>琪琪</span><svg class="ar" width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6.5h9M7.5 3 11 6.5 7.5 10"/></svg><span>阿滚</span><span class="grow"></span><span class="v">18 分</span></div>
+        </div>
+      </div>
+
+      <div class="note">
+        <svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="7.5" cy="7.5" r="6.3"/><path d="M7.5 6.6v4M7.5 4.4v.4" stroke-linecap="round"/></svg>
+        <span>真实转账请线下完成（微信 / 现金）。这里只跟踪「付了没付」，不产生真实资金。</span>
+      </div>
+      <div style="height:86px"></div>
+    </div>
+
+    <div class="action-bar">
+      <div class="btn ghost flex0" id="archiveBtn">归档房间</div>
+      <div class="btn primary" id="nextRound">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 9a5.5 5.5 0 1 1-1.6-3.9M14.5 2.5V6H11"/></svg>
+        清零开新一轮
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const members = {
+    me:{name:'阿滚',ava:'assets/avatar-a.png'},
+    b:{name:'小林',ava:'assets/avatar-b.png'},
+    c:{name:'大伟',ava:'assets/avatar-c.png'},
+    d:{name:'琪琪',ava:'assets/avatar-d.png'},
+  };
+  // 贪心最少转账（确定性，openId tie-break）
+  const plan = [
+    { from:'c', to:'me', amt:38 },
+    { from:'c', to:'b',  amt:12 },
+    { from:'d', to:'b',  amt:18 },
+  ];
+  const paid = plan.map(()=>false);
+
+  function renderPlan() {
+    document.getElementById('planList').innerHTML = plan.map((p,i) => {
+      const f = members[p.from], t = members[p.to];
+      return `<div class="plan-item ${paid[i]?'paid':''}" data-i="${i}">
+        <div class="pair">
+          <img src="${f.ava}" alt="">
+          <svg class="ar" width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5h10M8.5 3.5 12.5 7.5 8.5 11.5"/></svg>
+          <img src="${t.ava}" alt="">
+        </div>
+        <div class="who">
+          <div class="l"><b>${f.name}</b> 转给 <b>${t.name}</b></div>
+          <div class="s">${paid[i]?'已标记付清':'待线下转账'}</div>
+        </div>
+        <div class="amt">${p.amt}<small> 分</small></div>
+        <div class="check"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5 5.5 10.5 11.5 3.5"/></svg></div>
+      </div>`;
+    }).join('');
+    document.querySelectorAll('.plan-item').forEach(el =>
+      el.addEventListener('click', () => { const i=+el.dataset.i; paid[i]=!paid[i]; renderPlan(); }));
+    const done = paid.filter(Boolean).length;
+    document.getElementById('pFill').style.width = (done/plan.length*100)+'%';
+    document.getElementById('pLab').textContent = `已付 ${done}/${plan.length}`;
+    const btn = document.getElementById('nextRound');
+    if (done===plan.length) {
+      btn.innerHTML = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5 7 13l8-8.5"/></svg> 全部付清 · 开新一轮';
+    }
+  }
+  renderPlan();
+
+  document.getElementById('mHead').addEventListener('click', () =>
+    document.getElementById('matrix').classList.toggle('open'));
+  document.getElementById('nextRound').addEventListener('click', () => { window.location.href='room.html'; });
+  document.getElementById('archiveBtn').addEventListener('click', () => { window.location.href='home.html'; });
+</script>
+</body>
+</html>

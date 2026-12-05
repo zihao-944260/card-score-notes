@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>打牌记账 · 我的</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .page { height: 100%; display: flex; flex-direction: column; }
+
+  .profile {
+    margin-top: 8px; padding: 20px 18px;
+    display: flex; align-items: center; gap: 16px;
+    background: linear-gradient(120deg, #2b6de8, #4a86f0);
+    color: #fff; border-radius: var(--r-card);
+    box-shadow: 0 8px 22px rgba(43,109,232,.28);
+  }
+  .profile img {
+    width: 66px; height: 66px; border-radius: 50%;
+    object-fit: cover; object-position: 50% 12%;
+    border: 3px solid rgba(255,255,255,.5);
+  }
+  .profile .info { flex: 1; min-width: 0; }
+  .profile .info .nm { font-size: 20px; font-weight: 700; }
+  .profile .info .sub { margin-top: 4px; font-size: 12px; opacity: .85; }
+  .profile .edit {
+    flex: none; padding: 7px 14px; border-radius: var(--r-pill);
+    background: rgba(255,255,255,.2); font-size: 13px; cursor: pointer;
+    display: flex; align-items: center; gap: 5px;
+  }
+
+  .stat-strip {
+    margin-top: 12px; display: flex; background: #fff;
+    border-radius: var(--r-card); box-shadow: var(--shadow-card); padding: 14px 0;
+  }
+  .stat-strip .s { flex: 1; text-align: center; position: relative; }
+  .stat-strip .s + .s::before { content:""; position:absolute; left:0; top:15%; bottom:15%; width:1px; background:var(--d-border); }
+  .stat-strip .v { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .stat-strip .v.pos { color: var(--d-agree); }
+  .stat-strip .k { margin-top: 3px; font-size: 11px; color: var(--d-text-3); }
+
+  .hist { margin-top: 18px; }
+  .hroom { display: flex; align-items: center; gap: 12px; padding: 12px 14px 12px 16px; text-decoration: none; color: inherit; }
+  .hroom + .hroom { margin-top: 10px; }
+  .hroom .tile { flex: none; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; }
+  .hroom .tile svg { filter: drop-shadow(0 2px 4px rgba(26,29,36,.10)); }
+  .hroom .main { flex: 1; min-width: 0; }
+  .hroom .l1 { display: flex; align-items: center; gap: 8px; }
+  .hroom .l1 b { font-size: 15px; font-weight: 600; }
+  .hroom .l2 { margin-top: 4px; font-size: 12px; color: var(--d-text-3); }
+  .hroom .side { flex: none; text-align: right; }
+  .hroom .side .num { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .hroom .side .num.zero { color: var(--d-text-3); }
+  .hroom .side .cap { margin-top: 2px; font-size: 10px; color: var(--d-text-3); }
+
+  .cells { margin-top: 18px; overflow: hidden; }
+  .cell { display: flex; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; }
+  .cell + .cell { border-top: 1px solid var(--d-border); }
+  .cell .ico { flex: none; width: 32px; height: 32px; border-radius: 9px; display: flex; align-items: center; justify-content: center; }
+  .cell .ico.blue { background: var(--d-primary-light); color: var(--d-primary); }
+  .cell .ico.gray { background: var(--d-fill); color: var(--d-text-2); }
+  .cell .ico.green { background: var(--d-agree-light); color: var(--d-agree); }
+  .cell .t { flex: 1; font-size: 15px; }
+  .cell .val { font-size: 12px; color: var(--d-text-3); }
+
+  /* 编辑资料 sheet */
+  .edit-sheet { padding-bottom: 20px; }
+  .edit-sheet .ava-pick { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px 0 16px; }
+  .edit-sheet .ava-pick img { width: 76px; height: 76px; border-radius: 50%; object-fit: cover; object-position: 50% 12%; border: 3px solid var(--d-primary-light); }
+  .edit-sheet .ava-pick .hint { font-size: 12px; color: var(--d-primary); }
+  .field { margin: 0 20px; }
+  .field label { display: block; font-size: 12px; color: var(--d-text-3); margin-bottom: 6px; }
+  .field input {
+    width: 100%; height: 46px; padding: 0 14px;
+    border: 1px solid var(--d-border); border-radius: 12px;
+    font-size: 15px; font-family: inherit; outline: none;
+  }
+  .field input:focus { border-color: var(--d-primary); }
+  .save { margin: 18px 20px 0; height: 50px; border-radius: var(--r-pill); background: var(--d-primary); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700; cursor: pointer; box-shadow: 0 8px 20px rgba(43,109,232,.3); }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="statusbar">
+    <span>20:15</span>
+    <div class="icons">
+      <svg width="17" height="11" viewBox="0 0 17 11"><g fill="#1a1d24"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></g></svg>
+      <svg width="16" height="11" viewBox="0 0 16 11" fill="none" stroke="#1a1d24" stroke-width="1.7" stroke-linecap="round"><path d="M1.5 3.8a9.3 9.3 0 0 1 13 0"/><path d="M4 6.5a5.8 5.8 0 0 1 8 0"/><circle cx="8" cy="9.3" r="1.1" fill="#1a1d24" stroke="none"/></svg>
+      <svg width="25" height="12" viewBox="0 0 25 12"><rect x="0.5" y="0.5" width="21" height="11" rx="3" fill="none" stroke="#1a1d24" opacity=".4"/><rect x="2" y="2" width="15" height="8" rx="1.6" fill="#1a1d24"/><rect x="22.5" y="4" width="1.8" height="4" rx="0.9" fill="#1a1d24" opacity=".4"/></svg>
+    </div>
+  </div>
+  <div class="navbar">
+    <div class="title">我的</div>
+    <div class="capsule">
+      <svg width="20" height="4" viewBox="0 0 20 4" fill="#1a1d24"><circle cx="2" cy="2" r="2"/><circle cx="10" cy="2" r="2"/><circle cx="18" cy="2" r="2"/></svg>
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#1a1d24" stroke-width="1.6"><circle cx="9" cy="9" r="7"/><circle cx="9" cy="9" r="2.6"/></svg>
+    </div>
+  </div>
+
+  <div class="page">
+    <div class="scroll">
+      <div class="profile">
+        <img src="assets/avatar-a.png" alt="">
+        <div class="info">
+          <div class="nm" id="profileName">阿滚</div>
+          <div class="sub">微信用户 · 已加入 6 个房间</div>
+        </div>
+        <div class="edit" id="editBtn">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10.5V12h1.5l7-7L9 3.5z"/><path d="M8 4.5 9.5 6"/></svg>
+          编辑
+        </div>
+      </div>
+
+      <div class="stat-strip">
+        <div class="s"><div class="v">6</div><div class="k">总局数</div></div>
+        <div class="s"><div class="v">60%</div><div class="k">胜率</div></div>
+        <div class="s"><div class="v pos">+108</div><div class="k">累计积分</div></div>
+      </div>
+
+      <div class="hist">
+        <div class="sec-head"><h2>房间历史</h2><span class="hint">进行中在上</span></div>
+        <a class="hroom card" href="room.html">
+          <div class="tile" data-card></div>
+          <div class="main">
+            <div class="l1"><b>周末麻将</b><span class="badge live">进行中</span></div>
+            <div class="l2">7694 · 第 2 局 · 4 人</div>
+          </div>
+          <div class="side"><div class="num pos">+38</div><div class="cap">我的净额</div></div>
+          <svg class="chev" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg>
+        </a>
+        <a class="hroom card" href="round.html">
+          <div class="tile" data-card></div>
+          <div class="main">
+            <div class="l1"><b>周三扑克</b><span class="badge done">已结算</span></div>
+            <div class="l2">3102 · 共 3 局 · 4 人</div>
+          </div>
+          <div class="side"><div class="num neg">−12</div><div class="cap">已结清</div></div>
+          <svg class="chev" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg>
+        </a>
+      </div>
+
+      <div class="cells card">
+        <div class="cell" id="settingCell">
+          <div class="ico blue"><svg width="17" height="17" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2.5 6h12M2.5 11h12"/><circle cx="6" cy="6" r="2" fill="#eaf1fe"/><circle cx="11" cy="11" r="2" fill="#eaf1fe"/></svg></div>
+          <span class="t">房间设置</span><span class="val">提醒 · 语音 · 常亮</span>
+          <svg class="chev" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg>
+        </div>
+        <div class="cell">
+          <div class="ico gray"><svg width="17" height="17" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8.5" cy="8.5" r="6.5"/><path d="M8.5 7.5v4.5M8.5 5v.5" stroke-linecap="round"/></svg></div>
+          <span class="t">关于打牌记账</span><span class="val">v1.0</span>
+          <svg class="chev" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg>
+        </div>
+        <div class="cell">
+          <div class="ico green"><svg width="17" height="17" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5h12v8h-7l-3 2.5v-2.5h-2z"/></svg></div>
+          <span class="t">意见反馈</span>
+          <svg class="chev" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg>
+        </div>
+      </div>
+      <div style="height:96px"></div>
+    </div>
+  </div>
+
+  <div class="tabbar">
+    <a class="tab" href="home.html" style="text-decoration:none">
+      <div class="ico"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 9.5 11 3l7.5 6.5V18a1 1 0 0 1-1 1h-4v-5h-5v5h-4a1 1 0 0 1-1-1z"/></svg></div>
+      首页<div class="bar"></div>
+    </a>
+    <a class="tab" href="stats.html" style="text-decoration:none">
+      <div class="ico"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h14M5 16V9M11 16V4M17 16v-5"/></svg></div>
+      战绩<div class="bar"></div>
+    </a>
+    <div class="tab active">
+      <div class="ico"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="#2b6de8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="7.5" r="3.5"/><path d="M4 19c.6-3.6 3.4-5.5 7-5.5s6.4 1.9 7 5.5"/></svg></div>
+      我的<div class="bar"></div>
+    </div>
+  </div>
+
+  <!-- 编辑资料 -->
+  <div class="sheet-overlay" id="editSheet">
+    <div class="sheet edit-sheet">
+      <div class="grab"></div>
+      <h3>编辑资料</h3>
+      <div class="ava-pick">
+        <img src="assets/avatar-a.png" alt="">
+        <span class="hint">点击更换头像</span>
+      </div>
+      <div class="field">
+        <label>昵称</label>
+        <input id="nickInput" type="text" maxlength="12" value="阿滚">
+      </div>
+      <div class="save" id="saveBtn">保存</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const RANKS=['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+  const SUITS=[{s:'♠',red:false},{s:'♥',red:true},{s:'♦',red:true},{s:'♣',red:false}];
+  function cardSVG(){
+    const r=RANKS[Math.floor(Math.random()*RANKS.length)];
+    const {s,red}=SUITS[Math.floor(Math.random()*SUITS.length)];
+    const c=red?'var(--d-danger)':'var(--d-text-1)';
+    return `<svg width="40" height="40" viewBox="0 0 44 44" font-family="Georgia,serif">
+      <rect x="2.2" y="2.2" width="39.6" height="39.6" rx="7" fill="#fff" stroke="${c}" stroke-width="1.4"/>
+      <text x="6.5" y="14" font-size="10" font-weight="700" fill="${c}">${r}</text>
+      <text x="6.5" y="21.5" font-size="7.5" fill="${c}">${s}</text>
+      <g fill="${c}" font-size="9.5" text-anchor="middle"><text x="22" y="26">${s}</text><text x="16.5" y="33">${s}</text><text x="27.5" y="33">${s}</text></g>
+    </svg>`;
+  }
+  document.querySelectorAll('[data-card]').forEach(el=>el.innerHTML=cardSVG());
+
+  const editSheet=document.getElementById('editSheet');
+  document.getElementById('editBtn').addEventListener('click',()=>{
+    document.getElementById('nickInput').value=document.getElementById('profileName').textContent;
+    editSheet.classList.add('open');
+  });
+  document.getElementById('saveBtn').addEventListener('click',()=>{
+    const v=document.getElementById('nickInput').value.trim();
+    if(v) document.getElementById('profileName').textContent=v;
+    editSheet.classList.remove('open');
+  });
+  editSheet.addEventListener('click',e=>{ if(e.target===editSheet) editSheet.classList.remove('open'); });
+  document.getElementById('settingCell').addEventListener('click',()=>{ window.location.href='home.html'; });
+</script>
+</body>
+</html>

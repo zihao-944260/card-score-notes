@@ -158,15 +158,9 @@
   .room .tile {
     flex: none;
     width: 44px; height: 44px;
-    border-radius: 12px;
-    background: #fffdf6;
-    border: 1px solid #efe6cf;
-    box-shadow: inset 0 -3px 0 #e8dcc0;
     display: flex; align-items: center; justify-content: center;
-    font-size: 24px; font-weight: 800;
   }
-  .room .tile.mj { color: #1f9d6a; }
-  .room .tile.pk { color: var(--d-danger); font-size: 22px; }
+  .room .tile svg { filter: drop-shadow(0 2px 4px rgba(26,29,36,.10)); }
   .room .main { flex: 1; min-width: 0; }
   .room .l1 { display: flex; align-items: center; gap: 8px; }
   .room .l1 b { font-size: 16px; font-weight: 600; white-space: nowrap; }
@@ -198,13 +192,15 @@
     display: flex; align-items: center; justify-content: center;
     color: var(--d-text-2);
   }
-  .setting .txt { flex: 1; min-width: 0; }
+  .setting .txt { flex: none; }
   .setting .txt b { font-size: var(--fs-body); }
-  .mini-toggles { flex: none; display: flex; align-items: center; gap: 14px; margin-right: 2px; }
-  .mini { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--d-text-3); }
+  .setting .txt span { display: block; margin-top: 2px; font-size: 11px; color: var(--d-text-3); }
+  .mini-toggles { flex: 1; display: flex; align-items: center; justify-content: flex-start; }
+  .mini-toggles .mini {margin-right: 12px}
+  .mini { display: flex; align-items: center; gap: 3px; font-size: 10px; color: var(--d-text-3); }
   .switch {
     flex: none;
-    width: 32px; height: 19px;
+    width: 26px; height: 16px;
     border-radius: var(--r-pill);
     background: #d9dce2;
     position: relative;
@@ -213,12 +209,56 @@
   .switch::after {
     content: "";
     position: absolute; top: 2px; left: 2px;
-    width: 15px; height: 15px;
+    width: 12px; height: 12px;
     border-radius: 50%;
     background: #fff;
     box-shadow: 0 1px 3px rgba(0,0,0,.2);
   }
   .switch.on::after { left: auto; right: 2px; }
+
+  /* ── 房间设置半屏弹窗（sheet）── */
+  .sheet-overlay {
+    position: absolute; inset: 0; z-index: 20;
+    background: rgba(26, 29, 36, 0.45);
+    display: flex; align-items: flex-end;
+    opacity: 0; pointer-events: none;
+    transition: opacity .25s ease;
+  }
+  .sheet-overlay.open { opacity: 1; pointer-events: auto; }
+  .sheet {
+    width: 100%;
+    background: #fff;
+    border-radius: 24px 24px 0 0;
+    padding: 10px 0 18px;
+    transform: translateY(100%);
+    transition: transform .32s cubic-bezier(.2, .8, .2, 1);
+  }
+  .sheet-overlay.open .sheet { transform: translateY(0); }
+  .sheet .grab { width: 36px; height: 4px; border-radius: 2px; background: #d9dce2; margin: 4px auto 12px; }
+  .sheet h3 { text-align: center; font-size: 16px; font-weight: 700; }
+  .sheet h3 small { display: block; margin-top: 3px; font-size: 11px; font-weight: 400; color: var(--d-text-3); }
+  .set-group { padding: 10px 18px 0; }
+  .set-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 4px;
+    border-bottom: 1px solid var(--d-border);
+  }
+  .set-row:last-child { border-bottom: 0; }
+  .set-row .grow { flex: 1; min-width: 0; }
+  .set-row .t { font-size: 15px; font-weight: 500; }
+  .set-row .d { margin-top: 3px; font-size: 11px; color: var(--d-text-3); line-height: 1.5; }
+  .set-row .switch { width: 40px; height: 24px; }
+  .set-row .switch::after { width: 20px; height: 20px; }
+  .set-row .switch.on::after { right: 2px; }
+  .sub-toggles { display: flex; gap: 16px; margin-top: 8px; }
+  .sub-toggles .mini { font-size: 12px; }
+  .cancel {
+    margin: 14px 18px 0; height: 46px;
+    border-radius: var(--r-pill);
+    background: var(--d-fill);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 15px; color: var(--d-text-2); cursor: pointer;
+  }
 
   /* ── 页脚 ── */
   .foot {
@@ -253,7 +293,7 @@
     <!-- 主视觉 -->
     <div class="hero">
       <div class="copy">
-        <h1>开一桌，<br>每一分都<mark>算清</mark>。</h1>
+        <h1>开一桌，<br><mark>每一分都算清</mark>。</h1>
         <p>进房间，点头像记分<br>散场一键算清谁给谁</p>
       </div>
       <div class="art">
@@ -311,7 +351,7 @@
 
       <!-- 进行中 -->
       <div class="room card">
-        <div class="tile mj">东</div>
+        <div class="tile" data-card title="点我换一张"></div>
         <div class="main">
           <div class="l1">
             <b>周末麻将</b>
@@ -336,7 +376,7 @@
 
       <!-- 已结算 -->
       <div class="room card">
-        <div class="tile pk">A</div>
+        <div class="tile" data-card title="点我换一张"></div>
         <div class="main">
           <div class="l1">
             <b>周三扑克</b>
@@ -366,11 +406,11 @@
       </div>
       <div class="txt">
         <b>房间设置</b>
+        <span>本设备偏好</span>
       </div>
       <div class="mini-toggles">
-        <div class="mini"><span>提醒</span><div class="switch on"></div></div>
-        <div class="mini"><span>语音</span><div class="switch"></div></div>
-        <div class="mini"><span>常亮</span><div class="switch"></div></div>
+        <div class="mini" data-inline><span>提醒</span><div class="switch on"></div></div>
+        <div class="mini" data-inline><span>语音</span><div class="switch"></div></div>
       </div>
       <svg class="chev" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg>
     </div>
@@ -401,5 +441,57 @@
     </div>
   </div>
 </div>
+
+<script>
+  // 简笔扑克牌：A–K 随机点数 × 随机花色（红心/方片红色，黑桃/梅花墨色）
+  const RANKS = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+  const SUITS = [
+    { s:'♠', red:false },
+    { s:'♥', red:true  },
+    { s:'♦', red:true  },
+    { s:'♣', red:false },
+  ];
+  function cardSVG() {
+    const r = RANKS[Math.floor(Math.random() * RANKS.length)];
+    const { s, red } = SUITS[Math.floor(Math.random() * SUITS.length)];
+    const c = red ? 'var(--d-danger)' : 'var(--d-text-1)';
+    return `<svg width="44" height="44" viewBox="0 0 44 44" font-family="Georgia,'Times New Roman',serif">
+      <rect x="2.2" y="2.2" width="39.6" height="39.6" rx="7" fill="#fff" stroke="${c}" stroke-width="1.4"/>
+      <text x="6.5" y="14" font-size="10" font-weight="700" fill="${c}">${r}</text>
+      <text x="6.5" y="21.5" font-size="7.5" fill="${c}">${s}</text>
+      <text x="37.5" y="40" font-size="10" font-weight="700" fill="${c}" text-anchor="end">${r}</text>
+      <text x="37.5" y="32.5" font-size="7.5" fill="${c}" text-anchor="end">${s}</text>
+      <!-- 中间三张同花（豹子） -->
+      <g fill="${c}" font-size="9.5" text-anchor="middle">
+        <text x="22" y="26">${s}</text>
+        <text x="16.5" y="33">${s}</text>
+        <text x="27.5" y="33">${s}</text>
+      </g>
+    </svg>`;
+  }
+  document.querySelectorAll('[data-card]').forEach(el => {
+    el.innerHTML = cardSVG();
+    el.style.cursor = 'pointer';
+    el.addEventListener('click', () => { el.innerHTML = cardSVG(); });
+  });
+
+  // 房间设置：点卡片 / 箭头打开半屏弹窗；内联开关只切换、不弹层
+  const sheet = document.getElementById('settingsSheet');
+  const settingRow = document.querySelector('.setting');
+  const openSheet = () => sheet.classList.add('open');
+  const closeSheet = () => sheet.classList.remove('open');
+  settingRow.addEventListener('click', openSheet);
+  settingRow.querySelectorAll('[data-inline]').forEach(sw => {
+    sw.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sw.querySelector('.switch').classList.toggle('on');
+    });
+  });
+  sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(); });
+  document.querySelector('.cancel').addEventListener('click', closeSheet);
+  document.querySelectorAll('.set-row .switch, .sub-toggles .switch').forEach(sw => {
+    sw.addEventListener('click', () => sw.classList.toggle('on'));
+  });
+</script>
 </body>
 </html>
