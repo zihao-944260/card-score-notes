@@ -3,7 +3,7 @@
  * 首页（tab）：开房间 / 加入房间 / 我的房间列表
  */
 import { onShow, onLoad } from '@dcloudio/uni-app'
-import { ref, computed } from 'vue'
+import { ref, computed, onBeforeUnmount } from 'vue'
 import { useTabBarStore } from '@/stores/tabbar'
 import { useThemeVars } from '@/composables/useThemeVars'
 import { useSafeInset } from '@/composables/useSafeInset'
@@ -26,11 +26,9 @@ interface MyRoomItem {
 }
 
 const { vars } = useThemeVars()
-const { topInset, bottomInset } = useSafeInset()
-/** 主题变量（字符串）+ 状态栏/Home 指示条留白，合并为内联 style 字符串 */
-const rootStyle = computed(
-  () => `${vars.value}; padding-top: calc(${topInset.value} + 44px); padding-bottom: ${bottomInset.value};`
-)
+const { topInset } = useSafeInset()
+/** 主题变量与顶部状态栏留白 */
+const rootStyle = computed(() => `${vars.value}; padding-top: calc(${topInset.value} + 44px);`)
 const tabbar = useTabBarStore()
 const card = useCardStore()
 
@@ -39,6 +37,8 @@ const busy = ref(false)
 const roomsLoaded = ref(false)
 const joinVisible = ref(false)
 const joinInputFocused = ref(false)
+const keyboardHeight = ref(0)
+const joinOverlayStyle = computed(() => ({ bottom: `${Math.max(0, keyboardHeight.value - 8)}px` }))
 const myRooms = ref<MyRoomItem[]>([])
 const activeRooms = computed(() => myRooms.value.filter((r) => r.status === 'active'))
 const closedRooms = computed(() => myRooms.value.filter((r) => r.status !== 'active'))
@@ -51,8 +51,17 @@ function scoreLabel(netCent: number): string {
 function closeJoinModal(): void {
   joinVisible.value = false
   joinInputFocused.value = false
+  keyboardHeight.value = 0
+  uni.hideKeyboard()
   codeInput.value = ''
 }
+
+function onKeyboardHeightChange(result: { height: number }): void {
+  keyboardHeight.value = joinVisible.value ? result.height : 0
+}
+
+uni.onKeyboardHeightChange(onKeyboardHeightChange)
+onBeforeUnmount(() => uni.offKeyboardHeightChange(onKeyboardHeightChange))
 
 function openJoinModal(): void {
   codeInput.value = ''
@@ -125,10 +134,17 @@ function onScan(): void {
     success: async (res) => {
       try {
         const raw = res.result || ''
-        // 约定：二维码内容为 roomId（或含 roomId=xxx）
-        const m = raw.match(/roomId=([A-Za-z0-9]+)/)
-        const rid = m ? m[1] : raw.trim()
-        const r = await joinRoom({ roomId: rid })
+        // 兼容小程序码 scene 房号，以及旧版 roomId 二维码。
+        const sceneMatch = raw.match(/[?&]scene=([^&]+)/)
+        let scene = sceneMatch?.[1] || raw.trim()
+        try { scene = decodeURIComponent(scene) } catch { /* 保留原始 scene */ }
+        const code = scene.match(/(?:^|&)code=(\d{4})(?:&|$)/)?.[1] || scene.match(/^\d{4}$/)?.[0]
+        const roomIdMatch = raw.match(/roomId=([A-Za-z0-9]+)/)
+        if (!code && !roomIdMatch) {
+          uni.showToast({ title: '未识别到有效房号', icon: 'none' })
+          return
+        }
+        const r = await joinRoom(code ? { code } : { roomId: roomIdMatch![1] })
         await goRoom(r.roomId)
       } catch {
         // toast 已处理
@@ -226,8 +242,8 @@ onShow(async () => {
 
     <!-- 悬浮底部导航，沿用现有组件 -->
     <BaseTabBar active="home" />
-    <view v-if="joinVisible" class="join-overlay" @tap.self="closeJoinModal">
-      <view class="join-sheet" @tap.stop><view class="join-grabber"/><view class="join-sheet-close" @tap.stop="closeJoinModal">×</view><text class="join-sheet-title">加入房间</text><text class="join-sheet-desc">输入朋友分享的 4 位房间号</text><view class="join-digits"><view v-for="i in 4" :key="i" :class="['join-digit', { active: codeInput.length === i - 1 && joinInputFocused }]"><text>{{ codeInput[i - 1] || '' }}</text></view><input v-model="codeInput" class="join-hidden-input" type="number" maxlength="4" :focus="joinInputFocused" @focus="joinInputFocused = true" @input="joinInputFocused = true"/></view><text class="join-sheet-hint">房间号由 4 位数字组成</text><view :class="['join-submit', { enabled: codeInput.length === 4 }]" @tap.stop="onJoinByCode">加入房间　→</view></view>
+    <view v-if="joinVisible" class="join-overlay" :style="joinOverlayStyle" @tap.self="closeJoinModal">
+      <view class="join-sheet" @tap.stop><view class="join-grabber"/><view class="join-sheet-close" @tap.stop="closeJoinModal">×</view><text class="join-sheet-title">加入房间</text><text class="join-sheet-desc">输入朋友分享的 4 位房间号</text><view class="join-digits"><view v-for="i in 4" :key="i" :class="['join-digit', { active: codeInput.length === i - 1 && joinInputFocused }]"><text>{{ codeInput[i - 1] || '' }}</text></view><input v-model="codeInput" class="join-hidden-input" type="number" maxlength="4" :adjust-position="false" :focus="joinInputFocused" @focus="joinInputFocused = true" @input="joinInputFocused = true"/></view><text class="join-sheet-hint">房间号由 4 位数字组成</text><view :class="['join-submit', { enabled: codeInput.length === 4 }]" @tap.stop="onJoinByCode">加入房间　→</view></view>
     </view>
   </view>
 </template>
@@ -442,7 +458,7 @@ onShow(async () => {
 .home-room-cell { background:#fff; border:1rpx solid #ebedf2; border-radius:24rpx; }
 
 .home-scroll { flex:1; height:0; min-height:calc(100vh - 176rpx); }
-.home-content { padding:0 0 24rpx; }
+.home-content { padding:0 32rpx 24rpx; }
 .hero { display:flex; align-items:center; justify-content:space-between; padding:16rpx 8rpx 24rpx; }
 .hero-copy { flex:1; min-width:0; padding-right:10rpx; }
 .hero-title { display:block; font-size:50rpx; line-height:1.34; font-weight:800; letter-spacing:1rpx; color:#1a1d24; }
@@ -478,7 +494,7 @@ onShow(async () => {
 .join-button { width:120rpx;gap:8rpx;background:#2b6de8;color:#fff;font-size:26rpx;font-weight:600; }
 .join-button-arrow {font-size:28rpx;line-height:1;}
 .section { margin-top:36rpx; }
-.section-head { display:flex;align-items:baseline;justify-content:space-between;padding:0 8rpx 20rpx;font-size:36rpx;font-weight:700;color:#1a1d24; }
+.section-head { display:flex;align-items:baseline;justify-content:space-between;padding:12rpx 8rpx 24rpx;font-size:36rpx;font-weight:700;color:#1a1d24; }
 .room-count { font-size:22rpx;font-weight:400;color:#8a8f99; }.room-count .bold {color:#52586a;font-weight:600;}
 .room-open-container {display:block;margin-bottom:20rpx;}.room-card { display:flex;align-items:center;gap:20rpx;padding:24rpx;margin-bottom:0; }
 .playing-card { position:relative;flex:none;width:88rpx;height:88rpx;border:2rpx solid #1a1d24;border-radius:14rpx;color:#1a1d24;background:#fff;font-family:Georgia,serif;padding:6rpx 8rpx;box-shadow:0 4rpx 10rpx rgba(26,29,36,.1); }
@@ -487,15 +503,15 @@ onShow(async () => {
 .room-meta {display:flex;align-items:center;justify-content:space-between;gap:8rpx;margin-top:14rpx;font-size:22rpx;color:#8a8f99;}.room-members-stack {display:flex;align-items:center;flex:none;}.room-members-stack image {width:40rpx;height:40rpx;border:3rpx solid #fff;border-radius:50%;margin-left:-14rpx;}.room-members-stack image:first-child {margin-left:0;}.room-score {flex:none;text-align:right;}.room-net {font-size:36rpx;font-weight:700;line-height:1.1;}.room-score-cap {display:block;margin-top:6rpx;font-size:20rpx;color:#8a8f99;}.pos {color:#2bb673;}.neg {color:#e8544b;}.zero {color:#8a8f99;}.chevron {flex:none;color:#c3c7cf;font-size:36rpx;}
 .room-empty { padding:36rpx;text-align:center;color:#8a8f99;font-size:24rpx; }
 .home-foot {display:flex;justify-content:center;align-items:center;margin-top:28rpx;color:#8a8f99;font-size:20rpx;}.home-tabbar-space {height:160rpx;flex:none;}
-.home-page {height:100vh;min-height:100vh;padding-left:32rpx;padding-right:32rpx;box-sizing:border-box;overflow:hidden;}
+.home-page {height:100vh;min-height:100vh;padding-left:0;padding-right:0;padding-bottom:0;box-sizing:border-box;overflow:hidden;}
 .home-scroll {flex:1;min-height:0;height:0;}
 .home-content {min-height:100%;display:flex;flex-direction:column;}
 .home-fixed {flex:none;}
 .home-rooms {flex:none;min-height:0;display:flex;flex-direction:column;margin-top:24rpx;}
-.home-rooms>.section-head {flex:none;padding-bottom:16rpx;}
+.home-rooms>.section-head {flex:none;padding:12rpx 8rpx 24rpx;}
 .home-room-list {padding-bottom:0;}
 .home-foot {flex:none;height:34rpx;margin-top:20rpx;margin-bottom:0;}
-.home-tabbar-space {height:180rpx;flex:none;}
+.home-tabbar-space {height:320rpx;flex:none;}
 .join-icon text {font-size:42rpx;font-weight:600;line-height:1;}
 .scan-glyph {position:relative;width:34rpx;height:34rpx;}
 .scan-glyph view {position:absolute;width:9rpx;height:9rpx;border-color:#52586a;border-style:solid;box-sizing:border-box;}
@@ -508,5 +524,5 @@ onShow(async () => {
 .home-room-list .playing-card text:first-child {font-size:18rpx;}
 .home-room-list .playing-card text:nth-child(2) {font-size:14rpx;}
 .home-room-list .playing-card .bold {right:5rpx;bottom:3rpx;font-size:22rpx;}
-.join-sheet {position:relative;width:100%;box-sizing:border-box;padding:32rpx 40rpx calc(40rpx + env(safe-area-inset-bottom));border-radius:36rpx 36rpx 0 0;background:#fff;display:flex;flex-direction:column;}.join-overlay {position:fixed;top:0;right:0;bottom:0;left:0;width:100%;height:100%;box-sizing:border-box;z-index:100;background:rgba(15,20,32,.42);display:flex;align-items:flex-end;}.join-grabber {align-self:center;width:72rpx;height:8rpx;border-radius:99rpx;background:#d9dce2;margin-bottom:36rpx;}.join-sheet-close {position:absolute;z-index:5;right:40rpx;top:64rpx;width:64rpx;height:64rpx;border-radius:50%;background:#f2f3f5;color:#1a1d24;font-size:48rpx;line-height:58rpx;text-align:center;}.join-sheet-title {font-size:40rpx;line-height:1.3;font-weight:800;color:#1a1d24;margin-top:12rpx;}.join-sheet-desc,.join-sheet-hint {font-size:26rpx;color:#8a8f99;margin-top:16rpx;}.join-digits {position:relative;display:flex;justify-content:space-between;gap:20rpx;margin-top:52rpx;}.join-digit {flex:1;height:132rpx;border:2rpx solid #dfe2e8;border-radius:24rpx;display:flex;align-items:center;justify-content:center;font-size:48rpx;color:#1a1d24;}.join-digit.active {border-color:#2b6de8;}.join-sheet-hint {margin-top:28rpx;}.join-hidden-input {position:absolute;inset:0;width:100%;height:100%;z-index:2;opacity:0;}.join-submit {height:104rpx;margin-top:52rpx;border-radius:28rpx;background:#e8e9ec;color:#9b9da3;display:flex;align-items:center;justify-content:center;font-size:32rpx;font-weight:700;}.join-submit.enabled {background:#2b6de8;color:#fff;box-shadow:0 12rpx 24rpx rgba(43,109,232,.22);}
+.join-sheet {position:relative;width:100%;box-sizing:border-box;padding:32rpx 40rpx calc(40rpx + env(safe-area-inset-bottom));border-radius:36rpx 36rpx 0 0;background:#fff;display:flex;flex-direction:column;}.join-overlay {position:fixed;top:0;right:0;bottom:0;left:0;width:100%;box-sizing:border-box;z-index:100;background:rgba(15,20,32,.42);display:flex;align-items:flex-end;}.join-grabber {align-self:center;width:72rpx;height:8rpx;border-radius:99rpx;background:#d9dce2;margin-bottom:36rpx;}.join-sheet-close {position:absolute;z-index:5;right:40rpx;top:64rpx;width:64rpx;height:64rpx;border-radius:50%;background:#f2f3f5;color:#1a1d24;font-size:48rpx;line-height:58rpx;text-align:center;}.join-sheet-title {font-size:40rpx;line-height:1.3;font-weight:800;color:#1a1d24;margin-top:12rpx;}.join-sheet-desc,.join-sheet-hint {font-size:26rpx;color:#8a8f99;margin-top:16rpx;}.join-digits {position:relative;display:flex;justify-content:space-between;gap:20rpx;margin-top:52rpx;}.join-digit {flex:1;height:132rpx;border:2rpx solid #dfe2e8;border-radius:24rpx;display:flex;align-items:center;justify-content:center;font-size:48rpx;color:#1a1d24;}.join-digit.active {border-color:#2b6de8;}.join-sheet-hint {margin-top:28rpx;}.join-hidden-input {position:absolute;inset:0;width:100%;height:100%;z-index:2;opacity:0;}.join-submit {height:104rpx;margin-top:52rpx;border-radius:28rpx;background:#e8e9ec;color:#9b9da3;display:flex;align-items:center;justify-content:center;font-size:32rpx;font-weight:700;}.join-submit.enabled {background:#2b6de8;color:#fff;box-shadow:0 12rpx 24rpx rgba(43,109,232,.22);}
 </style>

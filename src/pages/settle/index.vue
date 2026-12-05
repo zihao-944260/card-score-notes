@@ -100,7 +100,10 @@ onLoad(async (query) => {
         <view class="detail-card card">
           <view class="detail-card-head"><text>各家累计积分</text><text>{{ members.length }} 位成员</text></view>
           <view v-for="b in displayBalances" :key="b.openId" class="balance-row">
-            <image class="balance-avatar" :src="avatarFor(b.openId)" mode="aspectFill" />
+            <view :class="['settle-avatar-wrap', 'balance-avatar-wrap', { 'settle-avatar-wrap--self': b.openId === card.authOpenId }]">
+              <text v-if="b.openId === card.authOpenId" class="settle-avatar-me-tag">我</text>
+              <image class="balance-avatar" :src="avatarFor(b.openId)" mode="aspectFill" />
+            </view>
             <view class="balance-name-wrap"><text class="balance-name">{{ nameOf(b.openId) }}</text><text v-if="b.openId === card.authOpenId" class="balance-me">我</text></view>
             <text :class="['balance-net', b.netCent > 0 ? 'pos' : b.netCent < 0 ? 'neg' : 'zero']">{{ formatScore(b.netCent) }}</text>
           </view>
@@ -110,7 +113,17 @@ onLoad(async (query) => {
           <view class="detail-card-head"><text>最少转账方案</text><text>{{ showPlan ? `${planRows.length} 笔` : '结算后生成' }}</text></view>
           <view v-if="!showPlan" class="plan-pending">{{ loading ? '正在读取本局积分…' : '暂无结算方案' }}</view>
           <view v-for="(t, i) in planRows" :key="i" class="plan-row">
-            <view class="plan-pair"><image class="plan-avatar" :src="avatarFor(t.from)" mode="aspectFill"/><text class="plan-arrow">→</text><image class="plan-avatar" :src="avatarFor(t.to)" mode="aspectFill"/></view>
+            <view class="plan-pair">
+              <view :class="['settle-avatar-wrap', 'plan-avatar-wrap', { 'settle-avatar-wrap--self': t.from === card.authOpenId }]">
+                <text v-if="t.from === card.authOpenId" class="settle-avatar-me-tag">我</text>
+                <image class="plan-avatar" :src="avatarFor(t.from)" mode="aspectFill"/>
+              </view>
+              <text class="plan-arrow">→</text>
+              <view :class="['settle-avatar-wrap', 'plan-avatar-wrap', { 'settle-avatar-wrap--self': t.to === card.authOpenId }]">
+                <text v-if="t.to === card.authOpenId" class="settle-avatar-me-tag">我</text>
+                <image class="plan-avatar" :src="avatarFor(t.to)" mode="aspectFill"/>
+              </view>
+            </view>
             <view class="plan-who"><text><text class="bold">{{ nameOf(t.from) }}</text> 转给 <text class="bold">{{ nameOf(t.to) }}</text></text></view>
             <text class="plan-amount">{{ formatScore(t.amountCent) }}</text>
           </view>
@@ -120,7 +133,17 @@ onLoad(async (query) => {
           <view class="detail-card-head"><text>本局流水</text><text>共 {{ claimItems.length }} 笔 · 含时间</text></view>
           <view v-if="claimItems.length === 0" class="claims-empty">暂无流水信息</view>
           <view v-for="c in claimItems" :key="c.id" class="history-claim">
-            <view class="claim-pair"><image :src="avatarFor(c.fromOpenId)" mode="aspectFill"/><text>→</text><image :src="avatarFor(c.toOpenId)" mode="aspectFill"/></view>
+            <view class="claim-pair">
+              <view :class="['settle-avatar-wrap', 'claim-avatar-wrap', { 'settle-avatar-wrap--self': c.fromOpenId === card.authOpenId }]">
+                <text v-if="c.fromOpenId === card.authOpenId" class="settle-avatar-me-tag">我</text>
+                <image :src="avatarFor(c.fromOpenId)" mode="aspectFill"/>
+              </view>
+              <text>→</text>
+              <view :class="['settle-avatar-wrap', 'claim-avatar-wrap', { 'settle-avatar-wrap--self': c.toOpenId === card.authOpenId }]">
+                <text v-if="c.toOpenId === card.authOpenId" class="settle-avatar-me-tag">我</text>
+                <image :src="avatarFor(c.toOpenId)" mode="aspectFill"/>
+              </view>
+            </view>
             <view class="claim-copy"><text class="claim-names"><text class="bold">{{ nameOf(c.fromOpenId) }}</text> 给 <text class="bold">{{ nameOf(c.toOpenId) }}</text><text v-if="c.note"> · {{ c.note }}</text></text><text class="claim-time">{{ formatDateTime(c.createdAt) }}</text></view>
             <text class="claim-amount">{{ formatScore(c.amountCent) }}</text>
           </view>
@@ -259,4 +282,13 @@ onLoad(async (query) => {
 .balance-row {display:flex;align-items:center;gap:18rpx;padding:18rpx 32rpx;border-top:1rpx solid #ebedf2;}.balance-avatar {width:60rpx;height:60rpx;flex:none;border-radius:50%;object-fit:cover;}.balance-name-wrap {display:flex;align-items:center;flex:1;min-width:0;}.balance-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:28rpx;color:#1a1d24;}.balance-me {margin-left:12rpx;padding:2rpx 8rpx;border-radius:10rpx;background:#eaf1fe;color:#2b6de8;font-size:20rpx;}.balance-net {flex:none;font-size:32rpx;font-weight:700;font-variant-numeric:tabular-nums;}.balance-net.pos {color:#2bb673;}.balance-net.neg {color:#e8544b;}.balance-net.zero {color:#8a8f99;}
 .plan-card {margin-top:24rpx;padding:12rpx 0;border-radius:32rpx;overflow:hidden;}.plan-pending,.claims-empty {padding:32rpx;text-align:center;font-size:24rpx;color:#8a8f99;}.plan-row {display:flex;align-items:center;gap:18rpx;padding:20rpx 28rpx;border-top:1rpx solid #ebedf2;}.plan-pair {display:flex;align-items:center;flex:none;}.plan-avatar {width:60rpx;height:60rpx;border-radius:50%;object-fit:cover;border:4rpx solid #fff;}.plan-arrow {margin:0 6rpx;color:#2b6de8;font-size:24rpx;}.plan-who {flex:1;min-width:0;font-size:26rpx;}.plan-who .bold {font-weight:600;}.plan-amount {flex:none;font-size:32rpx;font-weight:700;font-variant-numeric:tabular-nums;}
 .claims-card {margin-top:24rpx;}.history-claim {display:flex;align-items:center;gap:18rpx;padding:20rpx 28rpx;border-top:1rpx solid #ebedf2;}.claim-pair {display:flex;align-items:center;flex:none;}.claim-pair image {width:56rpx;height:56rpx;flex:none;border:4rpx solid #fff;border-radius:50%;object-fit:cover;}.claim-pair image + image {margin-left:-16rpx;}.claim-pair>text {margin:0 6rpx;color:#2b6de8;font-size:22rpx;}.claim-copy {flex:1;min-width:0;}.claim-names {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:24rpx;line-height:1.5;color:#1a1d24;}.claim-names .bold {font-weight:600;}.claim-time {display:block;margin-top:4rpx;font-size:20rpx;color:#8a8f99;}.claim-amount {flex:none;font-size:30rpx;font-weight:700;font-variant-numeric:tabular-nums;}.settle-bottom-space {height:20rpx;}
+.settle-avatar-wrap {position:relative;display:block;flex:none;}
+.balance-avatar-wrap,.plan-avatar-wrap {width:60rpx;height:60rpx;}
+.claim-avatar-wrap {width:56rpx;height:56rpx;}
+.settle-avatar-wrap--self image {box-sizing:border-box;border:4rpx solid #2b6de8;}
+.settle-avatar-me-tag {position:absolute;left:50%;top:-14rpx;z-index:2;transform:translateX(-50%);padding:2rpx 12rpx;border-radius:12rpx;background:#2b6de8;color:#fff;font-size:18rpx;font-weight:600;line-height:1.25;white-space:nowrap;}
+.plan-avatar-wrap .plan-avatar,.claim-avatar-wrap image {display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;}
+.claim-pair .claim-avatar-wrap image {border:4rpx solid #fff;}
+.settle-avatar-wrap--self.claim-avatar-wrap image {border:4rpx solid #2b6de8;}
+.balance-avatar-wrap--self .balance-avatar {border:4rpx solid #2b6de8;}
 </style>

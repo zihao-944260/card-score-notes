@@ -63,9 +63,9 @@ roomRouter.post('/', authMiddleware, async (req, res) => {
       }
     })
 
-    // 开发/联调期：自动补齐其余七个 mock 座位；生产环境不会创建 mock 成员。
+    // 开发期保留一个 mock 成员方便界面联调，同时给真实扫码/输房号预留座位。
     if (seedDevMembers()) {
-      const mockSeats = ['B', 'C', 'D', 'E', 'F', 'G', 'H']
+      const mockSeats = ['B']
       const extraMembers = mockSeats.map((nickName, index) => ({
         openId: `mock_${nickName}`,
         seatNo: index + 2,

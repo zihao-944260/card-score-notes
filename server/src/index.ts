@@ -9,6 +9,7 @@ import express from 'express'
 import http from 'http'
 import { WebSocketServer } from 'ws'
 import cors from 'cors'
+import path from 'path'
 
 import { authRouter } from './routes/auth'
 import { roomRouter } from './routes/rooms'
@@ -23,6 +24,7 @@ const PORT = parseInt(process.env.PORT || '3000', 10)
 const app = express()
 app.use(cors())
 app.use(express.json())
+app.use('/public', express.static(path.join(process.cwd(), 'public')))
 
 // REST 路由（§6.2）
 app.use('/api/auth', authRouter)

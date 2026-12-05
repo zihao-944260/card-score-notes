@@ -15,11 +15,9 @@ import BaseTabBar from '@/components/base/BaseTabBar/index.vue'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 
 const { vars } = useThemeVars()
-const { topInset, bottomInset } = useSafeInset()
-/** 主题变量 + 顶部/底部安全区，合并为内联 style 字符串 */
-const rootStyle = computed(
-  () => `${vars.value}; padding-top: calc(${topInset.value} + 44px); padding-bottom: ${bottomInset.value};`
-)
+const { topInset } = useSafeInset()
+/** 主题变量与顶部状态栏留白 */
+const rootStyle = computed(() => `${vars.value}; padding-top: calc(${topInset.value} + 44px);`)
 const tabbar = useTabBarStore()
 const card = useCardStore()
 const loading = ref(false)
@@ -355,13 +353,14 @@ onShow(() => {
 .room-cell__net--down { color:#e8544b; }
 .stats-scroll {flex:1;height:0;min-height:calc(100vh - 176rpx);}.stats-content {padding-bottom:20rpx;}
 .summary-card {padding:24rpx;border-radius:40rpx;margin-top:12rpx;}.metrics {display:flex;gap:20rpx;}.metric {flex:1;display:flex;flex-direction:column;align-items:center;padding:28rpx 12rpx 24rpx;border:2rpx solid #f4f2f2;border-radius:32rpx;background:#fff;text-align:center;box-shadow:0 4rpx 16rpx rgba(0,0,0,.04);}.metric-hero {background:linear-gradient(135deg,#eaf1fe,#f4f8ff);}.metric-value {font-size:54rpx;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;color:#1a1d24;}.metric-value.primary {color:#2b6de8;}.metric-value.pos {color:#2bb673;}.metric-value.neg {color:#e8544b;}.metric-label {margin-top:12rpx;font-size:24rpx;color:#8a8f99;}.summary-caveat {display:block;margin:20rpx 8rpx 0;text-align:center;font-size:22rpx;color:#8a8f99;}
-.games-section {margin-top:36rpx;}.games-head {display:flex;align-items:baseline;justify-content:space-between;padding:0 8rpx 20rpx;}.games-title {font-size:36rpx;font-weight:700;color:#1a1d24;}.games-hint {font-size:22rpx;color:#8a8f99;}.game-row {display:flex;align-items:center;gap:20rpx;padding:26rpx 28rpx;margin-bottom:20rpx;border-radius:32rpx;}.playing-card {position:relative;flex:none;width:80rpx;height:80rpx;border:2rpx solid #1a1d24;border-radius:12rpx;color:#1a1d24;background:#fff;padding:6rpx 8rpx;font-family:Georgia,serif;box-shadow:0 4rpx 10rpx rgba(26,29,36,.1);}.playing-card.red {color:#e8544b;border-color:#e8544b;}.playing-card text:first-child {display:block;font-size:18rpx;font-weight:700;line-height:1;}.playing-card text:nth-child(2) {display:block;font-size:14rpx;line-height:1;}.playing-card .bold {position:absolute;right:6rpx;bottom:3rpx;font-size:24rpx;}.game-main {flex:1;min-width:0;}.game-name {display:block;font-size:30rpx;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.game-meta {display:block;margin-top:10rpx;font-size:22rpx;color:#8a8f99;}.game-side {flex:none;text-align:right;}.game-net {display:block;font-size:36rpx;font-weight:800;font-variant-numeric:tabular-nums;}.game-net.pos {color:#2bb673;}.game-net.neg {color:#e8544b;}.game-net.zero {color:#8a8f99;}.result-badge {display:inline-block;margin-top:6rpx;padding:2rpx 16rpx;border-radius:12rpx;font-size:22rpx;font-weight:600;}.result-badge.win {background:#e9f7f0;color:#2bb673;}.result-badge.lose {background:#fdeceb;color:#e8544b;}.result-badge.draw {background:#f2f3f5;color:#52586a;}.stats-empty {padding:40rpx;text-align:center;color:#8a8f99;font-size:24rpx;}.stats-tabbar-space {height:160rpx;}
-.stats-page {height:100vh;min-height:100vh;padding-left:32rpx;padding-right:32rpx;box-sizing:border-box;overflow:hidden;}
+.games-section {margin-top:36rpx;}.games-head {display:flex;align-items:baseline;justify-content:space-between;padding:12rpx 8rpx 24rpx;}.games-title {font-size:36rpx;font-weight:700;color:#1a1d24;}.games-hint {font-size:22rpx;color:#8a8f99;}.game-row {display:flex;align-items:center;gap:20rpx;padding:26rpx 28rpx;margin-bottom:20rpx;border-radius:40rpx;}.playing-card {position:relative;flex:none;width:80rpx;height:80rpx;border:2rpx solid #1a1d24;border-radius:12rpx;color:#1a1d24;background:#fff;padding:6rpx 8rpx;font-family:Georgia,serif;box-shadow:0 4rpx 10rpx rgba(26,29,36,.1);}.playing-card.red {color:#e8544b;border-color:#e8544b;}.playing-card text:first-child {display:block;font-size:18rpx;font-weight:700;line-height:1;}.playing-card text:nth-child(2) {display:block;font-size:14rpx;line-height:1;}.playing-card .bold {position:absolute;right:6rpx;bottom:3rpx;font-size:24rpx;}.game-main {flex:1;min-width:0;}.game-name {display:block;font-size:30rpx;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.game-meta {display:block;margin-top:10rpx;font-size:22rpx;color:#8a8f99;}.game-side {flex:none;text-align:right;}.game-net {display:block;font-size:36rpx;font-weight:800;font-variant-numeric:tabular-nums;}.game-net.pos {color:#2bb673;}.game-net.neg {color:#e8544b;}.game-net.zero {color:#8a8f99;}.result-badge {display:inline-block;margin-top:6rpx;padding:2rpx 16rpx;border-radius:12rpx;font-size:22rpx;font-weight:600;}.result-badge.win {background:#e9f7f0;color:#2bb673;}.result-badge.lose {background:#fdeceb;color:#e8544b;}.result-badge.draw {background:#f2f3f5;color:#52586a;}.stats-empty {padding:40rpx;text-align:center;color:#8a8f99;font-size:24rpx;}.stats-tabbar-space {height:160rpx;}
+.stats-page {height:100vh;min-height:100vh;padding-left:32rpx;padding-right:32rpx;padding-bottom:0;box-sizing:border-box;overflow:hidden;}
 .summary-card {flex:none;}
 .games-section {flex:1;min-height:0;display:flex;flex-direction:column;}
 .games-head {flex:none;}
 .games-scroll {flex:1;min-height:0;height:0;}
 .games-list {padding-bottom:12rpx;}
+.stats-tabbar-space {height:320rpx;flex:none;}
 .game-row .playing-card {width:56rpx;height:82rpx;border-radius:10rpx;padding:5rpx 6rpx;}
 .game-row .playing-card text:first-child {font-size:18rpx;}
 .game-row .playing-card text:nth-child(2) {font-size:14rpx;}

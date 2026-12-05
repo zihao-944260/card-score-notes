@@ -15,6 +15,7 @@ import MemberRing from '@/components/card/MemberRing/index.vue'
 import ClaimSheet from '@/components/card/ClaimSheet/index.vue'
 import BalanceBoard from '@/components/card/BalanceBoard/index.vue'
 import BaseToast from '@/components/base/BaseToast/index.vue'
+import BasePopup from '@/components/base/BasePopup/index.vue'
 import { formatCent, formatDateTime, formatScore } from '@/utils/format'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 
@@ -34,6 +35,8 @@ const reverseAmountCent = ref(0)
 const reverseNote = ref('')
 const qrVisible = ref(false)
 const qrImageUrl = ref('')
+const qrLoading = ref(false)
+const qrFailed = ref(false)
 const settling = ref(false)
 
 const roomSocket = useRoomSocket(roomId, { autoConnect: false })
@@ -144,11 +147,24 @@ async function onSettle(): Promise<void> {
 }
 
 async function openQr(): Promise<void> {
+  if (!roomId.value || room.value?.ownerOpenId !== myOpenId.value) return
   qrVisible.value = true
+  qrLoading.value = true
+  qrFailed.value = false
+  qrImageUrl.value = ''
   try {
     const qr = await getQrcode(roomId.value)
     qrImageUrl.value = qr.imageUrl
-  } catch { /* request layer displays the error */ }
+  } catch {
+    qrFailed.value = true
+  } finally {
+    qrLoading.value = false
+  }
+}
+
+function onQrImageError(): void {
+  qrImageUrl.value = ''
+  qrFailed.value = true
 }
 
 function copyRoomCode(): void {
@@ -193,7 +209,7 @@ onUnload(() => {
       <text class="room-meta-info">第 {{ room?.round ?? 1 }} 局 · {{ members.length }} 人</text>
       <text :class="['room-status', isArchived ? 'ended' : '']">{{ isArchived ? '已结束' : '进行中' }}</text>
       <view class="room-meta-grow" />
-      <view class="qr-open" @tap="openQr">▦</view>
+      <view v-if="room?.ownerOpenId === myOpenId && !isArchived" class="qr-open" @tap="openQr">▦</view>
     </view>
 
     <scroll-view :class="['room-scroll', { 'room-scroll--active': !isArchived }]" scroll-y :show-scrollbar="false">
@@ -255,9 +271,34 @@ onUnload(() => {
       :message="card.activeTransferToast ? `收到 ${card.activeTransferToast.fromName} 转送 ¥${formatCent(card.activeTransferToast.amountCent)}` : ''"
     />
 
-    <view v-if="qrVisible" class="qr-overlay" @tap.self="qrVisible = false">
-      <view class="qr-sheet"><view class="sheet-grab"/><text class="qr-title">扫码进房</text><text class="qr-subtitle">面对面，让朋友扫一扫</text><image v-if="qrImageUrl" class="qr-image" :src="qrImageUrl" mode="aspectFit"/><view v-else class="qr-placeholder">▦</view><text class="qr-code-large">{{ room?.code }}</text><text class="qr-tip">也可把房号告诉朋友，在首页「加入房间」输入</text><view class="qr-actions"><view class="qr-refresh" @tap="openQr">刷新二维码</view><view class="qr-done" @tap="qrVisible = false">完成</view></view></view>
-    </view>
+    <BasePopup :visible="qrVisible" position="bottom" @close="qrVisible = false">
+      <view class="qr-sheet">
+        <view class="sheet-grab" />
+        <view class="qr-heading">
+          <text class="qr-title">邀请朋友进房</text>
+          <text class="qr-subtitle">微信扫一扫，或输入房间号加入</text>
+        </view>
+        <view class="qr-preview">
+          <image v-if="qrImageUrl" class="qr-image" :src="qrImageUrl" mode="aspectFit" @error="onQrImageError" />
+          <view v-else :class="['qr-placeholder', { 'qr-placeholder--failed': qrFailed }]">
+            <text class="qr-placeholder-icon">{{ qrFailed ? '!' : '▦' }}</text>
+            <text class="qr-placeholder-label">{{ qrLoading ? '正在生成二维码…' : qrFailed ? '二维码暂不可用' : '准备生成二维码' }}</text>
+          </view>
+        </view>
+        <view class="qr-code-panel" @tap="copyRoomCode">
+          <view class="qr-code-copy">
+            <text class="qr-code-label">房间号</text>
+            <text class="qr-code-large">{{ room?.code || '----' }}</text>
+          </view>
+          <view class="qr-copy-button">复制</view>
+        </view>
+        <text class="qr-tip">二维码暂不可用时，也可以复制房间号发给朋友</text>
+        <view class="qr-actions">
+          <view class="qr-refresh" @tap="openQr">{{ qrFailed ? '重新生成' : '刷新二维码' }}</view>
+          <view class="qr-done" @tap="qrVisible = false">完成</view>
+        </view>
+      </view>
+    </BasePopup>
   </view>
 </template>
 
@@ -447,5 +488,26 @@ onUnload(() => {
 .board-card :deep(.balance-board__row:last-child) {border-bottom:none;}.board-card :deep(.balance-board__name) {flex:1;max-width:none;font-size:28rpx;color:#1a1d24;}.board-card :deep(.balance-board__net) {font-size:32rpx;font-variant-numeric:tabular-nums;}
 .claims-card {padding-bottom:8rpx;}.claim-row {display:flex;align-items:center;gap:18rpx;padding:22rpx 28rpx;border-top:1rpx solid #ebedf2;}.claim-pair {flex:none;display:flex;align-items:center;}.claim-avatar-wrap {position:relative;width:56rpx;height:56rpx;flex:none;}.claim-avatar-image,.claim-avatar-fallback {width:56rpx;height:56rpx;box-sizing:border-box;border:4rpx solid #fff;border-radius:50%;object-fit:cover;}.claim-avatar-wrap--self .claim-avatar-image,.claim-avatar-wrap--self .claim-avatar-fallback {border-color:#2b6de8;}.claim-me-tag {position:absolute;left:50%;top:-14rpx;z-index:2;transform:translateX(-50%);padding:2rpx 12rpx;border-radius:12rpx;background:#2b6de8;color:#fff;font-size:18rpx;font-weight:600;white-space:nowrap;}.claim-arrow {margin:0 8rpx;color:#2b6de8;font-size:24rpx;}.claim-avatar-fallback {display:flex;align-items:center;justify-content:center;background:#eaf1fe;color:#2b6de8;font-size:20rpx;}.claim-copy {flex:1;min-width:0;}.claim-line {display:block;font-size:26rpx;line-height:1.4;color:#1a1d24;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.claim-line .bold {font-weight:600;}.claim-time {display:block;margin-top:4rpx;font-size:22rpx;color:#8a8f99;}.claim-amount {flex:none;text-align:right;font-size:30rpx;font-weight:700;color:#1a1d24;font-variant-numeric:tabular-nums;}.claim-amount .small-text {font-size:20rpx;font-weight:400;color:#8a8f99;}.reverse-link {display:block;margin-top:6rpx;font-size:18rpx;font-weight:400;color:#2b6de8;}.room-bottom-space {height:20rpx;}
 .room-action-bar {position:fixed;left:0;right:0;bottom:0;z-index:10;padding:16rpx 32rpx calc(16rpx + env(safe-area-inset-bottom));background:transparent;}.room-button {height:96rpx;border-radius:999rpx;display:flex;align-items:center;justify-content:center;font-size:28rpx;font-weight:600;}.room-button-primary {width:100%;background:#2b6de8;color:#fff;box-shadow:0 8rpx 18rpx rgba(25,75,170,.20),0 16rpx 36rpx rgba(43,109,232,.32);}
-.qr-overlay {position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;}.qr-sheet {width:100%;padding:24rpx 40rpx calc(32rpx + env(safe-area-inset-bottom));background:#fff;border-radius:32rpx 32rpx 0 0;display:flex;flex-direction:column;align-items:center;}.sheet-grab {width:72rpx;height:8rpx;border-radius:8rpx;background:#d9dce2;margin-bottom:24rpx;}.qr-title {font-size:36rpx;font-weight:700;}.qr-subtitle {margin-top:8rpx;font-size:22rpx;color:#8a8f99;}.qr-image,.qr-placeholder {width:300rpx;height:300rpx;margin-top:24rpx;}.qr-placeholder {display:flex;align-items:center;justify-content:center;background:#f7f8fa;color:#2b6de8;font-size:150rpx;}.qr-code-large {margin-top:12rpx;color:#2b6de8;font-size:38rpx;font-weight:800;letter-spacing:10rpx;}.qr-tip {margin-top:16rpx;text-align:center;font-size:22rpx;line-height:1.5;color:#8a8f99;}.qr-actions {width:100%;display:flex;gap:20rpx;margin-top:28rpx;}.qr-refresh,.qr-done {flex:1;height:88rpx;border-radius:999rpx;display:flex;align-items:center;justify-content:center;font-size:26rpx;font-weight:600;}.qr-refresh {background:#f2f3f5;color:#52586a;}.qr-done {background:#2b6de8;color:#fff;}
+:deep(.base-popup__panel) {padding:0;border-radius:40rpx 40rpx 0 0;}
+.qr-sheet {width:100%;box-sizing:border-box;padding:24rpx 32rpx calc(24rpx + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:20rpx;}
+.sheet-grab {align-self:center;width:72rpx;height:8rpx;border-radius:8rpx;background:#d9dce2;margin-bottom:4rpx;}
+.qr-heading {width:100%;display:flex;flex-direction:column;align-items:center;}
+.qr-title {font-size:38rpx;line-height:1.35;font-weight:800;color:#1a1d24;}
+.qr-subtitle {margin-top:8rpx;font-size:24rpx;color:#8a8f99;}
+.qr-preview {width:360rpx;height:360rpx;box-sizing:border-box;padding:16rpx;border:1rpx solid #edf0f5;border-radius:32rpx;background:#fff;box-shadow:0 12rpx 32rpx rgba(26,29,36,.07);}
+.qr-image {width:100%;height:100%;border-radius:20rpx;}
+.qr-placeholder {width:100%;height:100%;border-radius:20rpx;background:linear-gradient(145deg,#f5f8ff,#f8f9fb);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#2b6de8;}
+.qr-placeholder--failed {background:#fff7f5;color:#e16b57;}
+.qr-placeholder-icon {width:116rpx;height:116rpx;border:4rpx dashed currentColor;border-radius:28rpx;display:flex;align-items:center;justify-content:center;font-size:76rpx;font-weight:500;line-height:1;}
+.qr-placeholder-label {margin-top:18rpx;font-size:22rpx;color:#8a8f99;}
+.qr-code-panel {width:100%;box-sizing:border-box;padding:20rpx 24rpx;border-radius:24rpx;background:#f6f8fc;display:flex;align-items:center;justify-content:space-between;}
+.qr-code-copy {display:flex;flex-direction:column;gap:4rpx;}
+.qr-code-label {font-size:20rpx;color:#8a8f99;}
+.qr-code-large {color:#2b6de8;font-size:40rpx;font-weight:800;letter-spacing:12rpx;line-height:1.2;}
+.qr-copy-button {padding:12rpx 22rpx;border-radius:999rpx;background:#eaf1fe;color:#2b6de8;font-size:22rpx;font-weight:600;}
+.qr-tip {text-align:center;font-size:22rpx;line-height:1.5;color:#8a8f99;}
+.qr-actions {width:100%;display:flex;gap:20rpx;}
+.qr-refresh,.qr-done {flex:1;height:92rpx;border-radius:24rpx;display:flex;align-items:center;justify-content:center;font-size:28rpx;font-weight:600;}
+.qr-refresh {background:#f2f3f5;color:#52586a;}
+.qr-done {background:#2b6de8;color:#fff;box-shadow:0 10rpx 24rpx rgba(43,109,232,.22);}
 </style>

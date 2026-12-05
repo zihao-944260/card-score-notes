@@ -7,7 +7,8 @@ import { useCardStore } from '@/stores/card'
 import { logger } from '@/utils/logger'
 
 /** 后端基础 URL（.env 注入或开发期占位） */
-const BASE_URL = 'http://localhost:3000/api'
+// 手机预览时 localhost 指向手机本身；电脑和手机需连同一 Wi-Fi。
+const BASE_URL = 'http://192.168.1.17:3000/api'
 
 const TIMEOUT = 15000
 

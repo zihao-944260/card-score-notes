@@ -454,11 +454,10 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
 
   /** 获取 WS 基础地址 */
   function getWsBase(): string {
-    // 开发期 localhost，生产期 .env 注入
-    // 小程序端无法改 env，用条件编译或配置
+    // 手机预览时 localhost 指向手机本身；需与 REST 地址使用电脑局域网 IP。
     // #ifdef MP-WEIXIN
     const isDev = process.env.NODE_ENV === 'development'
-    return isDev ? 'ws://localhost:3000' : 'wss://your-domain.com'
+    return isDev ? 'ws://192.168.1.17:3000' : 'wss://your-domain.com'
     // #endif
   }
 
