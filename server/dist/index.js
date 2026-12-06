@@ -8,6 +8,7 @@ import express from 'express';
 import http from 'http';
 import { WebSocketServer } from 'ws';
 import cors from 'cors';
+import path from 'path';
 import { authRouter } from './routes/auth';
 import { roomRouter } from './routes/rooms';
 import { claimRouter } from './routes/claims';
@@ -15,10 +16,13 @@ import { settleRouter } from './routes/settle';
 import { statsRouter } from './routes/stats';
 import { qrcodeRouter } from './routes/qrcode';
 import { init as initRoomChannel, closeAll as closeAllRoomChannel } from './ws/roomChannel';
+import { disconnectPrisma } from './db/prisma';
+import { scheduleDailyQrcodeCleanup } from './wechat/wxacode';
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const app = express();
 app.use(cors());
 app.use(express.json());
+app.use('/public', express.static(path.join(process.cwd(), 'public')));
 // REST 路由（§6.2）
 app.use('/api/auth', authRouter);
 app.use('/api/rooms', roomRouter);
@@ -38,6 +42,7 @@ const server = http.createServer(app);
 // WebSocket（§6.3）
 const wss = new WebSocketServer({ server, path: '/ws' });
 initRoomChannel(wss);
+scheduleDailyQrcodeCleanup();
 server.listen(PORT, () => {
     console.log(`[card-score-notes] listening on :${PORT}`);
 });
@@ -46,8 +51,10 @@ function shutdown(signal) {
     console.log(`[card-score-notes] ${signal} received, shutting down...`);
     closeAllRoomChannel();
     server.close(() => {
-        console.log('[card-score-notes] server closed');
-        process.exit(0);
+        void disconnectPrisma().finally(() => {
+            console.log('[card-score-notes] server closed');
+            process.exit(0);
+        });
     });
 }
 process.on('SIGTERM', () => shutdown('SIGTERM'));

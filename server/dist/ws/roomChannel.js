@@ -6,8 +6,12 @@ import { computeBalances } from '../ledger/cardLedger';
 const roomClients = new Map();
 /** ws → 该 ws 订阅的 roomId */
 const wsRoom = new Map();
-/** 心跳间隔 25s（§6.3） */
+/** ws → 最近一次收到"应用层 ping"的时间戳（用应用层心跳做存活判断，不用传输层 ping/pong） */
+const lastAppPing = new Map();
+/** 心跳检查间隔 25s（§6.3） */
 const HEARTBEAT_INTERVAL = 25000;
+/** 超过该时长没收到应用层 ping 才回收：75s = 3 个心跳周期（客户端每 25s 发一次） */
+const REAP_AFTER = HEARTBEAT_INTERVAL * 3;
 let heartbeatTimer = null;
 /** 初始化 WS 服务端（在 index.ts 中调用） */
 export function init(wss) {
@@ -41,6 +45,7 @@ export function init(wss) {
         const clients = roomClients.get(roomId);
         clients.add(ws);
         wsRoom.set(ws, roomId);
+        lastAppPing.set(ws, Date.now());
         // 首推全量态（§6.3 room.state）
         try {
             const room = await prisma.cardRoom.findUnique({ where: { id: roomId } });
@@ -66,6 +71,8 @@ export function init(wss) {
                         stateVersion: room.stateVersion,
                         status: room.status,
                         ownerOpenId: room.ownerOpenId,
+                        conversionRate: room.conversionRate,
+                        conversionRateLocked: room.conversionRateLocked,
                         members: members.map((m) => ({
                             openId: m.openId,
                             nickName: m.nickName,
@@ -87,17 +94,14 @@ export function init(wss) {
             try {
                 const msg = JSON.parse(data.toString());
                 if (msg.type === 'ping') {
+                    // 收到应用层 ping：刷新存活时间戳，并回 pong（客户端据此判断连接健康）
+                    lastAppPing.set(ws, Date.now());
                     ws.send(JSON.stringify({ event: 'pong' }));
                 }
             }
             catch {
                 // 忽略非 JSON 消息
             }
-        });
-        ws.isAlive = true;
-        ws.on('pong', () => {
-            ;
-            ws.isAlive = true;
         });
         // 断开
         ws.on('close', () => {
@@ -111,25 +115,22 @@ export function init(wss) {
                 }
                 wsRoom.delete(ws);
             }
+            lastAppPing.delete(ws);
         });
     });
-    // 心跳（P1 #6：isAlive 标记回收死连接）
+    // 回收死连接：仅当"超过 REAP_AFTER 没收到应用层 ping"才 terminate。
+    // 关键：微信小程序的 SocketTask 不会自动应答服务端"传输层 ping"，若按传输层
+    // ping/pong 回收会误杀存活连接（表现为客户端 ~25s 一次 1006 断开）。改用客户端
+    // 实际会发的应用层 {type:'ping'}（每 25s）作为存活信号，只有真死了才回收。
     heartbeatTimer = setInterval(() => {
-        for (const [, clients] of roomClients) {
-            for (const client of clients) {
-                if (client.readyState === WebSocket.OPEN) {
-                    ;
-                    client.isAlive = false;
-                    client.ping();
-                }
-            }
-        }
-        // 回收：上一个心跳周期内未回 pong 的连接判定为死连接
+        const now = Date.now();
         for (const [clientId, clients] of roomClients) {
             for (const client of clients) {
-                if (client.isAlive === false && client.readyState === WebSocket.OPEN) {
+                const seen = lastAppPing.get(client) ?? 0;
+                if (client.readyState === WebSocket.OPEN && now - seen > REAP_AFTER) {
                     client.terminate();
                     clients.delete(client);
+                    lastAppPing.delete(client);
                 }
             }
             if (clients.size === 0)

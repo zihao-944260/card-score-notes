@@ -1,6 +1,6 @@
 /**
  * 二维码路由（§6.4）
- * POST /rooms/:id/qrcode — 生成小程序码（仅房主）
+ * POST /rooms/:id/qrcode — 房间成员按需获取共享小程序码
  */
 import { Router } from 'express'
 import { authMiddleware, getOpenId } from '../auth/middleware'
@@ -21,14 +21,21 @@ qrcodeRouter.post('/:id/qrcode', authMiddleware, async (req, res) => {
       return
     }
 
-    // 仅房主可生成二维码
-    if (room.ownerOpenId !== openId) {
-      res.status(403).json({ code: 6004, data: null, message: '仅房主可生成二维码', serverTime: Date.now() })
+    if (room.status === 'archived') {
+      res.status(400).json({ code: 6008, data: null, message: '房间已归档，不能生成二维码', serverTime: Date.now() })
+      return
+    }
+
+    const member = await prisma.cardMember.findUnique({
+      where: { roomId_openId: { roomId, openId } }
+    })
+    if (!member) {
+      res.status(403).json({ code: 6003, data: null, message: '非本房间成员', serverTime: Date.now() })
       return
     }
 
     const requestBaseUrl = `${req.protocol}://${req.get('host')}`
-    const result = await getQrcode(room.code, requestBaseUrl)
+    const result = await getQrcode(room.id, room.code, requestBaseUrl)
 
     res.json({
       code: 0,

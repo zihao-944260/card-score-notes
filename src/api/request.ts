@@ -53,18 +53,15 @@ function rawRequest<T>(
   method: Method,
   path: string,
   body?: unknown,
-  headers?: Record<string, string>,
+  options: RequestOptions = {},
   params?: Record<string, string>
 ): Promise<ApiResult<T>> {
   return new Promise((resolve, reject) => {
     const url = buildUrl(path, params)
-    const finalHeaders: Record<string, string> = {
-      'Content-Type': 'application/json',
-      ...headers
-    }
+    const finalHeaders: Record<string, string> = { 'Content-Type': 'application/json' }
 
     // 自动注入 JWT
-    if (!headers?.['noAuth']) {
+    if (!options.noAuth) {
       const token = useCardStore().getToken()
       if (token) finalHeaders['Authorization'] = `Bearer ${token}`
     }
@@ -99,7 +96,7 @@ async function callOnce<T>(
   params?: Record<string, string>
 ): Promise<T> {
   try {
-    const result = await rawRequest<T>(method, path, body, undefined, params)
+    const result = await rawRequest<T>(method, path, body, options, params)
 
     if (result.code === ErrorCode.OK) return result.data
 

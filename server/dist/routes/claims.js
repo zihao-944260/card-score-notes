@@ -7,9 +7,58 @@ import { Router } from 'express';
 import { authMiddleware, getOpenId } from '../auth/middleware';
 import { getPrisma } from '../db/prisma';
 import { broadcastToRoom } from '../ws/roomChannel';
+import { computeBalances } from '../ledger/cardLedger';
 export const claimRouter = Router();
 // 单笔上限：1 万元 = 1,000,000 分
 const MAX_AMOUNT_CENT = 1000000;
+const WITHDRAW_WINDOW_MS = 15000;
+/** 构建广播给所有在线用户的完整房间快照。流水保留 active/reversed，净额只计算 active。 */
+async function buildClaimSnapshot(roomId, round) {
+    const prisma = getPrisma();
+    const [room, members, allClaims] = await Promise.all([
+        prisma.cardRoom.findUnique({ where: { id: roomId } }),
+        prisma.cardMember.findMany({ where: { roomId } }),
+        prisma.cardClaim.findMany({
+            where: { roomId, round, status: { in: ['active', 'reversed'] } },
+            orderBy: { seq: 'desc' },
+            take: 50
+        })
+    ]);
+    if (!room)
+        throw new Error('房间不存在');
+    const activeClaims = allClaims.filter((item) => item.status === 'active');
+    const balances = computeBalances(activeClaims.map((item) => ({
+        fromOpenId: item.fromOpenId,
+        toOpenId: item.toOpenId,
+        amountCent: item.amountCent,
+        status: 'active'
+    })));
+    return {
+        roomState: {
+            changed: true,
+            roomId: room.id,
+            code: room.code,
+            title: room.title,
+            round: room.round,
+            stateVersion: room.stateVersion,
+            status: room.status,
+            ownerOpenId: room.ownerOpenId,
+            conversionRate: room.conversionRate,
+            conversionRateLocked: room.conversionRateLocked,
+            members: members.map((item) => ({
+                openId: item.openId,
+                nickName: item.nickName,
+                avatarUrl: item.avatarUrl,
+                role: item.role,
+                seatNo: item.seatNo
+            })),
+            balances,
+            lastClaimSeq: allClaims.length > 0 ? allClaims[0].seq : 0
+        },
+        claims: { items: allClaims, total: allClaims.length },
+        members
+    };
+}
 // POST /rooms/:id/claims — 记一笔流水
 claimRouter.post('/:id/claims', authMiddleware, async (req, res) => {
     const openId = getOpenId(req);
@@ -30,6 +79,11 @@ claimRouter.post('/:id/claims', authMiddleware, async (req, res) => {
         const room = await prisma.cardRoom.findUnique({ where: { id: roomId } });
         if (!room) {
             res.status(404).json({ code: 6001, data: null, message: '房间不存在', serverTime: Date.now() });
+            return;
+        }
+        // 结算 = 终态：房间归档后不可再记分（需求变更 2026-12-05）
+        if (room.status === 'archived') {
+            res.status(400).json({ code: 6008, data: null, message: '房间已结束，不可再记分', serverTime: Date.now() });
             return;
         }
         const member = await prisma.cardMember.findUnique({
@@ -98,24 +152,86 @@ claimRouter.post('/:id/claims', authMiddleware, async (req, res) => {
             where: { id: roomId },
             data: { stateVersion: { increment: 1 } }
         });
-        // WS 广播（§6.3 claim.created）
-        const updatedRoom = await prisma.cardRoom.findUnique({ where: { id: roomId } });
+        // 广播完整房间快照：所有在线客户端可直接更新净额、头像积分和本局流水，避免再发 REST 对账请求。
+        const snapshot = await buildClaimSnapshot(roomId, room.round);
         broadcastToRoom(roomId, 'claim.created', {
             claimId: claim.id,
             from: openId,
+            fromName: snapshot.members.find((item) => item.openId === openId)?.nickName || '用户',
             to: toOpenId,
             amountCent,
             note: note || '',
-            stateVersion: updatedRoom?.stateVersion ?? 0
+            stateVersion: snapshot.roomState.stateVersion,
+            roomState: snapshot.roomState,
+            claims: snapshot.claims
         });
         res.json({
             code: 0,
-            data: { claimId: claim.id, seq, stateVersion: updatedRoom?.stateVersion ?? 0 },
+            data: { claimId: claim.id, seq, stateVersion: snapshot.roomState.stateVersion },
             serverTime: Date.now()
         });
     }
     catch (err) {
         res.status(500).json({ code: 500, data: null, message: '记分失败', serverTime: Date.now() });
+    }
+});
+// POST /rooms/:id/claims/:claimId/withdraw — 赠予后 15 秒内撤回原流水
+claimRouter.post('/:id/claims/:claimId/withdraw', authMiddleware, async (req, res) => {
+    const openId = getOpenId(req);
+    const { id: roomId, claimId } = req.params;
+    const prisma = getPrisma();
+    try {
+        const [room, claim] = await Promise.all([
+            prisma.cardRoom.findUnique({ where: { id: roomId } }),
+            prisma.cardClaim.findUnique({ where: { id: claimId } })
+        ]);
+        if (!room || !claim || claim.roomId !== roomId) {
+            res.status(404).json({ code: 6001, data: null, message: '流水不存在', serverTime: Date.now() });
+            return;
+        }
+        if (room.status === 'archived') {
+            res.status(400).json({ code: 6008, data: null, message: '房间已结束，不可撤回', serverTime: Date.now() });
+            return;
+        }
+        if (claim.creatorOpenId !== openId || claim.fromOpenId !== openId) {
+            res.status(403).json({ code: 6003, data: null, message: '只能撤回自己赠予的积分', serverTime: Date.now() });
+            return;
+        }
+        if (claim.round !== room.round || claim.status !== 'active') {
+            res.status(400).json({ code: 6010, data: null, message: '该流水已不可撤回', serverTime: Date.now() });
+            return;
+        }
+        if (Date.now() - claim.createdAt.getTime() > WITHDRAW_WINDOW_MS) {
+            res.status(400).json({ code: 6010, data: null, message: '撤回时间已超过 15 秒', serverTime: Date.now() });
+            return;
+        }
+        const updated = await prisma.$transaction(async (tx) => {
+            const changed = await tx.cardClaim.updateMany({
+                where: { id: claim.id, status: 'active' },
+                data: { status: 'reversed' }
+            });
+            if (changed.count !== 1)
+                throw new Error('流水已被处理');
+            return tx.cardRoom.update({
+                where: { id: roomId },
+                data: { stateVersion: { increment: 1 } }
+            });
+        });
+        const snapshot = await buildClaimSnapshot(roomId, room.round);
+        broadcastToRoom(roomId, 'claim.withdrawn', {
+            claimId: claim.id,
+            from: claim.fromOpenId,
+            to: claim.toOpenId,
+            amountCent: claim.amountCent,
+            fromName: snapshot.members.find((item) => item.openId === claim.fromOpenId)?.nickName || '用户',
+            stateVersion: updated.stateVersion,
+            roomState: snapshot.roomState,
+            claims: snapshot.claims
+        });
+        res.json({ code: 0, data: { claimId: claim.id, stateVersion: updated.stateVersion }, serverTime: Date.now() });
+    }
+    catch (err) {
+        res.status(400).json({ code: 6010, data: null, message: err instanceof Error ? err.message : '撤回失败', serverTime: Date.now() });
     }
 });
 // GET /rooms/:id/claims — 流水明细（分页）
@@ -134,13 +250,11 @@ claimRouter.get('/:id/claims', authMiddleware, async (req, res) => {
             res.status(403).json({ code: 6003, data: null, message: '非本房间成员', serverTime: Date.now() });
             return;
         }
-        const [room, total] = await Promise.all([
-            prisma.cardRoom.findUnique({ where: { id: roomId } }),
-            prisma.cardClaim.count({ where: { roomId, status: 'active' } })
-        ]);
+        const room = await prisma.cardRoom.findUnique({ where: { id: roomId } });
         const round = room?.round ?? 1;
+        const total = await prisma.cardClaim.count({ where: { roomId, round, status: { in: ['active', 'reversed'] } } });
         const items = await prisma.cardClaim.findMany({
-            where: { roomId, round, status: 'active' },
+            where: { roomId, round, status: { in: ['active', 'reversed'] } },
             orderBy: { seq: 'desc' },
             skip: (page - 1) * pageSize,
             take: pageSize

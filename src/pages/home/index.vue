@@ -42,7 +42,6 @@ const keyboardHeight = ref(0)
 const joinOverlayStyle = computed(() => ({ bottom: `${Math.max(0, keyboardHeight.value - 8)}px` }))
 const myRooms = ref<MyRoomItem[]>([])
 const activeRooms = computed(() => myRooms.value.filter((r) => r.status === 'active'))
-const closedRooms = computed(() => myRooms.value.filter((r) => r.status !== 'active'))
 const displayRooms = computed(() => [...myRooms.value].sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active')))
 const debugTapCount = ref(0)
 let debugTapTimer: ReturnType<typeof setTimeout> | undefined
@@ -106,7 +105,7 @@ function openJoinModal(): void {
   }, 80)
 }
 
-async function goRoom(roomId: string): Promise<void> {
+function goRoom(roomId: string): void {
   uni.navigateTo({ url: `/pages/room/index?roomId=${roomId}` })
 }
 
@@ -157,10 +156,8 @@ async function onJoinByCode(): Promise<void> {
   }
 }
 
-function onScan(): void {
-  if (!(card.getToken())) {
-    ensureAuth()
-  }
+async function onScan(): Promise<void> {
+  if (!(await ensureAuth())) return
   uni.scanCode({
     onlyFromCamera: false,
     scanType: ['qrCode', 'barCode'],
@@ -251,7 +248,7 @@ onShow(async () => {
     </view>
 
     <view class="home-rooms">
-      <view class="section-head"><text>我的房间</text><text class="room-count">进行中 <text class="bold">{{ activeRooms.length }}</text> · 已结算 <text class="bold">{{ closedRooms.length }}</text></text></view>
+      <view class="section-head"><text>进行中的房间</text><text class="room-count">共 <text class="bold">{{ activeRooms.length }}</text> 个</text></view>
       <view class="home-room-list">
           <view v-if="myRooms.length === 0" class="room-empty card"><text>还没有房间，开一局吧</text></view>
           <open-container v-for="(r, i) in displayRooms" :key="r.roomId" class="room-open-container" closed-color="#ffffff" :closed-elevation="2" :closed-border-radius="24" open-color="#f5f6f8" :open-elevation="0" :open-border-radius="0" transition-type="fade" :transition-duration="300" @tap="openRoomCard(r)">

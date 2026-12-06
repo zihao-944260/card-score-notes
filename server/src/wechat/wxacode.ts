@@ -1,6 +1,6 @@
 /**
  * 微信 wxacode.getUnlimited 适配（§6.4）
- * 生成小程序码（scene=4位房号）
+ * 生成小程序码（scene=4位房号）；一个房间固定一个文件，成员共享
  * access_token 缓存 + 自动刷新
  */
 import fs from 'fs'
@@ -44,12 +44,56 @@ export interface QrcodeResult {
   expiresAt: string
 }
 
+const QR_CODE_TTL_MS = 24 * 3600 * 1000
+const qrGenerationPromises = new Map<string, Promise<QrcodeResult>>()
+
+function qrcodeDir(): string {
+  return path.join(process.cwd(), 'public', 'qrcodes')
+}
+
+function qrcodePath(roomId: string): string {
+  return path.join(qrcodeDir(), `room-${roomId}.png`)
+}
+
+function ensureQrcodeDir(): string {
+  const dir = qrcodeDir()
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true })
+  return dir
+}
+
+function resultForFile(roomId: string, requestBaseUrl: string): QrcodeResult {
+  const filePath = qrcodePath(roomId)
+  const stat = fs.statSync(filePath)
+  const baseUrl = (process.env.BASE_URL || requestBaseUrl).replace(/\/$/, '')
+  return {
+    imageUrl: `${baseUrl}/public/qrcodes/room-${roomId}.png`,
+    expiresAt: new Date(stat.mtimeMs + QR_CODE_TTL_MS).toISOString()
+  }
+}
+
 /**
  * 生成小程序码（wxacode.getUnlimited）
+ * @param roomId 房间 ID，用于生成房间级固定文件名
  * @param scene 4 位房号
  * @returns 图片访问地址 + 过期时间
  */
-export async function getQrcode(scene: string, requestBaseUrl: string): Promise<QrcodeResult> {
+export async function getQrcode(roomId: string, scene: string, requestBaseUrl: string): Promise<QrcodeResult> {
+  ensureQrcodeDir()
+  if (fs.existsSync(qrcodePath(roomId))) return resultForFile(roomId, requestBaseUrl)
+
+  const existingGeneration = qrGenerationPromises.get(roomId)
+  if (existingGeneration) return existingGeneration
+
+  const generation = generateQrcode(roomId, scene, requestBaseUrl)
+  qrGenerationPromises.set(roomId, generation)
+  try {
+    return await generation
+  } finally {
+    qrGenerationPromises.delete(roomId)
+  }
+}
+
+async function generateQrcode(roomId: string, scene: string, requestBaseUrl: string): Promise<QrcodeResult> {
   const token = await getAccessToken()
   const url = `https://api.weixin.qq.com/wxa/getwxacodeunlimit?access_token=${token}`
 
@@ -81,20 +125,42 @@ export async function getQrcode(scene: string, requestBaseUrl: string): Promise<
     throw new Error(`微信小程序码接口返回非图片响应（HTTP ${resp.status}）`)
   }
 
-  // 保存临时文件
-  const qrcodeDir = path.join(process.cwd(), 'public', 'qrcodes')
-  if (!fs.existsSync(qrcodeDir)) {
-    fs.mkdirSync(qrcodeDir, { recursive: true })
-  }
-  const fileName = `room-${scene}-${Date.now()}.png`
-  const filePath = path.join(qrcodeDir, fileName)
+  // 一个房间只保留一个二维码文件，所有成员复用同一地址。
+  ensureQrcodeDir()
+  const fileName = `room-${roomId}.png`
+  const filePath = qrcodePath(roomId)
   fs.writeFileSync(filePath, buf)
 
   const baseUrl = (process.env.BASE_URL || requestBaseUrl).replace(/\/$/, '')
-  const expiresAt = new Date(Date.now() + 24 * 3600 * 1000).toISOString() // 24h
+  const expiresAt = new Date(Date.now() + QR_CODE_TTL_MS).toISOString()
 
   return {
     imageUrl: `${baseUrl}/public/qrcodes/${fileName}`,
     expiresAt
   }
+}
+
+export function deleteRoomQrcode(roomId: string): void {
+  const filePath = qrcodePath(roomId)
+  if (fs.existsSync(filePath)) fs.unlinkSync(filePath)
+}
+
+export function deleteAllQrcodes(): void {
+  const dir = qrcodeDir()
+  if (!fs.existsSync(dir)) return
+  for (const name of fs.readdirSync(dir)) {
+    if (name.endsWith('.png')) fs.unlinkSync(path.join(dir, name))
+  }
+}
+
+export function scheduleDailyQrcodeCleanup(): ReturnType<typeof setTimeout> {
+  const now = new Date()
+  const nextMidnight = new Date(now)
+  nextMidnight.setHours(24, 0, 0, 0)
+  const timer = setTimeout(() => {
+    deleteAllQrcodes()
+    scheduleDailyQrcodeCleanup()
+  }, nextMidnight.getTime() - now.getTime())
+  timer.unref?.()
+  return timer
 }

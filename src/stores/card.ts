@@ -23,18 +23,6 @@ export interface RoomState {
   lastClaimSeq: number
 }
 
-export interface ClaimItem {
-  id: string
-  roomId: string
-  round: number
-  seq: number
-  fromOpenId: string
-  toOpenId: string
-  amountCent: number
-  note?: string
-  createdAt: string
-}
-
 export interface SettlementItem {
   settlementId: string
   roomId: string
@@ -44,19 +32,6 @@ export interface SettlementItem {
   matrix: Array<{ from: string; to: string; netCent: number }>
   claimCount: number
   createdAt: string
-}
-
-export interface StatsSummary {
-  totalRounds: number
-  winRate: number
-  totalNetCent: number
-  rooms: Array<{
-    roomId: string
-    title: string
-    round: number
-    myNetCent: number
-    memberCount: number
-  }>
 }
 
 /** 房间设置（本设备本地偏好，§8.4） */
@@ -82,9 +57,7 @@ export const DEFAULT_SETTINGS: RoomSettings = {
 
 export const useCardStore = defineStore('card', () => {
   const currentRoom = ref<RoomState | null>(null)
-  const claims = ref<ClaimItem[]>([])
   const settlement = ref<SettlementItem | null>(null)
-  const myStats = ref<StatsSummary | null>(null)
   // P0 #1：openId 冷启动从 storage 惰性恢复（与 token 同处），保证 to==我 判断在清内存场景仍成立
   const authOpenId = ref(uni.getStorageSync('card_openid') || '')
   const authToken = ref('')
@@ -129,11 +102,6 @@ export const useCardStore = defineStore('card', () => {
     saveSettings({ ...settings.value, ...patch })
   }
 
-  function lockConversionRate(rate: number): void {
-    if (settings.value.conversionRateLocked || !Number.isInteger(rate) || rate <= 0) return
-    saveSettings({ ...settings.value, conversionRate: rate, conversionRateLocked: true })
-  }
-
   function setToken(token: string): void {
     authToken.value = token
     uni.setStorageSync('card_token', token)
@@ -146,13 +114,6 @@ export const useCardStore = defineStore('card', () => {
     return authToken.value
   }
 
-  /** 更新当前房间的 balances（WS claim.created 时调用） */
-  function updateBalances(balances: Array<{ openId: string; netCent: number }>): void {
-    if (currentRoom.value) {
-      currentRoom.value.balances = balances
-    }
-  }
-
   /** 重置未读转送（进房时清） */
   function clearUnreadTransfers(): void {
     unreadTransferCount.value = 0
@@ -160,9 +121,7 @@ export const useCardStore = defineStore('card', () => {
 
   return {
     currentRoom,
-    claims,
     settlement,
-    myStats,
     authOpenId,
     settings,
     lastKnownVersion,
@@ -170,10 +129,8 @@ export const useCardStore = defineStore('card', () => {
     activeTransferToast,
     setToken,
     getToken,
-    updateBalances,
     saveSettings,
     updateSettings,
-    lockConversionRate,
     clearUnreadTransfers
   }
 })

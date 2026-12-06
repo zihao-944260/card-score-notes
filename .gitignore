@@ -12,3 +12,6 @@ dist/
 # ── 日志 & 临时截图 ──
 *.log
 .tmp-*.png
+
+# ── 运行时二维码（按房间生成，共享，结算/每日 0 点清理）──
+server/public/qrcodes/*.png

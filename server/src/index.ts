@@ -18,6 +18,8 @@ import { settleRouter } from './routes/settle'
 import { statsRouter } from './routes/stats'
 import { qrcodeRouter } from './routes/qrcode'
 import { init as initRoomChannel, closeAll as closeAllRoomChannel } from './ws/roomChannel'
+import { disconnectPrisma } from './db/prisma'
+import { scheduleDailyQrcodeCleanup } from './wechat/wxacode'
 
 const PORT = parseInt(process.env.PORT || '3000', 10)
 
@@ -49,6 +51,7 @@ const server = http.createServer(app)
 // WebSocket（§6.3）
 const wss = new WebSocketServer({ server, path: '/ws' })
 initRoomChannel(wss)
+scheduleDailyQrcodeCleanup()
 
 server.listen(PORT, () => {
   console.log(`[card-score-notes] listening on :${PORT}`)
@@ -59,8 +62,10 @@ function shutdown(signal: string): void {
   console.log(`[card-score-notes] ${signal} received, shutting down...`)
   closeAllRoomChannel()
   server.close(() => {
-    console.log('[card-score-notes] server closed')
-    process.exit(0)
+    void disconnectPrisma().finally(() => {
+      console.log('[card-score-notes] server closed')
+      process.exit(0)
+    })
   })
 }
 process.on('SIGTERM', () => shutdown('SIGTERM'))

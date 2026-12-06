@@ -8,7 +8,6 @@ import { useTabBarStore } from '@/stores/tabbar'
 import { useThemeVars } from '@/composables/useThemeVars'
 import { useSafeInset } from '@/composables/useSafeInset'
 import { ensureAuth } from '@/composables/useAuth'
-import { useCardStore } from '@/stores/card'
 import { getMyStats } from '@/api/card'
 import { formatScore, formatDateTime } from '@/utils/format'
 import BaseTabBar from '@/components/base/BaseTabBar/index.vue'
@@ -20,7 +19,6 @@ const { topInset } = useSafeInset()
 /** 主题变量与顶部状态栏留白 */
 const rootStyle = computed(() => `${vars.value}; padding-top: calc(${topInset.value} + 44px);`)
 const tabbar = useTabBarStore()
-const card = useCardStore()
 const loading = ref(false)
 const hasMore = ref(true)
 const page = ref(0)
@@ -39,7 +37,6 @@ async function load(reset = true): Promise<void> {
     const nextPage = reset ? 1 : page.value + 1
     const s = await getMyStats(nextPage)
     if (reset) {
-      card.myStats = s as unknown as import('@/stores/card').StatsSummary
       totalRounds.value = s.totalRounds
       winRate.value = `${Math.round(s.winRate * 100)}%`
       totalNetLabel.value = formatScore(s.totalNetCent)

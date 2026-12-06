@@ -194,7 +194,7 @@ async function onSettle(): Promise<void> {
 }
 
 async function openQr(): Promise<void> {
-  if (!roomId.value || room.value?.ownerOpenId !== myOpenId.value) return
+  if (!roomId.value || isArchived.value) return
   qrVisible.value = true
   qrLoading.value = true
   qrFailed.value = false
@@ -254,7 +254,7 @@ onUnload(() => {
       <text class="room-meta-info">{{ members.length }} 人</text>
       <text :class="['room-status', isArchived ? 'ended' : '']">{{ isArchived ? '已结束' : '进行中' }}</text>
       <view class="room-meta-grow" />
-      <view v-if="room?.ownerOpenId === myOpenId && !isArchived" class="qr-open" @tap="openQr"><BaseIcon name="qrcode" /></view>
+      <view v-if="!isArchived" class="qr-open" @tap="openQr"><BaseIcon name="qrcode" /></view>
       <view class="room-settings-open" @tap="settingsVisible = true"><BaseIcon name="settings" tone="primary" /></view>
     </view>
 

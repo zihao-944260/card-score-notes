@@ -31,10 +31,4 @@ export function authMiddleware(req, res, next) {
     req.openId = payload.openId;
     next();
 }
-/** 房主权限中间件（在 authMiddleware 之后使用） */
-export async function ownerMiddleware(_req, _res, next) {
-    // 需要结合 Prisma 查房间 ownerOpenId == req.openId
-    // 此处为占位，实际实现在 routes 中结合 db 查询
-    next();
-}
 //# sourceMappingURL=middleware.js.map

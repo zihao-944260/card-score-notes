@@ -5,17 +5,11 @@
 
 /** 分 → 元（带两位小数） */
 export function formatCent(cent: number): string {
+  if (cent < 0) return `-${formatCent(Math.abs(cent))}`
   const yuan = Math.trunc(cent / 100)
   const remainder = cent % 100
   if (remainder === 0) return String(yuan)
   return `${yuan}.${String(remainder).padStart(2, '0')}`
-}
-
-/** 分 → 带符号展示（正 +、负 -、零 0） */
-export function formatNetCent(cent: number): string {
-  if (cent === 0) return '0'
-  const sign = cent > 0 ? '+' : '-'
-  return `${sign}${formatCent(Math.abs(cent))}`
 }
 
 /** Raw score in cents/points, matching the design prototype's 「单位 分」 labels. */
@@ -27,13 +21,6 @@ export function formatScore(cent: number): string {
 /** 分 → 带 ¥ 前缀 */
 export function formatMoney(cent: number): string {
   return `¥${formatCent(cent)}`
-}
-
-/** 分 → 带符号 + ¥ */
-export function formatSignedMoney(cent: number): string {
-  if (cent === 0) return '¥0'
-  const sign = cent > 0 ? '+' : '-'
-  return `${sign}¥${formatCent(Math.abs(cent))}`
 }
 
 /** 时间戳 → MM-DD HH:mm */
