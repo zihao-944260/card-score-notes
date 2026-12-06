@@ -76,6 +76,10 @@ function avatarFor(openId: string): string {
   return member?.avatarUrl || ''
 }
 
+function isFakeMember(openId: string): boolean {
+  return members.value.find((member) => member.openId === openId)?.role === 'fake'
+}
+
 function withdrawRemainingSeconds(claim: ListClaimsRes['items'][number]): number {
   const deadline = new Date(claim.createdAt).getTime() + 15_000
   return Math.max(0, Math.ceil((deadline - nowMs.value) / 1000))
@@ -276,14 +280,14 @@ onUnload(() => {
           <view v-if="claimLines.length === 0 && !claimsLoading" class="claims-empty">暂无流水</view>
           <view v-for="c in claimLines" :key="c.id" :class="['claim-row', { 'claim-row--withdrawn': c.status === 'reversed' }]">
             <view class="claim-pair">
-              <view :class="['claim-avatar-wrap', { 'claim-avatar-wrap--self': c.fromOpenId === myOpenId }]">
-                <text v-if="c.fromOpenId === myOpenId" class="claim-me-tag">我</text>
+              <view :class="['claim-avatar-wrap', { 'claim-avatar-wrap--self': c.fromOpenId === myOpenId, 'claim-avatar-wrap--fake': isFakeMember(c.fromOpenId) }]">
+                <text v-if="isFakeMember(c.fromOpenId) || c.fromOpenId === myOpenId" :class="['claim-me-tag', { 'claim-me-tag--fake': isFakeMember(c.fromOpenId) }]">{{ isFakeMember(c.fromOpenId) ? '假' : '我' }}</text>
                 <image v-if="c.fromAvatar" class="claim-avatar-image" :src="c.fromAvatar" mode="aspectFill" />
                 <view v-else class="claim-avatar-fallback">{{ c.fromName.slice(0, 1) }}</view>
               </view>
               <BaseIcon class="claim-arrow" name="arrow-right" />
-              <view :class="['claim-avatar-wrap', { 'claim-avatar-wrap--self': c.toOpenId === myOpenId }]">
-                <text v-if="c.toOpenId === myOpenId" class="claim-me-tag">我</text>
+              <view :class="['claim-avatar-wrap', { 'claim-avatar-wrap--self': c.toOpenId === myOpenId, 'claim-avatar-wrap--fake': isFakeMember(c.toOpenId) }]">
+                <text v-if="isFakeMember(c.toOpenId) || c.toOpenId === myOpenId" :class="['claim-me-tag', { 'claim-me-tag--fake': isFakeMember(c.toOpenId) }]">{{ isFakeMember(c.toOpenId) ? '假' : '我' }}</text>
                 <image v-if="c.toAvatar" class="claim-avatar-image" :src="c.toAvatar" mode="aspectFill" />
                 <view v-else class="claim-avatar-fallback">{{ c.toName.slice(0, 1) }}</view>
               </view>
@@ -554,6 +558,7 @@ onUnload(() => {
 .claims-card {padding-bottom:8rpx;}.claim-row {display:flex;align-items:center;gap:18rpx;padding:22rpx 28rpx;border-top:1rpx solid #ebedf2;}.claim-row--withdrawn {opacity:.5;}.claim-pair {flex:none;display:flex;align-items:center;}.claim-avatar-wrap {position:relative;width:56rpx;height:56rpx;flex:none;}.claim-avatar-image,.claim-avatar-fallback {width:56rpx;height:56rpx;box-sizing:border-box;border:4rpx solid #fff;border-radius:50%;object-fit:cover;}.claim-avatar-wrap--self .claim-avatar-image,.claim-avatar-wrap--self .claim-avatar-fallback {border-color:#2b6de8;}.claim-me-tag {position:absolute;left:50%;top:-14rpx;z-index:2;transform:translateX(-50%);padding:2rpx 12rpx;border-radius:12rpx;background:#2b6de8;color:#fff;font-size:18rpx;font-weight:600;white-space:nowrap;}.claim-arrow {margin:0 8rpx;color:#2b6de8;font-size:24rpx;}.claim-avatar-fallback {display:flex;align-items:center;justify-content:center;background:#eaf1fe;color:#2b6de8;font-size:20rpx;}.claim-copy {flex:1;min-width:0;}.claim-line {display:block;font-size:26rpx;line-height:1.4;color:#1a1d24;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.claim-line .bold {font-weight:600;}.claim-time {display:block;margin-top:4rpx;font-size:22rpx;color:#8a8f99;}.claim-amount {flex:none;display:flex;flex-direction:column;align-items:flex-end;text-align:right;font-size:30rpx;font-weight:700;color:#1a1d24;font-variant-numeric:tabular-nums;}.claim-amount--withdrawn {text-decoration:line-through;}.withdrawn-label {display:block;margin-top:4rpx;font-size:18rpx;font-weight:400;color:#8a8f99;}.withdraw-button {margin-top:6rpx;padding:6rpx 14rpx;border-radius:999rpx;background:#e8544b;color:#fff;font-size:19rpx;font-weight:600;line-height:1.2;}.room-bottom-space {height:20rpx;}
 .room-action-bar {position:fixed;left:0;right:0;bottom:0;z-index:10;padding:16rpx 32rpx calc(16rpx + env(safe-area-inset-bottom));background:transparent;}.room-button {height:96rpx;border-radius:999rpx;display:flex;align-items:center;justify-content:center;font-size:28rpx;font-weight:600;}.room-button-primary {width:100%;background:#2b6de8;color:#fff;box-shadow:0 8rpx 18rpx rgba(25,75,170,.20),0 16rpx 36rpx rgba(43,109,232,.32);}
 .conversion-prompt {width:100%;max-width:100%;box-sizing:border-box;overflow:hidden;padding:36rpx 32rpx 28rpx;}.conversion-prompt__title {display:block;text-align:center;font-size:34rpx;font-weight:700;color:#1a1d24;white-space:nowrap;}.conversion-prompt__copy {display:block;width:100%;box-sizing:border-box;margin-top:20rpx;font-size:25rpx;line-height:1.6;color:#52586a;word-break:break-all;}.conversion-prompt__actions {display:flex;gap:16rpx;width:100%;box-sizing:border-box;margin-top:32rpx;}.conversion-prompt__cancel,.conversion-prompt__confirm {flex:1;min-width:0;height:80rpx;border-radius:999rpx;display:flex;align-items:center;justify-content:center;font-size:26rpx;font-weight:600;white-space:nowrap;}.conversion-prompt__cancel {background:#fff;border:2rpx solid #2b6de8;color:#2b6de8;}.conversion-prompt__confirm {background:#2b6de8;color:#fff;}
+.claim-avatar-wrap--fake .claim-avatar-image,.claim-avatar-wrap--fake .claim-avatar-fallback {border-color:#e8544b;}.claim-me-tag--fake {padding-left:20rpx;padding-right:20rpx;background:#e8544b;}
 :deep(.base-popup__panel--bottom) {padding:0;border-radius:40rpx 40rpx 0 0;}
 :deep(.base-popup__panel--center) {padding:0;border-radius:40rpx;background:#fff;box-shadow:0 20rpx 60rpx rgba(26,29,36,.18);}
 .qr-sheet {width:100%;box-sizing:border-box;padding:24rpx 32rpx calc(24rpx + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:20rpx;}

@@ -64,6 +64,10 @@ function avatarFor(openId: string): string {
   return member?.avatarUrl || ''
 }
 
+function isFakeMember(openId: string): boolean {
+  return members.value.find((member) => member.openId === openId)?.role === 'fake'
+}
+
 onLoad(async (query) => {
   const id = query?.roomId ?? query?.id ?? ''
   if (!id) return
@@ -100,8 +104,8 @@ onLoad(async (query) => {
         <view class="detail-card card">
           <view class="detail-card-head"><text>各家累计积分</text><text>{{ members.length }} 位成员</text></view>
           <view v-for="b in displayBalances" :key="b.openId" class="balance-row">
-            <view :class="['settle-avatar-wrap', 'balance-avatar-wrap', { 'settle-avatar-wrap--self': b.openId === card.authOpenId }]">
-              <text v-if="b.openId === card.authOpenId" class="settle-avatar-me-tag">我</text>
+            <view :class="['settle-avatar-wrap', 'balance-avatar-wrap', { 'settle-avatar-wrap--self': b.openId === card.authOpenId, 'settle-avatar-wrap--fake': isFakeMember(b.openId) }]">
+              <text v-if="isFakeMember(b.openId) || b.openId === card.authOpenId" :class="['settle-avatar-me-tag', { 'settle-avatar-me-tag--fake': isFakeMember(b.openId) }]">{{ isFakeMember(b.openId) ? '假' : '我' }}</text>
               <image v-if="avatarFor(b.openId)" class="balance-avatar" :src="avatarFor(b.openId)" mode="aspectFill" />
               <view v-else class="balance-avatar claim-avatar-fallback">{{ nameOf(b.openId).slice(0, 1) }}</view>
             </view>
@@ -115,14 +119,14 @@ onLoad(async (query) => {
           <view v-if="!showPlan" class="plan-pending">{{ loading ? '正在读取本局积分…' : '暂无结算方案' }}</view>
           <view v-for="(t, i) in planRows" :key="i" class="plan-row">
             <view class="plan-pair">
-              <view :class="['settle-avatar-wrap', 'plan-avatar-wrap', { 'settle-avatar-wrap--self': t.from === card.authOpenId }]">
-                <text v-if="t.from === card.authOpenId" class="settle-avatar-me-tag">我</text>
+              <view :class="['settle-avatar-wrap', 'plan-avatar-wrap', { 'settle-avatar-wrap--self': t.from === card.authOpenId, 'settle-avatar-wrap--fake': isFakeMember(t.from) }]">
+                <text v-if="isFakeMember(t.from) || t.from === card.authOpenId" :class="['settle-avatar-me-tag', { 'settle-avatar-me-tag--fake': isFakeMember(t.from) }]">{{ isFakeMember(t.from) ? '假' : '我' }}</text>
                 <image v-if="avatarFor(t.from)" class="plan-avatar" :src="avatarFor(t.from)" mode="aspectFill"/>
                 <view v-else class="plan-avatar claim-avatar-fallback">{{ nameOf(t.from).slice(0, 1) }}</view>
               </view>
               <BaseIcon class="plan-arrow" name="arrow-right" />
-              <view :class="['settle-avatar-wrap', 'plan-avatar-wrap', { 'settle-avatar-wrap--self': t.to === card.authOpenId }]">
-                <text v-if="t.to === card.authOpenId" class="settle-avatar-me-tag">我</text>
+              <view :class="['settle-avatar-wrap', 'plan-avatar-wrap', { 'settle-avatar-wrap--self': t.to === card.authOpenId, 'settle-avatar-wrap--fake': isFakeMember(t.to) }]">
+                <text v-if="isFakeMember(t.to) || t.to === card.authOpenId" :class="['settle-avatar-me-tag', { 'settle-avatar-me-tag--fake': isFakeMember(t.to) }]">{{ isFakeMember(t.to) ? '假' : '我' }}</text>
                 <image v-if="avatarFor(t.to)" class="plan-avatar" :src="avatarFor(t.to)" mode="aspectFill"/>
                 <view v-else class="plan-avatar claim-avatar-fallback">{{ nameOf(t.to).slice(0, 1) }}</view>
               </view>
@@ -137,14 +141,14 @@ onLoad(async (query) => {
           <view v-if="claimItems.length === 0" class="claims-empty">暂无流水信息</view>
           <view v-for="c in claimItems" :key="c.id" :class="['history-claim', { 'history-claim--withdrawn': c.status === 'reversed' }]">
             <view class="claim-pair">
-              <view :class="['settle-avatar-wrap', 'claim-avatar-wrap', { 'settle-avatar-wrap--self': c.fromOpenId === card.authOpenId }]">
-                <text v-if="c.fromOpenId === card.authOpenId" class="settle-avatar-me-tag">我</text>
+              <view :class="['settle-avatar-wrap', 'claim-avatar-wrap', { 'settle-avatar-wrap--self': c.fromOpenId === card.authOpenId, 'settle-avatar-wrap--fake': isFakeMember(c.fromOpenId) }]">
+                <text v-if="isFakeMember(c.fromOpenId) || c.fromOpenId === card.authOpenId" :class="['settle-avatar-me-tag', { 'settle-avatar-me-tag--fake': isFakeMember(c.fromOpenId) }]">{{ isFakeMember(c.fromOpenId) ? '假' : '我' }}</text>
                 <image v-if="avatarFor(c.fromOpenId)" :src="avatarFor(c.fromOpenId)" mode="aspectFill"/>
                 <view v-else class="claim-avatar-fallback">{{ nameOf(c.fromOpenId).slice(0, 1) }}</view>
               </view>
               <text>→</text>
-              <view :class="['settle-avatar-wrap', 'claim-avatar-wrap', { 'settle-avatar-wrap--self': c.toOpenId === card.authOpenId }]">
-                <text v-if="c.toOpenId === card.authOpenId" class="settle-avatar-me-tag">我</text>
+              <view :class="['settle-avatar-wrap', 'claim-avatar-wrap', { 'settle-avatar-wrap--self': c.toOpenId === card.authOpenId, 'settle-avatar-wrap--fake': isFakeMember(c.toOpenId) }]">
+                <text v-if="isFakeMember(c.toOpenId) || c.toOpenId === card.authOpenId" :class="['settle-avatar-me-tag', { 'settle-avatar-me-tag--fake': isFakeMember(c.toOpenId) }]">{{ isFakeMember(c.toOpenId) ? '假' : '我' }}</text>
                 <image v-if="avatarFor(c.toOpenId)" :src="avatarFor(c.toOpenId)" mode="aspectFill"/>
                 <view v-else class="claim-avatar-fallback">{{ nameOf(c.toOpenId).slice(0, 1) }}</view>
               </view>
@@ -291,9 +295,12 @@ onLoad(async (query) => {
 .balance-avatar-wrap,.plan-avatar-wrap {width:60rpx;height:60rpx;}
 .claim-avatar-wrap {width:56rpx;height:56rpx;}
 .settle-avatar-wrap--self image {box-sizing:border-box;border:4rpx solid #2b6de8;}
+.settle-avatar-wrap--fake image {box-sizing:border-box;border:4rpx solid #e8544b;}
 .settle-avatar-me-tag {position:absolute;left:50%;top:-14rpx;z-index:2;transform:translateX(-50%);padding:2rpx 12rpx;border-radius:12rpx;background:#2b6de8;color:#fff;font-size:18rpx;font-weight:600;line-height:1.25;white-space:nowrap;}
+.settle-avatar-me-tag--fake {padding-left:20rpx;padding-right:20rpx;background:#e8544b;}
 .plan-avatar-wrap .plan-avatar,.claim-avatar-wrap image {display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;}
 .claim-pair .claim-avatar-wrap image {border:4rpx solid #fff;}
 .settle-avatar-wrap--self.claim-avatar-wrap image {border:4rpx solid #2b6de8;}
+.settle-avatar-wrap--fake.claim-avatar-wrap image {border:4rpx solid #e8544b;}
 .balance-avatar-wrap--self .balance-avatar {border:4rpx solid #2b6de8;}
 </style>

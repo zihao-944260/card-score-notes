@@ -15,7 +15,7 @@ export interface RoomState {
     openId: string
     nickName: string
     avatarUrl?: string
-    role: 'owner' | 'member'
+    role: 'owner' | 'member' | 'fake'
     seatNo: number
     lastSeenAt?: string
   }>

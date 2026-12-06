@@ -10,6 +10,7 @@ interface Member {
   openId: string
   nickName: string
   avatarUrl?: string
+  role?: string
 }
 
 interface Balance {
@@ -55,8 +56,8 @@ function netClass(netCent: number): string {
   <view class="balance-board">
     <view v-for="r in rows" :key="r.openId" class="balance-board__row">
       <text class="balance-board__rank" :class="{ 'balance-board__rank--top': r.rank === 1 }">{{ r.rank }}</text>
-      <view :class="['balance-board__avatar-wrap', { 'balance-board__avatar-wrap--self': r.openId === props.myOpenId }]">
-        <text v-if="r.openId === props.myOpenId" class="balance-board__me-tag">我</text>
+      <view :class="['balance-board__avatar-wrap', { 'balance-board__avatar-wrap--self': r.openId === props.myOpenId, 'balance-board__avatar-wrap--fake': r.member?.role === 'fake' }]">
+        <text v-if="r.member?.role === 'fake' || r.openId === props.myOpenId" :class="['balance-board__me-tag', { 'balance-board__me-tag--fake': r.member?.role === 'fake' }]">{{ r.member?.role === 'fake' ? '假' : '我' }}</text>
         <image v-if="r.avatarUrl" class="balance-board__avatar" :src="r.avatarUrl" mode="aspectFill" />
         <text v-else class="balance-board__avatar balance-board__avatar--fallback">{{ (r.name || '?').slice(0, 1) }}</text>
       </view>
@@ -93,7 +94,7 @@ function netClass(netCent: number): string {
 
 .balance-board__rank { width:36rpx;flex:none;margin-right:20rpx;text-align:center;font-size:24rpx;font-weight:700;color:#8a8f99; }
 .balance-board__rank--top { color:#2b6de8; }
-.balance-board__avatar-wrap {position:relative;width:60rpx;height:60rpx;flex:none;margin-right:20rpx;}.balance-board__avatar {width:60rpx;height:60rpx;border-radius:50%;object-fit:cover;}.balance-board__avatar-wrap--self .balance-board__avatar {box-sizing:border-box;border:4rpx solid #2b6de8;}.balance-board__me-tag {position:absolute;left:50%;top:-14rpx;z-index:2;transform:translateX(-50%);padding:2rpx 12rpx;border-radius:12rpx;background:#2b6de8;color:#fff;font-size:18rpx;font-weight:600;white-space:nowrap;}
+.balance-board__avatar-wrap {position:relative;width:60rpx;height:60rpx;flex:none;margin-right:20rpx;}.balance-board__avatar {width:60rpx;height:60rpx;border-radius:50%;object-fit:cover;}.balance-board__avatar-wrap--self .balance-board__avatar {box-sizing:border-box;border:4rpx solid #2b6de8;}.balance-board__avatar-wrap--fake .balance-board__avatar {box-sizing:border-box;border:4rpx solid #e8544b;}.balance-board__me-tag {position:absolute;left:50%;top:-14rpx;z-index:2;transform:translateX(-50%);padding:2rpx 12rpx;border-radius:12rpx;background:#2b6de8;color:#fff;font-size:18rpx;font-weight:600;white-space:nowrap;}.balance-board__me-tag--fake {padding-left:20rpx;padding-right:20rpx;background:#e8544b;}
 .balance-board__avatar--fallback { display:flex;align-items:center;justify-content:center;background:#eaf1fe;color:#2b6de8;font-size:24rpx;font-weight:600; }
 .balance-board__person {display:flex;align-items:center;gap:0;flex:0 1 auto;min-width:0;max-width:55%;}
 

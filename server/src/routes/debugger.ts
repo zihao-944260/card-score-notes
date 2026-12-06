@@ -1,0 +1,79 @@
+/**
+ * 开发调试接口。
+ * 仅在非 production 环境开放，并且只允许房主向自己的房间注入假成员。
+ */
+import { Router } from 'express'
+import { randomUUID } from 'crypto'
+import { authMiddleware, getOpenId } from '../auth/middleware'
+import { getPrisma } from '../db/prisma'
+import { broadcastToRoom } from '../ws/roomChannel'
+
+export const debuggerRouter = Router()
+
+const FAKE_AVATARS = [
+  '/static/design/avatar-a.png',
+  '/static/design/avatar-b.png',
+  '/static/design/avatar-c.png',
+  '/static/design/avatar-d.png',
+  '/static/design/avatar-e.png',
+  '/static/design/avatar-f.png',
+  '/static/design/avatar-g.png',
+  '/static/design/avatar-h.png'
+]
+
+debuggerRouter.post('/rooms/:code/fake-users', authMiddleware, async (req, res) => {
+  if (process.env.NODE_ENV === 'production') {
+    res.status(404).json({ code: 404, data: null, message: 'Not Found', serverTime: Date.now() })
+    return
+  }
+
+  const operatorOpenId = getOpenId(req)
+  const code = String(req.params.code || '').trim()
+  const nickName = typeof req.body?.nickname === 'string' ? req.body.nickname.trim() : ''
+  const openId = randomUUID()
+  const avatarUrl = FAKE_AVATARS[Math.floor(Math.random() * FAKE_AVATARS.length)]
+  const prisma = getPrisma()
+
+  if (!/^\d{4}$/.test(code)) {
+    res.status(400).json({ code: 400, data: null, message: '房间号必须是 4 位数字', serverTime: Date.now() })
+    return
+  }
+  if (!nickName || nickName.length > 30) {
+    res.status(400).json({ code: 400, data: null, message: '昵称不能为空且最多 30 个字符', serverTime: Date.now() })
+    return
+  }
+
+  try {
+    const room = await prisma.cardRoom.findUnique({ where: { code } })
+    if (!room) {
+      res.status(404).json({ code: 6001, data: null, message: '房间不存在', serverTime: Date.now() })
+      return
+    }
+    if (room.ownerOpenId !== operatorOpenId) {
+      res.status(403).json({ code: 6004, data: null, message: '仅房主可注入假用户', serverTime: Date.now() })
+      return
+    }
+    if (room.status === 'archived') {
+      res.status(400).json({ code: 6008, data: null, message: '房间已归档', serverTime: Date.now() })
+      return
+    }
+
+    const memberCount = await prisma.cardMember.count({ where: { roomId: room.id } })
+    if (memberCount >= room.memberLimit) {
+      res.status(400).json({ code: 6002, data: null, message: '房间已满员', serverTime: Date.now() })
+      return
+    }
+
+    const member = await prisma.$transaction(async (tx) => {
+      const created = await tx.cardMember.create({ data: { roomId: room.id, openId, nickName, avatarUrl, role: 'fake', seatNo: memberCount + 1 } })
+      const updatedRoom = await tx.cardRoom.update({ where: { id: room.id }, data: { stateVersion: { increment: 1 } } })
+      return { created, stateVersion: updatedRoom.stateVersion }
+    })
+
+    broadcastToRoom(room.id, 'member.joined', { openId, nickName, avatarUrl, seatNo: member.created.seatNo, stateVersion: member.stateVersion })
+    res.json({ code: 0, data: { roomId: room.id, code: room.code, openId, nickName, avatarUrl, seatNo: member.created.seatNo, stateVersion: member.stateVersion }, serverTime: Date.now() })
+  } catch {
+    res.status(500).json({ code: 500, data: null, message: '注入假用户失败', serverTime: Date.now() })
+  }
+})
+

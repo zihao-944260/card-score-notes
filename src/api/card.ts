@@ -57,6 +57,24 @@ export function joinRoom(data: JoinRoomReq): Promise<JoinRoomRes> {
   return post<JoinRoomRes>('/rooms/join', { ...currentProfile(), ...data })
 }
 
+export interface InjectFakeUserReq {
+  nickname: string
+}
+
+export interface InjectFakeUserRes {
+  roomId: string
+  code: string
+  openId: string
+  nickName: string
+  avatarUrl: string
+  seatNo: number
+  stateVersion: number
+}
+
+export function injectFakeUser(roomCode: string, data: InjectFakeUserReq): Promise<InjectFakeUserRes> {
+  return post<InjectFakeUserRes>(`/debugger/rooms/${encodeURIComponent(roomCode)}/fake-users`, data)
+}
+
 export function updateMyProfile(profile: LocalProfile): Promise<LocalProfile> {
   return post<LocalProfile>('/stats/me/profile', profile)
 }

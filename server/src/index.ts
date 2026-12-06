@@ -17,6 +17,7 @@ import { claimRouter } from './routes/claims'
 import { settleRouter } from './routes/settle'
 import { statsRouter } from './routes/stats'
 import { qrcodeRouter } from './routes/qrcode'
+import { debuggerRouter } from './routes/debugger'
 import { init as initRoomChannel, closeAll as closeAllRoomChannel } from './ws/roomChannel'
 import { disconnectPrisma } from './db/prisma'
 import { scheduleDailyQrcodeCleanup } from './wechat/wxacode'
@@ -35,6 +36,7 @@ app.use('/api/rooms', claimRouter)
 app.use('/api/rooms', settleRouter)
 app.use('/api/rooms', qrcodeRouter)
 app.use('/api/stats', statsRouter)
+app.use('/api/debugger', debuggerRouter)
 
 // 健康检查
 app.get('/api/health', (_req, res) => {
