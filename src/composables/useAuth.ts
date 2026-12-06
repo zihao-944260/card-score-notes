@@ -18,7 +18,7 @@ function getCode(): Promise<string> {
         if (res.code) resolve(res.code)
         else reject(new Error('uni.login 未返回 code'))
       },
-      fail: (err) => reject(new Error(err.errMsg || 'uni.login 失败'))
+      fail: (err) => reject(new Error(err.errMsg || 'uni.login 失败')),
     })
   })
 }

@@ -71,7 +71,10 @@ export interface InjectFakeUserRes {
   stateVersion: number
 }
 
-export function injectFakeUser(roomCode: string, data: InjectFakeUserReq): Promise<InjectFakeUserRes> {
+export function injectFakeUser(
+  roomCode: string,
+  data: InjectFakeUserReq,
+): Promise<InjectFakeUserRes> {
   return post<InjectFakeUserRes>(`/debugger/rooms/${encodeURIComponent(roomCode)}/fake-users`, data)
 }
 
@@ -100,14 +103,17 @@ export interface RoomStateRes {
   lastClaimSeq: number
 }
 
-export function setRoomConversionRate(roomId: string, conversionRate: number): Promise<{ conversionRate: number; conversionRateLocked: boolean; stateVersion: number }> {
+export function setRoomConversionRate(
+  roomId: string,
+  conversionRate: number,
+): Promise<{ conversionRate: number; conversionRateLocked: boolean; stateVersion: number }> {
   return post(`/rooms/${roomId}/conversion-rate`, { conversionRate })
 }
 
 export function getRoomState(
   roomId: string,
   sinceVersion?: number,
-  silent = false
+  silent = false,
 ): Promise<RoomStateRes> {
   const params: Record<string, string> = {}
   if (sinceVersion !== undefined) params['sinceVersion'] = String(sinceVersion)
@@ -156,7 +162,11 @@ export interface ListClaimsRes {
 }
 
 export function listClaims(roomId: string, page = 1, pageSize = 20): Promise<ListClaimsRes> {
-  return get<ListClaimsRes>(`/rooms/${roomId}/claims`, {}, { page: String(page), pageSize: String(pageSize) })
+  return get<ListClaimsRes>(
+    `/rooms/${roomId}/claims`,
+    {},
+    { page: String(page), pageSize: String(pageSize) },
+  )
 }
 
 // ─── 结算 ─────────────────────────────────────────────────
@@ -228,20 +238,20 @@ export function getMyStats(page = 1): Promise<MyStatsRes> {
 }
 
 export interface MyRoomItem {
-    roomId: string
-    code: string
-    title: string
-    status: string
-    round: number
-    myNetCent: number
-    ownerOpenId: string
-    members: Array<{
-      openId: string
-      nickName: string
-      avatarUrl?: string
-      role: string
-      seatNo: number
-    }>
+  roomId: string
+  code: string
+  title: string
+  status: string
+  round: number
+  myNetCent: number
+  ownerOpenId: string
+  members: Array<{
+    openId: string
+    nickName: string
+    avatarUrl?: string
+    role: string
+    seatNo: number
+  }>
 }
 
 export interface MyRoomsPage {

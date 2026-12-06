@@ -16,19 +16,19 @@ services:
       MYSQL_USER: carduser
       MYSQL_PASSWORD: cardpass
     ports:
-      - "3306:3306"
+      - '3306:3306'
     volumes:
       - dbdata:/var/lib/mysql
       # 挂载迁移 SQL 让容器初始化后自动建表（可选，也可手动 prisma migrate）
       - ./prisma/migrations:/docker-entrypoint-initdb.d
     command: --default-authentication-plugin=mysql_native_password
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-ppassword"]
+      test: ['CMD', 'mysqladmin', 'ping', '-h', 'localhost', '-u', 'root', '-ppassword']
       interval: 5s
       timeout: 3s
       retries: 10
 
-  # 服务（可选，开发期通常本地 npm run dev）
+  # 服务（可选，开发期通常本地 yarn dev）
   server:
     build: .
     container_name: card-score-notes-server
@@ -40,12 +40,12 @@ services:
       NODE_ENV: production
       DATABASE_URL: mysql://carduser:cardpass@db:3306/card_score_notes
       JWT_SECRET: dev-secret-change-in-production
-      WX_APPID: ""
-      WX_SECRET: ""
-      BASE_URL: ""
+      WX_APPID: ''
+      WX_SECRET: ''
+      BASE_URL: ''
       WS_URL: ws://localhost:3000
     ports:
-      - "3000:3000"
+      - '3000:3000'
     volumes:
       - ./public:/app/public
 

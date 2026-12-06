@@ -7,7 +7,7 @@ const props = withDefaults(
     variant?: 'primary' | 'secondary' | 'danger'
     disabled?: boolean
   }>(),
-  { variant: 'primary', disabled: false }
+  { variant: 'primary', disabled: false },
 )
 
 const emit = defineEmits<{ tap: [] }>()
@@ -20,11 +20,7 @@ function onTap(): void {
 
 <template>
   <view
-    :class="[
-      'base-button',
-      `base-button--${variant}`,
-      { 'base-button--disabled': disabled }
-    ]"
+    :class="['base-button', `base-button--${variant}`, { 'base-button--disabled': disabled }]"
     @tap="onTap"
   >
     <slot />

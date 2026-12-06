@@ -21,19 +21,26 @@ async function getAccessToken(): Promise<string> {
   }
 
   const url = `https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=${encodeURIComponent(
-    WX_APPID
+    WX_APPID,
   )}&secret=${encodeURIComponent(WX_SECRET)}`
 
   const resp = await fetch(url)
-  const data = (await resp.json()) as { access_token?: string; expires_in?: number; errcode?: number; errmsg?: string }
+  const data = (await resp.json()) as {
+    access_token?: string
+    expires_in?: number
+    errcode?: number
+    errmsg?: string
+  }
 
   if (!data.access_token) {
-    throw new Error(`获取 access_token 失败${data.errcode ? ` (${data.errcode}: ${data.errmsg || '未知错误'})` : ''}`)
+    throw new Error(
+      `获取 access_token 失败${data.errcode ? ` (${data.errcode}: ${data.errmsg || '未知错误'})` : ''}`,
+    )
   }
 
   cachedToken = {
     token: data.access_token,
-    expiresAt: Date.now() + (data.expires_in || 7200) * 1000
+    expiresAt: Date.now() + (data.expires_in || 7200) * 1000,
   }
 
   return cachedToken.token
@@ -67,7 +74,7 @@ function resultForFile(roomId: string, requestBaseUrl: string): QrcodeResult {
   const baseUrl = (process.env.BASE_URL || requestBaseUrl).replace(/\/$/, '')
   return {
     imageUrl: `${baseUrl}/public/qrcodes/room-${roomId}.png`,
-    expiresAt: new Date(stat.mtimeMs + QR_CODE_TTL_MS).toISOString()
+    expiresAt: new Date(stat.mtimeMs + QR_CODE_TTL_MS).toISOString(),
   }
 }
 
@@ -77,7 +84,11 @@ function resultForFile(roomId: string, requestBaseUrl: string): QrcodeResult {
  * @param scene 4 位房号
  * @returns 图片访问地址 + 过期时间
  */
-export async function getQrcode(roomId: string, scene: string, requestBaseUrl: string): Promise<QrcodeResult> {
+export async function getQrcode(
+  roomId: string,
+  scene: string,
+  requestBaseUrl: string,
+): Promise<QrcodeResult> {
   ensureQrcodeDir()
   if (fs.existsSync(qrcodePath(roomId))) return resultForFile(roomId, requestBaseUrl)
 
@@ -93,7 +104,11 @@ export async function getQrcode(roomId: string, scene: string, requestBaseUrl: s
   }
 }
 
-async function generateQrcode(roomId: string, scene: string, requestBaseUrl: string): Promise<QrcodeResult> {
+async function generateQrcode(
+  roomId: string,
+  scene: string,
+  requestBaseUrl: string,
+): Promise<QrcodeResult> {
   const token = await getAccessToken()
   const url = `https://api.weixin.qq.com/wxa/getwxacodeunlimit?access_token=${token}`
 
@@ -101,13 +116,13 @@ async function generateQrcode(roomId: string, scene: string, requestBaseUrl: str
     scene,
     page: 'pages/scan/index',
     check_path: false,
-    env_version: process.env.NODE_ENV === 'production' ? 'release' : 'trial'
+    env_version: process.env.NODE_ENV === 'production' ? 'release' : 'trial',
   }
 
   const resp = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
+    body: JSON.stringify(body),
   })
 
   const buf = Buffer.from(await resp.arrayBuffer())
@@ -117,7 +132,9 @@ async function generateQrcode(roomId: string, scene: string, requestBaseUrl: str
     try {
       const data = JSON.parse(responseText) as { errcode?: number; errmsg?: string }
       if (typeof data.errcode === 'number') {
-        throw new Error(`微信小程序码接口失败（${data.errcode}）：${data.errmsg || '未提供错误说明'}`)
+        throw new Error(
+          `微信小程序码接口失败（${data.errcode}）：${data.errmsg || '未提供错误说明'}`,
+        )
       }
     } catch (err) {
       if (err instanceof Error && err.message.startsWith('微信小程序码接口失败')) throw err
@@ -136,7 +153,7 @@ async function generateQrcode(roomId: string, scene: string, requestBaseUrl: str
 
   return {
     imageUrl: `${baseUrl}/public/qrcodes/${fileName}`,
-    expiresAt
+    expiresAt,
   }
 }
 

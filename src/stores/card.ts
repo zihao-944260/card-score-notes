@@ -52,7 +52,7 @@ export const DEFAULT_SETTINGS: RoomSettings = {
   transferVoice: false,
   transferVibrate: true,
   conversionRate: 1,
-  conversionRateLocked: false
+  conversionRateLocked: false,
 }
 
 export const useCardStore = defineStore('card', () => {
@@ -83,8 +83,11 @@ export const useCardStore = defineStore('card', () => {
           transferReminder: parsed.transferReminder ?? DEFAULT_SETTINGS.transferReminder,
           transferVoice: false,
           transferVibrate: parsed.transferVibrate ?? DEFAULT_SETTINGS.transferVibrate,
-          conversionRate: Number.isInteger(parsed.conversionRate) && Number(parsed.conversionRate) > 0 ? Number(parsed.conversionRate) : DEFAULT_SETTINGS.conversionRate,
-          conversionRateLocked: parsed.conversionRateLocked === true
+          conversionRate:
+            Number.isInteger(parsed.conversionRate) && Number(parsed.conversionRate) > 0
+              ? Number(parsed.conversionRate)
+              : DEFAULT_SETTINGS.conversionRate,
+          conversionRateLocked: parsed.conversionRateLocked === true,
         }
       }
     } catch {
@@ -131,6 +134,6 @@ export const useCardStore = defineStore('card', () => {
     getToken,
     saveSettings,
     updateSettings,
-    clearUnreadTransfers
+    clearUnreadTransfers,
   }
 })

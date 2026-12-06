@@ -41,7 +41,11 @@ $color-mask: var(--d-mask, rgba(0, 0, 0, 0.45));
 // 阴影
 $shadow-card: var(--d-shadow-card, 0 4rpx 16rpx rgba(0, 0, 0, 0.04));
 $shadow-popup: var(--d-shadow-popup, 0 -4rpx 24rpx rgba(0, 0, 0, 0.06));
-$shadow-tabbar: var(--d-shadow-tabbar, 0 2rpx 6rpx rgba(26, 29, 36, 0.06), 0 12rpx 32rpx rgba(26, 29, 36, 0.2));
+$shadow-tabbar: var(
+  --d-shadow-tabbar,
+  0 2rpx 6rpx rgba(26, 29, 36, 0.06),
+  0 12rpx 32rpx rgba(26, 29, 36, 0.2)
+);
 
 // ─── playful 风格扩展（照 mockup）──────────────────────────
 // accent 色

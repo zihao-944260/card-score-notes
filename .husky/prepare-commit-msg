@@ -1,0 +1,13 @@
+# Explicit messages, merge/rebase and non-interactive clients keep their normal flow.
+case "$2" in
+  ""|template) ;;
+  *) exit 0 ;;
+esac
+[ -n "$CZ_INTERACTIVE" ] && exit 0
+[ -t 2 ] || exit 0
+# Git may redirect hook stdin even when launched from a terminal.
+( : < /dev/tty ) 2>/dev/null || exit 0
+[ -d "$(git rev-parse --git-path rebase-merge)" ] && exit 0
+[ -d "$(git rev-parse --git-path rebase-apply)" ] && exit 0
+exec < /dev/tty > /dev/tty
+node node_modules/commitizen/bin/git-cz --hook

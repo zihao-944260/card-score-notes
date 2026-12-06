@@ -21,7 +21,7 @@ type IconName =
 type IconTone = 'default' | 'white' | 'muted' | 'primary' | 'green' | 'gray'
 
 const props = withDefaults(defineProps<{ name: IconName; tone?: IconTone }>(), {
-  tone: 'default'
+  tone: 'default',
 })
 
 const fileMap: Record<IconName, string> = {
@@ -37,7 +37,7 @@ const fileMap: Record<IconName, string> = {
   settings: 'settings',
   feedback: 'feedback',
   info: 'info',
-  spade: 'spade'
+  spade: 'spade',
 }
 
 const src = `/static/icons/${fileMap[props.name]}-${props.tone}.svg`
@@ -48,5 +48,10 @@ const src = `/static/icons/${fileMap[props.name]}-${props.tone}.svg`
 </template>
 
 <style lang="scss" scoped>
-.base-icon { width: 1em; height: 1em; display: block; flex: none; }
+.base-icon {
+  width: 1em;
+  height: 1em;
+  display: block;
+  flex: none;
+}
 </style>

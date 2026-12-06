@@ -137,7 +137,7 @@ export function minimizeTransfers(balances: Balance[]): Transfer[] {
     transfers.push({
       from: d.openId,
       to: c.openId,
-      amountCent: amount
+      amountCent: amount,
     })
 
     c.remaining -= amount
@@ -163,10 +163,7 @@ export function minimizeTransfers(balances: Balance[]): Transfer[] {
  * 注意：分数模式下，score 是带符号整数（正 = 赢，负 = 输，0 = 平），
  * 零和不变量：Σ score × unitCent === 0（前提 Σ score === 0）。
  */
-export function splitScores(
-  scores: Record<string, number>,
-  unitCent: number
-): Transfer[] {
+export function splitScores(scores: Record<string, number>, unitCent: number): Transfer[] {
   // 分数 → 整数分（四舍五入 + 余数补平）
   const centMap = roundScoresToCents(scores, unitCent)
 
@@ -194,7 +191,7 @@ export function splitScores(
  */
 export function roundScoresToCents(
   scores: Record<string, number>,
-  unitCent: number
+  unitCent: number,
 ): Record<string, number> {
   const keys = Object.keys(scores)
   if (keys.length === 0) return {}

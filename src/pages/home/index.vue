@@ -23,7 +23,13 @@ interface MyRoomItem {
   round: number
   myNetCent: number
   ownerOpenId: string
-  members: Array<{ openId: string; avatarUrl?: string; nickName: string; role: string; seatNo: number }>
+  members: Array<{
+    openId: string
+    avatarUrl?: string
+    nickName: string
+    role: string
+    seatNo: number
+  }>
 }
 
 const { vars } = useThemeVars()
@@ -42,16 +48,19 @@ const keyboardHeight = ref(0)
 const joinOverlayStyle = computed(() => ({ bottom: `${Math.max(0, keyboardHeight.value - 8)}px` }))
 const myRooms = ref<MyRoomItem[]>([])
 const activeRooms = computed(() => myRooms.value.filter((r) => r.status === 'active'))
-const displayRooms = computed(() => [...myRooms.value].sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active')))
+const displayRooms = computed(() =>
+  [...myRooms.value].sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active')),
+)
 const debugTapCount = ref(0)
 let debugTapTimer: ReturnType<typeof setTimeout> | undefined
 
 function isDebugEnvironment(): boolean {
   try {
-    const envVersion = typeof wx === 'undefined'
-      ? undefined
-      : wx.getAccountInfoSync().miniProgram.envVersion
-    return envVersion === 'develop' || envVersion === 'trial' || process.env.NODE_ENV === 'development'
+    const envVersion =
+      typeof wx === 'undefined' ? undefined : wx.getAccountInfoSync().miniProgram.envVersion
+    return (
+      envVersion === 'develop' || envVersion === 'trial' || process.env.NODE_ENV === 'development'
+    )
   } catch {
     return process.env.NODE_ENV === 'development'
   }
@@ -110,9 +119,10 @@ function goRoom(roomId: string): void {
 }
 
 function openRoomCard(room: MyRoomItem): void {
-  const url = room.status === 'active'
-    ? `/pages/room/index?roomId=${room.roomId}`
-    : `/pages/stats/detail/index?roomId=${room.roomId}`
+  const url =
+    room.status === 'active'
+      ? `/pages/room/index?roomId=${room.roomId}`
+      : `/pages/stats/detail/index?roomId=${room.roomId}`
   uni.navigateTo({ url })
 }
 
@@ -167,7 +177,11 @@ async function onScan(): Promise<void> {
         // 兼容小程序码 scene 房号，以及旧版 roomId 二维码。
         const sceneMatch = raw.match(/[?&]scene=([^&]+)/)
         let scene = sceneMatch?.[1] || raw.trim()
-        try { scene = decodeURIComponent(scene) } catch { /* 保留原始 scene */ }
+        try {
+          scene = decodeURIComponent(scene)
+        } catch {
+          /* 保留原始 scene */
+        }
         const code = scene.match(/(?:^|&)code=(\d{4})(?:&|$)/)?.[1] || scene.match(/^\d{4}$/)?.[0]
         const roomIdMatch = raw.match(/roomId=([A-Za-z0-9]+)/)
         if (!code && !roomIdMatch) {
@@ -179,7 +193,7 @@ async function onScan(): Promise<void> {
       } catch {
         // toast 已处理
       }
-    }
+    },
   })
 }
 
@@ -187,7 +201,9 @@ function handleShareEntry(query?: Record<string, string | undefined>): void {
   // 分享卡片进入：invCode
   const inv = query?.invCode
   if (inv) {
-    joinRoom({ invCode: inv }).then((r) => goRoom(r.roomId)).catch(() => {})
+    joinRoom({ invCode: inv })
+      .then((r) => goRoom(r.roomId))
+      .catch(() => {})
   }
 }
 
@@ -217,58 +233,152 @@ onShow(async () => {
 
     <scroll-view class="home-scroll" scroll-y :show-scrollbar="false">
       <view class="home-content">
-    <view class="home-fixed">
-        <view class="hero">
-          <view class="hero-copy">
-            <text class="hero-title" @tap="onHeroTitleTap">开一桌，</text>
-            <text class="hero-title"><text class="hero-mark">每一分都算清</text>。</text>
-            <text class="hero-sub">进房间，点头像记分</text>
-            <text class="hero-sub">散场一键算清谁给谁</text>
+        <view class="home-fixed">
+          <view class="hero">
+            <view class="hero-copy">
+              <text class="hero-title" @tap="onHeroTitleTap">开一桌，</text>
+              <text class="hero-title"><text class="hero-mark">每一分都算清</text>。</text>
+              <text class="hero-sub">进房间，点头像记分</text>
+              <text class="hero-sub">散场一键算清谁给谁</text>
+            </view>
+            <view class="hero-art">
+              <image
+                class="hero-illustration"
+                src="https://img.cdn1.vip/i/6b14cb07d28f5_1796524807.webp"
+                mode="aspectFit"
+              />
+              <!-- <view class="hero-net"><text>我的净额</text><text class="hero-net-value">{{ scoreLabel(activeRooms[0]?.myNetCent ?? 0) }}</text></view> -->
+              <view class="hero-live"><text>进入房间后与牌友实时记分</text></view>
+            </view>
           </view>
-          <view class="hero-art">
-            <image class="hero-illustration" src="https://img.cdn1.vip/i/6b14cb07d28f5_1796524807.webp" mode="aspectFit" />
-            <!-- <view class="hero-net"><text>我的净额</text><text class="hero-net-value">{{ scoreLabel(activeRooms[0]?.myNetCent ?? 0) }}</text></view> -->
-            <view class="hero-live"><text>进入房间后与牌友实时记分</text></view>
+
+          <view class="create-room" @tap="onCreateRoom">
+            <view class="create-plus"><BaseIcon name="plus" tone="primary" /></view>
+            <view class="create-copy"
+              ><text class="create-title">{{ busy ? '创建中…' : '开房间' }}</text
+              ><text class="create-sub">生成 4 位房号，发给朋友</text></view
+            >
+            <view class="create-arrow"><BaseIcon name="arrow-right" tone="white" /></view>
+          </view>
+
+          <view class="join-room card">
+            <view class="join-icon"><BaseIcon name="room" tone="primary" /></view>
+            <view class="join-label"
+              ><text class="join-title">加入房间</text
+              ><text class="join-sub-input">输入 4 位房号</text></view
+            >
+            <view class="scan-button" @tap="onScan"><BaseIcon name="scan" /></view>
+            <view class="join-button" @tap="openJoinModal"
+              ><text>进房</text><BaseIcon name="arrow-right" tone="white"
+            /></view>
           </view>
         </view>
 
-        <view class="create-room" @tap="onCreateRoom">
-          <view class="create-plus"><BaseIcon name="plus" tone="primary" /></view>
-          <view class="create-copy"><text class="create-title">{{ busy ? '创建中…' : '开房间' }}</text><text class="create-sub">生成 4 位房号，发给朋友</text></view>
-          <view class="create-arrow"><BaseIcon name="arrow-right" tone="white" /></view>
-        </view>
-
-        <view class="join-room card">
-          <view class="join-icon"><BaseIcon name="room" tone="primary" /></view>
-          <view class="join-label"><text class="join-title">加入房间</text><text class="join-sub-input">输入 4 位房号</text></view>
-          <view class="scan-button" @tap="onScan"><BaseIcon name="scan" /></view>
-          <view class="join-button" @tap="openJoinModal"><text>进房</text><BaseIcon name="arrow-right" tone="white" /></view>
-        </view>
-
-    </view>
-
-    <view class="home-rooms">
-      <view class="section-head"><text>进行中的房间</text><text class="room-count">共 <text class="bold">{{ activeRooms.length }}</text> 个</text></view>
-      <view class="home-room-list">
-          <view v-if="myRooms.length === 0" class="room-empty card"><text>还没有房间，开一局吧</text></view>
-          <open-container v-for="(r, i) in displayRooms" :key="r.roomId" class="room-open-container" closed-color="#ffffff" :closed-elevation="2" :closed-border-radius="24" open-color="#f5f6f8" :open-elevation="0" :open-border-radius="0" transition-type="fade" :transition-duration="300" @tap="openRoomCard(r)">
-          <view class="room-card card">
-            <view class="playing-card" :class="i % 2 ? 'red' : ''"><text>{{ i % 2 ? 'Q' : 'A' }}</text><text>{{ i % 2 ? '♦' : '♠' }}</text><text class="bold">{{ i % 2 ? '♦' : '♠' }}</text></view>
-            <view class="room-main"><view class="room-title-line"><text class="room-title">{{ r.title }}</text><text :class="['badge', r.status === 'active' ? 'live' : 'done']">{{ r.status === 'active' ? '进行中' : '已结算' }}</text></view><view class="room-meta"><text>{{ r.code }}{{ r.status === 'active' ? '' : ` · 共 ${r.round} 局` }}</text><view class="room-members-stack"><view v-for="member in (r.members || [])" :key="member.openId" class="room-member-fallback">{{ (member.nickName || '?').slice(0, 1) }}</view></view></view></view>
-            <view class="room-score"><text :class="['room-net', r.myNetCent > 0 ? 'pos' : r.myNetCent < 0 ? 'neg' : 'zero']">{{ scoreLabel(r.myNetCent) }}</text><text class="room-score-cap">{{ r.status === 'active' ? '我的净额' : '已结清' }}</text></view><BaseIcon class="chevron" name="chevron-right" tone="muted" />
+        <view class="home-rooms">
+          <view class="section-head"
+            ><text>进行中的房间</text
+            ><text class="room-count"
+              >共 <text class="bold">{{ activeRooms.length }}</text> 个</text
+            ></view
+          >
+          <view class="home-room-list">
+            <view v-if="myRooms.length === 0" class="room-empty card"
+              ><text>还没有房间，开一局吧</text></view
+            >
+            <open-container
+              v-for="(r, i) in displayRooms"
+              :key="r.roomId"
+              class="room-open-container"
+              closed-color="#ffffff"
+              :closed-elevation="2"
+              :closed-border-radius="24"
+              open-color="#f5f6f8"
+              :open-elevation="0"
+              :open-border-radius="0"
+              transition-type="fade"
+              :transition-duration="300"
+              @tap="openRoomCard(r)"
+            >
+              <view class="room-card card">
+                <view class="playing-card" :class="i % 2 ? 'red' : ''"
+                  ><text>{{ i % 2 ? 'Q' : 'A' }}</text
+                  ><text>{{ i % 2 ? '♦' : '♠' }}</text
+                  ><text class="bold">{{ i % 2 ? '♦' : '♠' }}</text></view
+                >
+                <view class="room-main"
+                  ><view class="room-title-line"
+                    ><text class="room-title">{{ r.title }}</text
+                    ><text :class="['badge', r.status === 'active' ? 'live' : 'done']">{{
+                      r.status === 'active' ? '进行中' : '已结算'
+                    }}</text></view
+                  ><view class="room-meta"
+                    ><text
+                      >{{ r.code }}{{ r.status === 'active' ? '' : ` · 共 ${r.round} 局` }}</text
+                    ><view class="room-members-stack"
+                      ><view
+                        v-for="member in r.members || []"
+                        :key="member.openId"
+                        class="room-member-fallback"
+                        >{{ (member.nickName || '?').slice(0, 1) }}</view
+                      ></view
+                    ></view
+                  ></view
+                >
+                <view class="room-score"
+                  ><text
+                    :class="[
+                      'room-net',
+                      r.myNetCent > 0 ? 'pos' : r.myNetCent < 0 ? 'neg' : 'zero',
+                    ]"
+                    >{{ scoreLabel(r.myNetCent) }}</text
+                  ><text class="room-score-cap">{{
+                    r.status === 'active' ? '我的净额' : '已结清'
+                  }}</text></view
+                ><BaseIcon class="chevron" name="chevron-right" tone="muted" />
+              </view>
+            </open-container>
           </view>
-          </open-container>
-      </view>
-    </view>
-    <view class="home-foot">ⓘ　仅作记账 · 不涉及真实资金</view>
-    <view class="home-tabbar-space" />
+        </view>
+        <view class="home-foot">ⓘ　仅作记账 · 不涉及真实资金</view>
+        <view class="home-tabbar-space" />
       </view>
     </scroll-view>
 
     <!-- 悬浮底部导航，沿用现有组件 -->
     <BaseTabBar active="home" />
-    <view v-if="joinVisible" class="join-overlay" :style="joinOverlayStyle" @tap.self="closeJoinModal">
-      <view class="join-sheet" @tap.stop><view class="join-grabber"/><view class="join-sheet-close" @tap.stop="closeJoinModal">×</view><text class="join-sheet-title">加入房间</text><text class="join-sheet-desc">输入朋友分享的 4 位房间号</text><view class="join-digits"><view v-for="i in 4" :key="i" :class="['join-digit', { active: codeInput.length === i - 1 && joinInputFocused }]"><text>{{ codeInput[i - 1] || '' }}</text></view><input v-model="codeInput" class="join-hidden-input" type="number" maxlength="4" :adjust-position="false" :focus="joinInputFocused" @focus="joinInputFocused = true" @input="joinInputFocused = true"/></view><text class="join-sheet-hint">房间号由 4 位数字组成</text><view :class="['join-submit', { enabled: codeInput.length === 4 }]" @tap.stop="onJoinByCode">加入房间　→</view></view>
+    <view
+      v-if="joinVisible"
+      class="join-overlay"
+      :style="joinOverlayStyle"
+      @tap.self="closeJoinModal"
+    >
+      <view class="join-sheet" @tap.stop
+        ><view class="join-grabber" /><view class="join-sheet-close" @tap.stop="closeJoinModal"
+          >×</view
+        ><text class="join-sheet-title">加入房间</text
+        ><text class="join-sheet-desc">输入朋友分享的 4 位房间号</text
+        ><view class="join-digits"
+          ><view
+            v-for="i in 4"
+            :key="i"
+            :class="['join-digit', { active: codeInput.length === i - 1 && joinInputFocused }]"
+            ><text>{{ codeInput[i - 1] || '' }}</text></view
+          ><input
+            v-model="codeInput"
+            class="join-hidden-input"
+            type="number"
+            maxlength="4"
+            :adjust-position="false"
+            :focus="joinInputFocused"
+            @focus="joinInputFocused = true"
+            @input="joinInputFocused = true" /></view
+        ><text class="join-sheet-hint">房间号由 4 位数字组成</text
+        ><view
+          :class="['join-submit', { enabled: codeInput.length === 4 }]"
+          @tap.stop="onJoinByCode"
+          >加入房间　→</view
+        ></view
+      >
     </view>
   </view>
 </template>
@@ -464,89 +574,721 @@ onShow(async () => {
   height: calc(#{$tabbar-height} + #{$tabbar-bottom-gap});
 }
 
-.home-page { background: $color-bg-page; }
-.home-page__hero { display:flex; align-items:center; justify-content:space-between; padding: 8rpx 4rpx 24rpx; }
-.home-page__hero-copy { flex:1; min-width:0; padding-right:8rpx; }
-.home-page__hero-title { display:block; font-size:42rpx; line-height:1.35; font-weight:800; color:$color-text-1; }
-.home-page__hero-mark { color:$color-primary; }
-.home-page__hero-sub { display:block; margin-top:14rpx; font-size:$font-xs; line-height:1.6; color:$color-text-2; }
-.home-page__hero-art { flex:none; width:240rpx; height:240rpx; border-radius:50%; background:#fff; box-shadow:0 12rpx 36rpx rgba(43,109,232,.14); }
-.home-page__cta { margin-bottom:20rpx; }
-.home-page__cta-card--primary { min-height:176rpx; padding:0 32rpx; background:linear-gradient(120deg,#2b6de8,#4a86f0); border-radius:40rpx; box-shadow:0 16rpx 44rpx rgba(43,109,232,.24); }
-.home-page__cta-title { font-size:40rpx; }
-.home-page__cta-emoji { font-size:82rpx; }
-.home-page__entry,.home-page__rooms,.home-page__settings { border-radius:32rpx; box-shadow:0 4rpx 16rpx rgba(26,29,36,.04); margin-bottom:20rpx; padding:28rpx; }
-.home-page__entry-title,.home-page__rooms-title { font-size:32rpx; font-weight:700; margin-bottom:20rpx; }
-.home-page__entry-btn { background:#2b6de8; box-shadow:none; min-height:72rpx; }
-.home-page__entry-btn--ghost { background:#fff; border:2rpx solid #ebedf2; }
-.home-page__entry-btn--ghost .home-page__entry-btn-text { color:#52586a; }
-.home-room-cell { background:#fff; border:1rpx solid #ebedf2; border-radius:24rpx; }
+.home-page {
+  background: $color-bg-page;
+}
+.home-page__hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8rpx 4rpx 24rpx;
+}
+.home-page__hero-copy {
+  flex: 1;
+  min-width: 0;
+  padding-right: 8rpx;
+}
+.home-page__hero-title {
+  display: block;
+  font-size: 42rpx;
+  line-height: 1.35;
+  font-weight: 800;
+  color: $color-text-1;
+}
+.home-page__hero-mark {
+  color: $color-primary;
+}
+.home-page__hero-sub {
+  display: block;
+  margin-top: 14rpx;
+  font-size: $font-xs;
+  line-height: 1.6;
+  color: $color-text-2;
+}
+.home-page__hero-art {
+  flex: none;
+  width: 240rpx;
+  height: 240rpx;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 12rpx 36rpx rgba(43, 109, 232, 0.14);
+}
+.home-page__cta {
+  margin-bottom: 20rpx;
+}
+.home-page__cta-card--primary {
+  min-height: 176rpx;
+  padding: 0 32rpx;
+  background: linear-gradient(120deg, #2b6de8, #4a86f0);
+  border-radius: 40rpx;
+  box-shadow: 0 16rpx 44rpx rgba(43, 109, 232, 0.24);
+}
+.home-page__cta-title {
+  font-size: 40rpx;
+}
+.home-page__cta-emoji {
+  font-size: 82rpx;
+}
+.home-page__entry,
+.home-page__rooms,
+.home-page__settings {
+  border-radius: 32rpx;
+  box-shadow: 0 4rpx 16rpx rgba(26, 29, 36, 0.04);
+  margin-bottom: 20rpx;
+  padding: 28rpx;
+}
+.home-page__entry-title,
+.home-page__rooms-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  margin-bottom: 20rpx;
+}
+.home-page__entry-btn {
+  background: #2b6de8;
+  box-shadow: none;
+  min-height: 72rpx;
+}
+.home-page__entry-btn--ghost {
+  background: #fff;
+  border: 2rpx solid #ebedf2;
+}
+.home-page__entry-btn--ghost .home-page__entry-btn-text {
+  color: #52586a;
+}
+.home-room-cell {
+  background: #fff;
+  border: 1rpx solid #ebedf2;
+  border-radius: 24rpx;
+}
 
-.home-scroll { flex:1; height:0; min-height:calc(100vh - 176rpx); }
-.home-content { padding:0 32rpx 24rpx; }
-.hero { position:relative; min-height:300rpx; display:block; padding:16rpx 8rpx 24rpx; }
-.hero-copy { position:relative; z-index:2; width:100%; box-sizing:border-box; padding-right:0; }
-.hero-title { display:block; font-size:50rpx; line-height:1.34; font-weight:800; letter-spacing:1rpx; color:#1a1d24; }
-.hero-mark { background:linear-gradient(to top,rgba(43,109,232,.3) 0 38%,transparent 38%); }
-.hero-sub { display:block; margin-top:14rpx; font-size:24rpx; line-height:1.6; color:#52586a; }
-.hero-sub + .hero-sub { margin-top:4rpx; }
-.hero-art { position:absolute; z-index:1; right:-80rpx; top:0; width:440rpx; height:280rpx; pointer-events:none; }
-.hero-illustration { position:absolute; left:-20rpx; top:-42rpx; width:450rpx; height:380rpx; }
-.hero-net { position:absolute;right:70rpx;top:-8rpx;padding:12rpx 20rpx;background:#1a1d24;color:#fff;border-radius:24rpx;font-size:26rpx;font-weight:700;box-shadow:0 12rpx 32rpx rgba(26,29,36,.18); }
-.hero-net text { display:block; }
-.hero-net text:first-child { font-size:18rpx;font-weight:400;opacity:.75; }
-.hero-net-value { color:#7af0b6; }
-.hero-live { position:absolute;left:-60rpx;bottom:5rpx;display:flex;align-items:center;gap:10rpx;padding:10rpx 20rpx 10rpx 12rpx;background:#fff;border-radius:999rpx;box-shadow:0 8rpx 28rpx rgba(26,29,36,.1);font-size:22rpx;color:#52586a;white-space:nowrap;transform:translateX(50%); }
-.hero-live .bold { color:#1a1d24; }
-.avatar-stack { display:flex;align-items:center; }
-.avatar-stack image { width:36rpx;height:36rpx;border:3rpx solid white;border-radius:50%;margin-left:-12rpx; }
-.avatar-stack image:first-child { margin-left:0; }
-.create-room { display:flex;align-items:center;gap:28rpx;height:176rpx;padding:0 36rpx;border-radius:40rpx;background:linear-gradient(120deg,#2b6de8,#4a86f0);color:#fff;box-shadow:0 16rpx 44rpx rgba(43,109,232,.28); }
-.create-plus { width:92rpx;height:92rpx;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;color:#2b6de8;font-size:60rpx;font-weight:300; }
-.create-copy { flex:1;display:flex;flex-direction:column; }
-.create-title { font-size:40rpx;font-weight:700;letter-spacing:1rpx; }
-.create-sub { margin-top:6rpx;font-size:24rpx;opacity:.84; }
-.create-arrow { width:64rpx;height:64rpx;border-radius:50%;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;font-size:36rpx; }
-.card { background:#fff;border-radius:40rpx;box-shadow:0 4rpx 16rpx rgba(0,0,0,.04); }
-.join-room { position:relative;display:flex;align-items:center;gap:20rpx;height:120rpx;margin-top:20rpx;padding:0 20rpx 0 28rpx;overflow:hidden; }
-.join-icon { width:68rpx;height:68rpx;flex:none;border-radius:20rpx;background:#eaf1fe;color:#2b6de8;display:flex;align-items:center;justify-content:center;font-size:40rpx; }
-.join-label { flex:1;min-width:0;display:flex;flex-direction:column;gap:2rpx; }
-.join-title { font-size:30rpx;font-weight:600;color:#1a1d24; }
-.join-sub-input { width:100%;height:34rpx;font-size:22rpx;color:#52586a;line-height:34rpx; }
-.scan-button,.join-button { flex:none;height:80rpx;border-radius:999rpx;display:flex;align-items:center;justify-content:center; }
-.scan-button { width:80rpx;background:#f2f3f5;color:#1a1d24;font-size:36rpx; }
-.join-button { width:120rpx;gap:8rpx;background:#2b6de8;color:#fff;font-size:26rpx;font-weight:600; }
-.join-button-arrow {font-size:28rpx;line-height:1;}
-.section { margin-top:36rpx; }
-.section-head { display:flex;align-items:baseline;justify-content:space-between;padding:12rpx 8rpx 24rpx;font-size:36rpx;font-weight:700;color:#1a1d24; }
-.room-count { font-size:22rpx;font-weight:400;color:#8a8f99; }.room-count .bold {color:#52586a;font-weight:600;}
-.room-open-container {display:block;margin-bottom:20rpx;}.room-card { display:flex;align-items:center;gap:20rpx;padding:24rpx;margin-bottom:0; }
-.playing-card { position:relative;flex:none;width:88rpx;height:88rpx;border:2rpx solid #1a1d24;border-radius:14rpx;color:#1a1d24;background:#fff;font-family:Georgia,serif;padding:6rpx 8rpx;box-shadow:0 4rpx 10rpx rgba(26,29,36,.1); }
-.playing-card.red { color:#e8544b;border-color:#e8544b; }.playing-card text:first-child {display:block;font-size:20rpx;font-weight:700;line-height:1;}.playing-card text:nth-child(2) {display:block;font-size:16rpx;line-height:1.1;}.playing-card .bold {position:absolute;right:8rpx;bottom:4rpx;font-size:28rpx;}
-.room-main { flex:1;min-width:0; }.room-title-line {display:flex;align-items:center;gap:14rpx;}.room-title {font-size:30rpx;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}.badge {display:inline-flex;align-items:center;gap:6rpx;padding:4rpx 16rpx;border-radius:12rpx;font-size:22rpx;white-space:nowrap;}.badge.live {background:#e9f7f0;color:#2bb673;}.badge.live:before {content:'';width:12rpx;height:12rpx;border-radius:50%;background:#2bb673;}.badge.done {background:#f2f3f5;color:#52586a;}
-.room-meta {display:flex;align-items:center;justify-content:space-between;gap:8rpx;margin-top:14rpx;font-size:22rpx;color:#8a8f99;}.room-members-stack {display:flex;align-items:center;flex:none;}.room-members-stack image {width:40rpx;height:40rpx;border:3rpx solid #fff;border-radius:50%;margin-left:-14rpx;}.room-members-stack image:first-child {margin-left:0;}.room-score {flex:none;text-align:right;}.room-net {font-size:36rpx;font-weight:700;line-height:1.1;}.room-score-cap {display:block;margin-top:6rpx;font-size:20rpx;color:#8a8f99;}.pos {color:#2bb673;}.neg {color:#e8544b;}.zero {color:#8a8f99;}.chevron {flex:none;color:#c3c7cf;font-size:36rpx;}
-.room-empty { padding:36rpx;text-align:center;color:#8a8f99;font-size:24rpx; }
-.home-foot {display:flex;justify-content:center;align-items:center;margin-top:28rpx;color:#8a8f99;font-size:20rpx;}.home-tabbar-space {height:160rpx;flex:none;}
-.home-page {height:100vh;min-height:100vh;padding-left:0;padding-right:0;padding-bottom:0;box-sizing:border-box;overflow:hidden;}
-.home-scroll {flex:1;min-height:0;height:0;}
-.home-content {min-height:100%;display:flex;flex-direction:column;}
-.home-fixed {flex:none;}
-.home-rooms {flex:none;min-height:0;display:flex;flex-direction:column;margin-top:24rpx;}
-.home-rooms>.section-head {flex:none;padding:12rpx 8rpx 24rpx;}
-.home-room-list {padding-bottom:0;}
-.home-foot {flex:none;height:34rpx;margin-top:20rpx;margin-bottom:0;}
-.home-tabbar-space {height:320rpx;flex:none;}
-.join-icon text {font-size:42rpx;font-weight:600;line-height:1;}
-.scan-glyph {position:relative;width:34rpx;height:34rpx;}
-.scan-glyph view {position:absolute;width:9rpx;height:9rpx;border-color:#52586a;border-style:solid;box-sizing:border-box;}
-.scan-glyph view:nth-child(1) {left:0;top:0;border-width:3rpx 0 0 3rpx;}
-.scan-glyph view:nth-child(2) {right:0;top:0;border-width:3rpx 3rpx 0 0;}
-.scan-glyph view:nth-child(3) {left:0;bottom:0;border-width:0 0 3rpx 3rpx;}
-.scan-glyph view:nth-child(4) {right:0;bottom:0;border-width:0 3rpx 3rpx 0;}
-.scan-glyph:after {content:'';position:absolute;left:4rpx;right:4rpx;top:16rpx;height:3rpx;background:#52586a;border-radius:3rpx;}
-.home-room-list .playing-card {width:56rpx;height:82rpx;border-radius:10rpx;padding:5rpx 6rpx;}
-.home-room-list .playing-card text:first-child {font-size:18rpx;}
-.home-room-list .playing-card text:nth-child(2) {font-size:14rpx;}
-.home-room-list .playing-card .bold {right:5rpx;bottom:3rpx;font-size:22rpx;}
-.join-sheet {position:relative;width:100%;box-sizing:border-box;padding:32rpx 40rpx calc(40rpx + env(safe-area-inset-bottom));border-radius:36rpx 36rpx 0 0;background:#fff;display:flex;flex-direction:column;}.join-overlay {position:fixed;top:0;right:0;bottom:0;left:0;width:100%;box-sizing:border-box;z-index:100;background:rgba(15,20,32,.42);display:flex;align-items:flex-end;}.join-grabber {align-self:center;width:72rpx;height:8rpx;border-radius:99rpx;background:#d9dce2;margin-bottom:36rpx;}.join-sheet-close {position:absolute;z-index:5;right:40rpx;top:64rpx;width:64rpx;height:64rpx;border-radius:50%;background:#f2f3f5;color:#1a1d24;font-size:48rpx;line-height:58rpx;text-align:center;}.join-sheet-title {font-size:40rpx;line-height:1.3;font-weight:800;color:#1a1d24;margin-top:12rpx;}.join-sheet-desc,.join-sheet-hint {font-size:26rpx;color:#8a8f99;margin-top:16rpx;}.join-digits {position:relative;display:flex;justify-content:space-between;gap:20rpx;margin-top:52rpx;}.join-digit {flex:1;height:132rpx;border:2rpx solid #dfe2e8;border-radius:24rpx;display:flex;align-items:center;justify-content:center;font-size:48rpx;color:#1a1d24;}.join-digit.active {border-color:#2b6de8;}.join-sheet-hint {margin-top:28rpx;}.join-hidden-input {position:absolute;inset:0;width:100%;height:100%;z-index:2;opacity:0;}.join-submit {height:104rpx;margin-top:52rpx;border-radius:28rpx;background:#e8e9ec;color:#9b9da3;display:flex;align-items:center;justify-content:center;font-size:32rpx;font-weight:700;}.join-submit.enabled {background:#2b6de8;color:#fff;box-shadow:0 12rpx 24rpx rgba(43,109,232,.22);}
+.home-scroll {
+  flex: 1;
+  height: 0;
+  min-height: calc(100vh - 176rpx);
+}
+.home-content {
+  padding: 0 32rpx 24rpx;
+}
+.hero {
+  position: relative;
+  min-height: 300rpx;
+  display: block;
+  padding: 16rpx 8rpx 24rpx;
+}
+.hero-copy {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  box-sizing: border-box;
+  padding-right: 0;
+}
+.hero-title {
+  display: block;
+  font-size: 50rpx;
+  line-height: 1.34;
+  font-weight: 800;
+  letter-spacing: 1rpx;
+  color: #1a1d24;
+}
+.hero-mark {
+  background: linear-gradient(to top, rgba(43, 109, 232, 0.3) 0 38%, transparent 38%);
+}
+.hero-sub {
+  display: block;
+  margin-top: 14rpx;
+  font-size: 24rpx;
+  line-height: 1.6;
+  color: #52586a;
+}
+.hero-sub + .hero-sub {
+  margin-top: 4rpx;
+}
+.hero-art {
+  position: absolute;
+  z-index: 1;
+  right: -80rpx;
+  top: 0;
+  width: 440rpx;
+  height: 280rpx;
+  pointer-events: none;
+}
+.hero-illustration {
+  position: absolute;
+  left: -20rpx;
+  top: -42rpx;
+  width: 450rpx;
+  height: 380rpx;
+}
+.hero-net {
+  position: absolute;
+  right: 70rpx;
+  top: -8rpx;
+  padding: 12rpx 20rpx;
+  background: #1a1d24;
+  color: #fff;
+  border-radius: 24rpx;
+  font-size: 26rpx;
+  font-weight: 700;
+  box-shadow: 0 12rpx 32rpx rgba(26, 29, 36, 0.18);
+}
+.hero-net text {
+  display: block;
+}
+.hero-net text:first-child {
+  font-size: 18rpx;
+  font-weight: 400;
+  opacity: 0.75;
+}
+.hero-net-value {
+  color: #7af0b6;
+}
+.hero-live {
+  position: absolute;
+  left: -60rpx;
+  bottom: 5rpx;
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 10rpx 20rpx 10rpx 12rpx;
+  background: #fff;
+  border-radius: 999rpx;
+  box-shadow: 0 8rpx 28rpx rgba(26, 29, 36, 0.1);
+  font-size: 22rpx;
+  color: #52586a;
+  white-space: nowrap;
+  transform: translateX(50%);
+}
+.hero-live .bold {
+  color: #1a1d24;
+}
+.avatar-stack {
+  display: flex;
+  align-items: center;
+}
+.avatar-stack image {
+  width: 36rpx;
+  height: 36rpx;
+  border: 3rpx solid white;
+  border-radius: 50%;
+  margin-left: -12rpx;
+}
+.avatar-stack image:first-child {
+  margin-left: 0;
+}
+.create-room {
+  display: flex;
+  align-items: center;
+  gap: 28rpx;
+  height: 176rpx;
+  padding: 0 36rpx;
+  border-radius: 40rpx;
+  background: linear-gradient(120deg, #2b6de8, #4a86f0);
+  color: #fff;
+  box-shadow: 0 16rpx 44rpx rgba(43, 109, 232, 0.28);
+}
+.create-plus {
+  width: 92rpx;
+  height: 92rpx;
+  border-radius: 50%;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #2b6de8;
+  font-size: 60rpx;
+  font-weight: 300;
+}
+.create-copy {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.create-title {
+  font-size: 40rpx;
+  font-weight: 700;
+  letter-spacing: 1rpx;
+}
+.create-sub {
+  margin-top: 6rpx;
+  font-size: 24rpx;
+  opacity: 0.84;
+}
+.create-arrow {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 36rpx;
+}
+.card {
+  background: #fff;
+  border-radius: 40rpx;
+  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+}
+.join-room {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  height: 120rpx;
+  margin-top: 20rpx;
+  padding: 0 20rpx 0 28rpx;
+  overflow: hidden;
+}
+.join-icon {
+  width: 68rpx;
+  height: 68rpx;
+  flex: none;
+  border-radius: 20rpx;
+  background: #eaf1fe;
+  color: #2b6de8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 40rpx;
+}
+.join-label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2rpx;
+}
+.join-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #1a1d24;
+}
+.join-sub-input {
+  width: 100%;
+  height: 34rpx;
+  font-size: 22rpx;
+  color: #52586a;
+  line-height: 34rpx;
+}
+.scan-button,
+.join-button {
+  flex: none;
+  height: 80rpx;
+  border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.scan-button {
+  width: 80rpx;
+  background: #f2f3f5;
+  color: #1a1d24;
+  font-size: 36rpx;
+}
+.join-button {
+  width: 120rpx;
+  gap: 8rpx;
+  background: #2b6de8;
+  color: #fff;
+  font-size: 26rpx;
+  font-weight: 600;
+}
+.join-button-arrow {
+  font-size: 28rpx;
+  line-height: 1;
+}
+.section {
+  margin-top: 36rpx;
+}
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 12rpx 8rpx 24rpx;
+  font-size: 36rpx;
+  font-weight: 700;
+  color: #1a1d24;
+}
+.room-count {
+  font-size: 22rpx;
+  font-weight: 400;
+  color: #8a8f99;
+}
+.room-count .bold {
+  color: #52586a;
+  font-weight: 600;
+}
+.room-open-container {
+  display: block;
+  margin-bottom: 20rpx;
+}
+.room-card {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 24rpx;
+  margin-bottom: 0;
+}
+.playing-card {
+  position: relative;
+  flex: none;
+  width: 88rpx;
+  height: 88rpx;
+  border: 2rpx solid #1a1d24;
+  border-radius: 14rpx;
+  color: #1a1d24;
+  background: #fff;
+  font-family: Georgia, serif;
+  padding: 6rpx 8rpx;
+  box-shadow: 0 4rpx 10rpx rgba(26, 29, 36, 0.1);
+}
+.playing-card.red {
+  color: #e8544b;
+  border-color: #e8544b;
+}
+.playing-card text:first-child {
+  display: block;
+  font-size: 20rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+.playing-card text:nth-child(2) {
+  display: block;
+  font-size: 16rpx;
+  line-height: 1.1;
+}
+.playing-card .bold {
+  position: absolute;
+  right: 8rpx;
+  bottom: 4rpx;
+  font-size: 28rpx;
+}
+.room-main {
+  flex: 1;
+  min-width: 0;
+}
+.room-title-line {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+.room-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 4rpx 16rpx;
+  border-radius: 12rpx;
+  font-size: 22rpx;
+  white-space: nowrap;
+}
+.badge.live {
+  background: #e9f7f0;
+  color: #2bb673;
+}
+.badge.live:before {
+  content: '';
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 50%;
+  background: #2bb673;
+}
+.badge.done {
+  background: #f2f3f5;
+  color: #52586a;
+}
+.room-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8rpx;
+  margin-top: 14rpx;
+  font-size: 22rpx;
+  color: #8a8f99;
+}
+.room-members-stack {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.room-members-stack image {
+  width: 40rpx;
+  height: 40rpx;
+  border: 3rpx solid #fff;
+  border-radius: 50%;
+  margin-left: -14rpx;
+}
+.room-members-stack image:first-child {
+  margin-left: 0;
+}
+.room-score {
+  flex: none;
+  text-align: right;
+}
+.room-net {
+  font-size: 36rpx;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.room-score-cap {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 20rpx;
+  color: #8a8f99;
+}
+.pos {
+  color: #2bb673;
+}
+.neg {
+  color: #e8544b;
+}
+.zero {
+  color: #8a8f99;
+}
+.chevron {
+  flex: none;
+  color: #c3c7cf;
+  font-size: 36rpx;
+}
+.room-empty {
+  padding: 36rpx;
+  text-align: center;
+  color: #8a8f99;
+  font-size: 24rpx;
+}
+.home-foot {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-top: 28rpx;
+  color: #8a8f99;
+  font-size: 20rpx;
+}
+.home-tabbar-space {
+  height: 160rpx;
+  flex: none;
+}
+.home-page {
+  height: 100vh;
+  min-height: 100vh;
+  padding-left: 0;
+  padding-right: 0;
+  padding-bottom: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.home-scroll {
+  flex: 1;
+  min-height: 0;
+  height: 0;
+}
+.home-content {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.home-fixed {
+  flex: none;
+}
+.home-rooms {
+  flex: none;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin-top: 24rpx;
+}
+.home-rooms > .section-head {
+  flex: none;
+  padding: 12rpx 8rpx 24rpx;
+}
+.home-room-list {
+  padding-bottom: 0;
+}
+.home-foot {
+  flex: none;
+  height: 34rpx;
+  margin-top: 20rpx;
+  margin-bottom: 0;
+}
+.home-tabbar-space {
+  height: 320rpx;
+  flex: none;
+}
+.join-icon text {
+  font-size: 42rpx;
+  font-weight: 600;
+  line-height: 1;
+}
+.scan-glyph {
+  position: relative;
+  width: 34rpx;
+  height: 34rpx;
+}
+.scan-glyph view {
+  position: absolute;
+  width: 9rpx;
+  height: 9rpx;
+  border-color: #52586a;
+  border-style: solid;
+  box-sizing: border-box;
+}
+.scan-glyph view:nth-child(1) {
+  left: 0;
+  top: 0;
+  border-width: 3rpx 0 0 3rpx;
+}
+.scan-glyph view:nth-child(2) {
+  right: 0;
+  top: 0;
+  border-width: 3rpx 3rpx 0 0;
+}
+.scan-glyph view:nth-child(3) {
+  left: 0;
+  bottom: 0;
+  border-width: 0 0 3rpx 3rpx;
+}
+.scan-glyph view:nth-child(4) {
+  right: 0;
+  bottom: 0;
+  border-width: 0 3rpx 3rpx 0;
+}
+.scan-glyph:after {
+  content: '';
+  position: absolute;
+  left: 4rpx;
+  right: 4rpx;
+  top: 16rpx;
+  height: 3rpx;
+  background: #52586a;
+  border-radius: 3rpx;
+}
+.home-room-list .playing-card {
+  width: 56rpx;
+  height: 82rpx;
+  border-radius: 10rpx;
+  padding: 5rpx 6rpx;
+}
+.home-room-list .playing-card text:first-child {
+  font-size: 18rpx;
+}
+.home-room-list .playing-card text:nth-child(2) {
+  font-size: 14rpx;
+}
+.home-room-list .playing-card .bold {
+  right: 5rpx;
+  bottom: 3rpx;
+  font-size: 22rpx;
+}
+.join-sheet {
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 32rpx 40rpx calc(40rpx + env(safe-area-inset-bottom));
+  border-radius: 36rpx 36rpx 0 0;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+}
+.join-overlay {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  box-sizing: border-box;
+  z-index: 100;
+  background: rgba(15, 20, 32, 0.42);
+  display: flex;
+  align-items: flex-end;
+}
+.join-grabber {
+  align-self: center;
+  width: 72rpx;
+  height: 8rpx;
+  border-radius: 99rpx;
+  background: #d9dce2;
+  margin-bottom: 36rpx;
+}
+.join-sheet-close {
+  position: absolute;
+  z-index: 5;
+  right: 40rpx;
+  top: 64rpx;
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 50%;
+  background: #f2f3f5;
+  color: #1a1d24;
+  font-size: 48rpx;
+  line-height: 58rpx;
+  text-align: center;
+}
+.join-sheet-title {
+  font-size: 40rpx;
+  line-height: 1.3;
+  font-weight: 800;
+  color: #1a1d24;
+  margin-top: 12rpx;
+}
+.join-sheet-desc,
+.join-sheet-hint {
+  font-size: 26rpx;
+  color: #8a8f99;
+  margin-top: 16rpx;
+}
+.join-digits {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 20rpx;
+  margin-top: 52rpx;
+}
+.join-digit {
+  flex: 1;
+  height: 132rpx;
+  border: 2rpx solid #dfe2e8;
+  border-radius: 24rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 48rpx;
+  color: #1a1d24;
+}
+.join-digit.active {
+  border-color: #2b6de8;
+}
+.join-sheet-hint {
+  margin-top: 28rpx;
+}
+.join-hidden-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  opacity: 0;
+}
+.join-submit {
+  height: 104rpx;
+  margin-top: 52rpx;
+  border-radius: 28rpx;
+  background: #e8e9ec;
+  color: #9b9da3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32rpx;
+  font-weight: 700;
+}
+.join-submit.enabled {
+  background: #2b6de8;
+  color: #fff;
+  box-shadow: 0 12rpx 24rpx rgba(43, 109, 232, 0.22);
+}
 </style>

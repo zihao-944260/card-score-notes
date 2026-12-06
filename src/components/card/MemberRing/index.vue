@@ -13,7 +13,9 @@ const props = defineProps<{
 
 const orderedMembers = computed(() => {
   const current = props.members.find((member) => member.openId === props.myOpenId)
-  return [current, ...props.members.filter((member) => member.openId !== props.myOpenId)].filter(Boolean).slice(0, 8) as typeof props.members
+  return [current, ...props.members.filter((member) => member.openId !== props.myOpenId)]
+    .filter(Boolean)
+    .slice(0, 8) as typeof props.members
 })
 
 function netFor(openId: string): number {
@@ -42,14 +44,32 @@ function onTap(member: { openId: string; nickName: string }): void {
       :class="['member-ring__item', { 'member-ring__item--self': m.openId === props.myOpenId }]"
       @tap="onTap(m)"
     >
-      <view :class="['member-ring__avatar', { 'member-ring__avatar--self': m.openId === props.myOpenId, 'member-ring__avatar--fake': m.role === 'fake' }]">
-        <text v-if="m.role === 'fake' || m.openId === props.myOpenId" :class="['member-ring__tag', { 'member-ring__tag--fake': m.role === 'fake' }]">{{ m.role === 'fake' ? '假' : '我' }}</text>
+      <view
+        :class="[
+          'member-ring__avatar',
+          {
+            'member-ring__avatar--self': m.openId === props.myOpenId,
+            'member-ring__avatar--fake': m.role === 'fake',
+          },
+        ]"
+      >
+        <text
+          v-if="m.role === 'fake' || m.openId === props.myOpenId"
+          :class="['member-ring__tag', { 'member-ring__tag--fake': m.role === 'fake' }]"
+          >{{ m.role === 'fake' ? '假' : '我' }}</text
+        >
         <image v-if="m.avatarUrl" :src="m.avatarUrl" class="member-ring__img" mode="aspectFill" />
         <text v-else class="member-ring__fallback">{{ (m.nickName || '?').slice(0, 1) }}</text>
         <view v-if="m.openId !== props.myOpenId" class="member-ring__plus">⇄</view>
       </view>
       <text class="member-ring__name">{{ m.nickName || '未知' }}</text>
-      <text :class="['member-ring__net', netFor(m.openId) > 0 ? 'pos' : netFor(m.openId) < 0 ? 'neg' : 'zero']">{{ netFor(m.openId) > 0 ? '+' : '' }}{{ netFor(m.openId) }}</text>
+      <text
+        :class="[
+          'member-ring__net',
+          netFor(m.openId) > 0 ? 'pos' : netFor(m.openId) < 0 ? 'neg' : 'zero',
+        ]"
+        >{{ netFor(m.openId) > 0 ? '+' : '' }}{{ netFor(m.openId) }}</text
+      >
     </view>
   </view>
 </template>
@@ -85,7 +105,7 @@ function onTap(member: { openId: string; nickName: string }): void {
   border-radius: 50%;
   border: 4rpx solid #fff;
   background-color: $color-fill;
-  box-shadow: 0 4rpx 16rpx rgba(26,29,36,.12);
+  box-shadow: 0 4rpx 16rpx rgba(26, 29, 36, 0.12);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -95,10 +115,48 @@ function onTap(member: { openId: string; nickName: string }): void {
 .member-ring__avatar--owner {
   border: 4rpx solid $color-primary;
 }
-.member-ring__avatar--self {border:4rpx solid #2b6de8;}.member-ring__avatar--fake {border:4rpx solid #e8544b;}
-.member-ring__tag {position:absolute;left:50%;top:-14rpx;z-index:2;transform:translateX(-50%);padding:2rpx 12rpx;border-radius:12rpx;background:#2b6de8;color:#fff;font-size:18rpx;font-weight:600;white-space:nowrap;}
-.member-ring__tag--fake {padding-left:20rpx;padding-right:20rpx;background:#e8544b;}
-.member-ring__plus {position:absolute;right:-4rpx;bottom:-4rpx;width:40rpx;height:40rpx;border:4rpx solid #fff;border-radius:50%;background:#2b6de8;color:#fff;display:flex;align-items:center;justify-content:center;font-size:21rpx;font-weight:700;line-height:1;}
+.member-ring__avatar--self {
+  border: 4rpx solid #2b6de8;
+}
+.member-ring__avatar--fake {
+  border: 4rpx solid #e8544b;
+}
+.member-ring__tag {
+  position: absolute;
+  left: 50%;
+  top: -14rpx;
+  z-index: 2;
+  transform: translateX(-50%);
+  padding: 2rpx 12rpx;
+  border-radius: 12rpx;
+  background: #2b6de8;
+  color: #fff;
+  font-size: 18rpx;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.member-ring__tag--fake {
+  padding-left: 20rpx;
+  padding-right: 20rpx;
+  background: #e8544b;
+}
+.member-ring__plus {
+  position: absolute;
+  right: -4rpx;
+  bottom: -4rpx;
+  width: 40rpx;
+  height: 40rpx;
+  border: 4rpx solid #fff;
+  border-radius: 50%;
+  background: #2b6de8;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 21rpx;
+  font-weight: 700;
+  line-height: 1;
+}
 
 .member-ring__img {
   width: 100%;
@@ -139,5 +197,18 @@ function onTap(member: { openId: string; nickName: string }): void {
   text-align: center;
 }
 
-.member-ring__net {font-size:28rpx;font-weight:700;font-variant-numeric:tabular-nums;}.member-ring__net.pos {color:#2bb673;}.member-ring__net.neg {color:#e8544b;}.member-ring__net.zero {color:#8a8f99;}
+.member-ring__net {
+  font-size: 28rpx;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.member-ring__net.pos {
+  color: #2bb673;
+}
+.member-ring__net.neg {
+  color: #e8544b;
+}
+.member-ring__net.zero {
+  color: #8a8f99;
+}
 </style>

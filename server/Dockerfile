@@ -7,15 +7,15 @@ FROM node:22-bookworm
 WORKDIR /app
 
 # 复制依赖清单先装（利用 Docker 缓存）
-COPY package*.json ./
-RUN npm ci
+COPY package.json yarn.lock ./
+RUN yarn install --frozen-lockfile
 
 # 复制源码
 COPY dist/ dist/
 COPY prisma/ prisma/
 
 # Prisma 生成 client（构建期）
-RUN npx prisma generate
+RUN yarn prisma generate
 
 EXPOSE 3000
 

@@ -1,0 +1,36 @@
+const types = [
+  ['feat', '新功能'],
+  ['fix', '修复问题'],
+  ['refactor', '代码重构'],
+  ['perf', '性能优化'],
+  ['style', '代码格式'],
+  ['docs', '文档更新'],
+  ['test', '测试'],
+  ['build', '构建与依赖'],
+  ['ci', '持续集成'],
+  ['chore', '工程维护'],
+  ['revert', '回退变更'],
+]
+module.exports = {
+  extends: ['@commitlint/config-conventional'],
+  rules: { 'type-enum': [2, 'always', types.map(([type]) => type)], 'subject-case': [0] },
+  prompt: {
+    messages: {
+      type: '选择提交类型：',
+      scope: '选择影响范围（可选）：',
+      customScope: '输入影响范围：',
+      subject: '简短描述本次修改：',
+      body: '详细说明（可选）：',
+      breaking: '描述破坏性变更（可选）：',
+      footer: '关联 Issue（可选）：',
+      footerPrefixesSelect: '选择关联 Issue 的操作（可选）：',
+      customFooterPrefix: '输入 Issue 操作：',
+      confirmCommit: '确认提交？',
+    },
+    types: types.map(([value, name]) => ({ value, name: `${value}: ${name}` })),
+    scopes: ['home', 'room', 'stats', 'mine', 'server', 'shared', 'tooling'],
+    allowCustomScopes: true,
+    allowEmptyScopes: true,
+    useEmoji: false,
+  },
+}

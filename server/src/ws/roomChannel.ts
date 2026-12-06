@@ -43,7 +43,7 @@ export function init(wss: WebSocketServer): void {
     // 成员校验
     const prisma = getPrisma()
     const member = await prisma.cardMember.findUnique({
-      where: { roomId_openId: { roomId, openId: payload.openId } }
+      where: { roomId_openId: { roomId, openId: payload.openId } },
     })
     if (!member) {
       ws.close(4001, 'not a member of this room')
@@ -64,14 +64,14 @@ export function init(wss: WebSocketServer): void {
       const room = await prisma.cardRoom.findUnique({ where: { id: roomId } })
       if (room) {
         const claims = await prisma.cardClaim.findMany({
-          where: { roomId, round: room.round, status: 'active' }
+          where: { roomId, round: room.round, status: 'active' },
         })
         const members = await prisma.cardMember.findMany({ where: { roomId } })
         const claimsAsLedger: Claim[] = claims.map((c) => ({
           fromOpenId: c.fromOpenId,
           toOpenId: c.toOpenId,
           amountCent: c.amountCent,
-          status: c.status as 'active' | 'reversed'
+          status: c.status as 'active' | 'reversed',
         }))
         const balances = computeBalances(claimsAsLedger)
 
@@ -93,12 +93,12 @@ export function init(wss: WebSocketServer): void {
                 nickName: m.nickName,
                 avatarUrl: m.avatarUrl,
                 role: m.role,
-                seatNo: m.seatNo
+                seatNo: m.seatNo,
               })),
               balances,
-              lastClaimSeq: claims.length > 0 ? claims[claims.length - 1].seq : 0
-            }
-          })
+              lastClaimSeq: claims.length > 0 ? claims[claims.length - 1].seq : 0,
+            },
+          }),
         )
       }
     } catch {
@@ -158,7 +158,11 @@ export function init(wss: WebSocketServer): void {
  * 广播事件到指定房间的所有在线客户端（§6.3 服务端→客户端事件）
  * 在 REST 路由写库后调用
  */
-export function broadcastToRoom(roomId: string, event: string, payload: Record<string, unknown>): void {
+export function broadcastToRoom(
+  roomId: string,
+  event: string,
+  payload: Record<string, unknown>,
+): void {
   const clients = roomClients.get(roomId)
   if (!clients) return
 

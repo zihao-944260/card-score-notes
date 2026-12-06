@@ -56,7 +56,7 @@ function rawRequest<T>(
   path: string,
   body?: unknown,
   options: RequestOptions = {},
-  params?: Record<string, string>
+  params?: Record<string, string>,
 ): Promise<ApiResult<T>> {
   return new Promise((resolve, reject) => {
     const url = buildUrl(path, params)
@@ -85,7 +85,7 @@ function rawRequest<T>(
       fail: (err) => {
         logger.error('api', `${method} ${path} 传输失败`, err)
         reject(new ApiError(ErrorCode.SERVER_ERROR, '网络异常，请稍后重试', err.errMsg || ''))
-      }
+      },
     })
   })
 }
@@ -95,7 +95,7 @@ async function callOnce<T>(
   path: string,
   body?: unknown,
   options: RequestOptions = {},
-  params?: Record<string, string>
+  params?: Record<string, string>,
 ): Promise<T> {
   try {
     const result = await rawRequest<T>(method, path, body, options, params)
@@ -120,7 +120,11 @@ async function callOnce<T>(
 }
 
 /** GET 请求 */
-export function get<T>(path: string, options: RequestOptions = {}, params?: Record<string, string>): Promise<T> {
+export function get<T>(
+  path: string,
+  options: RequestOptions = {},
+  params?: Record<string, string>,
+): Promise<T> {
   return callOnce<T>('GET', path, undefined, options, params)
 }
 

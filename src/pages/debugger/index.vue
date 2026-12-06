@@ -48,7 +48,9 @@ async function onInject(): Promise<void> {
         <view class="intro">
           <text class="eyebrow">DEVELOPER TOOLS</text>
           <text class="title">房间调试工具</text>
-          <text class="desc">向指定房间注入一个不会真实登录的假用户，用来测试多人房间、记账和结算流程。</text>
+          <text class="desc"
+            >向指定房间注入一个不会真实登录的假用户，用来测试多人房间、记账和结算流程。</text
+          >
         </view>
 
         <view class="tool-card">
@@ -60,14 +62,22 @@ async function onInject(): Promise<void> {
 
           <view class="field">
             <text class="label">房间号</text>
-            <input v-model="roomCode" class="input" type="number" maxlength="4" placeholder="请输入 4 位房间号" />
+            <input
+              v-model="roomCode"
+              class="input"
+              type="number"
+              maxlength="4"
+              placeholder="请输入 4 位房间号"
+            />
           </view>
           <view class="field">
             <text class="label">昵称</text>
             <input v-model="nickname" class="input" maxlength="30" placeholder="例如 测试玩家 1" />
           </view>
 
-          <BaseButton :disabled="submitting" @tap="onInject">{{ submitting ? '注入中…' : '注入假用户' }}</BaseButton>
+          <BaseButton :disabled="submitting" @tap="onInject">{{
+            submitting ? '注入中…' : '注入假用户'
+          }}</BaseButton>
           <text v-if="lastResult" class="result">{{ lastResult }}</text>
         </view>
       </view>
@@ -76,20 +86,102 @@ async function onInject(): Promise<void> {
 </template>
 
 <style lang="scss" scoped>
-.debugger-page { height: 100vh; min-height: 100vh; background: $page-grad; display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; }
-.debugger-scroll { flex: 1; height: 0; min-height: 0; }
-.debugger-content { padding: 40rpx 32rpx 80rpx; }
-.intro { display: flex; flex-direction: column; gap: 12rpx; margin-bottom: 32rpx; }
-.eyebrow { color: $color-primary; font-size: 20rpx; font-weight: 700; letter-spacing: 2rpx; }
-.title { color: $color-text-1; font-size: 44rpx; font-weight: 700; }
-.desc, .hint { color: $color-text-3; font-size: 25rpx; line-height: 1.6; }
-.tool-card { padding: 32rpx; background: $color-bg-card; border-radius: $radius-card; box-shadow: $shadow-card; }
-.tool-card__header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12rpx; }
-.tool-card__title { color: $color-text-1; font-size: 32rpx; font-weight: 700; }
-.tool-card__tag { padding: 8rpx 14rpx; border-radius: $radius-round; background: $color-primary-light; color: $color-primary; font-size: 20rpx; }
-.hint { display: block; margin-bottom: 28rpx; }
-.field { margin-bottom: 24rpx; }
-.label { display: block; margin-bottom: 12rpx; color: $color-text-2; font-size: 26rpx; font-weight: 600; }
-.input { width: 100%; height: 84rpx; padding: 0 24rpx; box-sizing: border-box; border-radius: $radius-md; background: $color-fill-light; color: $color-text-1; font-size: 28rpx; }
-.result { display: block; margin-top: 24rpx; padding: 20rpx; border-radius: $radius-md; background: $color-agree-light; color: $color-agree; font-size: 24rpx; line-height: 1.5; }
+.debugger-page {
+  height: 100vh;
+  min-height: 100vh;
+  background: $page-grad;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.debugger-scroll {
+  flex: 1;
+  height: 0;
+  min-height: 0;
+}
+.debugger-content {
+  padding: 40rpx 32rpx 80rpx;
+}
+.intro {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  margin-bottom: 32rpx;
+}
+.eyebrow {
+  color: $color-primary;
+  font-size: 20rpx;
+  font-weight: 700;
+  letter-spacing: 2rpx;
+}
+.title {
+  color: $color-text-1;
+  font-size: 44rpx;
+  font-weight: 700;
+}
+.desc,
+.hint {
+  color: $color-text-3;
+  font-size: 25rpx;
+  line-height: 1.6;
+}
+.tool-card {
+  padding: 32rpx;
+  background: $color-bg-card;
+  border-radius: $radius-card;
+  box-shadow: $shadow-card;
+}
+.tool-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12rpx;
+}
+.tool-card__title {
+  color: $color-text-1;
+  font-size: 32rpx;
+  font-weight: 700;
+}
+.tool-card__tag {
+  padding: 8rpx 14rpx;
+  border-radius: $radius-round;
+  background: $color-primary-light;
+  color: $color-primary;
+  font-size: 20rpx;
+}
+.hint {
+  display: block;
+  margin-bottom: 28rpx;
+}
+.field {
+  margin-bottom: 24rpx;
+}
+.label {
+  display: block;
+  margin-bottom: 12rpx;
+  color: $color-text-2;
+  font-size: 26rpx;
+  font-weight: 600;
+}
+.input {
+  width: 100%;
+  height: 84rpx;
+  padding: 0 24rpx;
+  box-sizing: border-box;
+  border-radius: $radius-md;
+  background: $color-fill-light;
+  color: $color-text-1;
+  font-size: 28rpx;
+}
+.result {
+  display: block;
+  margin-top: 24rpx;
+  padding: 20rpx;
+  border-radius: $radius-md;
+  background: $color-agree-light;
+  color: $color-agree;
+  font-size: 24rpx;
+  line-height: 1.5;
+}
 </style>

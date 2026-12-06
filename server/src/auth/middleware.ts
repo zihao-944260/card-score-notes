@@ -45,7 +45,9 @@ export function authMiddleware(req: AuthRequest, res: Response, next: NextFuncti
 
   const payload = verifyJwt(token)
   if (!payload) {
-    res.status(401).json({ code: 401, data: null, message: 'token 无效或过期', serverTime: Date.now() })
+    res
+      .status(401)
+      .json({ code: 401, data: null, message: 'token 无效或过期', serverTime: Date.now() })
     return
   }
 

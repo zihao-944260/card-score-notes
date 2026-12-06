@@ -44,8 +44,8 @@ roomRouter.post('/', authMiddleware, async (req, res) => {
         ownerOpenId: openId,
         title: generateRoomTitle(),
         unitCent: body.unitCent ?? 0,
-        memberLimit: Math.min(Number(body.memberLimit ?? 8), 8)
-      }
+        memberLimit: Math.min(Number(body.memberLimit ?? 8), 8),
+      },
     })
 
     // 房主自动成为成员
@@ -56,8 +56,8 @@ roomRouter.post('/', authMiddleware, async (req, res) => {
         role: 'owner',
         seatNo: 1,
         nickName: typeof body.nickName === 'string' ? body.nickName.trim() : '',
-        avatarUrl: body.avatarUrl || null
-      }
+        avatarUrl: body.avatarUrl || null,
+      },
     })
 
     res.json({
@@ -66,9 +66,9 @@ roomRouter.post('/', authMiddleware, async (req, res) => {
         roomId: room.id,
         code: room.code,
         title: room.title,
-        ownerOpenId: openId
+        ownerOpenId: openId,
       },
-      serverTime: Date.now()
+      serverTime: Date.now(),
     })
   } catch (err) {
     res.status(500).json({ code: 500, data: null, message: '创建房间失败', serverTime: Date.now() })
@@ -93,25 +93,31 @@ roomRouter.post('/join', authMiddleware, async (req, res) => {
     }
 
     if (!room) {
-      res.status(404).json({ code: 6001, data: null, message: '房间不存在', serverTime: Date.now() })
+      res
+        .status(404)
+        .json({ code: 6001, data: null, message: '房间不存在', serverTime: Date.now() })
       return
     }
 
     if (room.status === 'archived') {
-      res.status(400).json({ code: 6008, data: null, message: '房间已归档', serverTime: Date.now() })
+      res
+        .status(400)
+        .json({ code: 6008, data: null, message: '房间已归档', serverTime: Date.now() })
       return
     }
 
     // 检查满员
     const memberCount = await prisma.cardMember.count({ where: { roomId: room.id } })
     if (memberCount >= room.memberLimit) {
-      res.status(400).json({ code: 6002, data: null, message: '房间已满员', serverTime: Date.now() })
+      res
+        .status(400)
+        .json({ code: 6002, data: null, message: '房间已满员', serverTime: Date.now() })
       return
     }
 
     // 幂等：(roomId, openId) 成员
     let member = await prisma.cardMember.findUnique({
-      where: { roomId_openId: { roomId: room.id, openId } }
+      where: { roomId_openId: { roomId: room.id, openId } },
     })
 
     if (!member) {
@@ -123,26 +129,26 @@ roomRouter.post('/join', authMiddleware, async (req, res) => {
           role: 'member',
           seatNo,
           nickName: typeof req.body?.nickName === 'string' ? req.body.nickName : '',
-          avatarUrl: typeof req.body?.avatarUrl === 'string' ? req.body.avatarUrl : null
-        }
+          avatarUrl: typeof req.body?.avatarUrl === 'string' ? req.body.avatarUrl : null,
+        },
       })
       // stateVersion+1
       await prisma.cardRoom.update({
         where: { id: room.id },
-        data: { stateVersion: { increment: 1 } }
+        data: { stateVersion: { increment: 1 } },
       })
       // P1 #3：新成员进房广播，其他在线成员据此重拉 state（§6.3）
       broadcastToRoom(room.id, 'member.joined', {
         openId,
         seatNo,
-        stateVersion: (await prisma.cardRoom.findUnique({ where: { id: room.id } }))?.stateVersion
+        stateVersion: (await prisma.cardRoom.findUnique({ where: { id: room.id } }))?.stateVersion,
       })
     }
 
     res.json({
       code: 0,
       data: { roomId: room.id, seatNo: member.seatNo },
-      serverTime: Date.now()
+      serverTime: Date.now(),
     })
   } catch (err) {
     res.status(500).json({ code: 500, data: null, message: '进房失败', serverTime: Date.now() })
@@ -157,23 +163,37 @@ roomRouter.post('/:id/conversion-rate', authMiddleware, async (req, res) => {
   const prisma = getPrisma()
 
   if (!Number.isInteger(rate) || rate <= 0) {
-    res.status(400).json({ code: 400, data: null, message: '换算比例必须是大于 0 的整数', serverTime: Date.now() })
+    res.status(400).json({
+      code: 400,
+      data: null,
+      message: '换算比例必须是大于 0 的整数',
+      serverTime: Date.now(),
+    })
     return
   }
 
   try {
     const updated = await prisma.cardRoom.updateMany({
       where: { id, ownerOpenId: openId, status: 'active', conversionRateLocked: false },
-      data: { conversionRate: rate, conversionRateLocked: true, stateVersion: { increment: 1 } }
+      data: { conversionRate: rate, conversionRateLocked: true, stateVersion: { increment: 1 } },
     })
     if (updated.count !== 1) {
       const room = await prisma.cardRoom.findUnique({ where: { id } })
       if (!room) {
-        res.status(404).json({ code: 6001, data: null, message: '房间不存在', serverTime: Date.now() })
+        res
+          .status(404)
+          .json({ code: 6001, data: null, message: '房间不存在', serverTime: Date.now() })
       } else if (room.ownerOpenId !== openId) {
-        res.status(403).json({ code: 6004, data: null, message: '仅房主可设置换算比例', serverTime: Date.now() })
+        res
+          .status(403)
+          .json({ code: 6004, data: null, message: '仅房主可设置换算比例', serverTime: Date.now() })
       } else {
-        res.status(400).json({ code: 6011, data: null, message: '换算比例已确认，不可再次修改', serverTime: Date.now() })
+        res.status(400).json({
+          code: 6011,
+          data: null,
+          message: '换算比例已确认，不可再次修改',
+          serverTime: Date.now(),
+        })
       }
       return
     }
@@ -181,11 +201,17 @@ roomRouter.post('/:id/conversion-rate', authMiddleware, async (req, res) => {
     broadcastToRoom(id, 'room.conversion-rate.updated', {
       conversionRate: rate,
       conversionRateLocked: true,
-      stateVersion: room?.stateVersion
+      stateVersion: room?.stateVersion,
     })
-    res.json({ code: 0, data: { conversionRate: rate, conversionRateLocked: true, stateVersion: room?.stateVersion }, serverTime: Date.now() })
+    res.json({
+      code: 0,
+      data: { conversionRate: rate, conversionRateLocked: true, stateVersion: room?.stateVersion },
+      serverTime: Date.now(),
+    })
   } catch {
-    res.status(500).json({ code: 500, data: null, message: '保存换算比例失败', serverTime: Date.now() })
+    res
+      .status(500)
+      .json({ code: 500, data: null, message: '保存换算比例失败', serverTime: Date.now() })
   }
 })
 
@@ -199,16 +225,20 @@ roomRouter.get('/:id/state', authMiddleware, async (req, res) => {
   try {
     const room = await prisma.cardRoom.findUnique({ where: { id } })
     if (!room) {
-      res.status(404).json({ code: 6001, data: null, message: '房间不存在', serverTime: Date.now() })
+      res
+        .status(404)
+        .json({ code: 6001, data: null, message: '房间不存在', serverTime: Date.now() })
       return
     }
 
     // 成员校验
     const member = await prisma.cardMember.findUnique({
-      where: { roomId_openId: { roomId: room.id, openId } }
+      where: { roomId_openId: { roomId: room.id, openId } },
     })
     if (!member) {
-      res.status(403).json({ code: 6003, data: null, message: '非本房间成员', serverTime: Date.now() })
+      res
+        .status(403)
+        .json({ code: 6003, data: null, message: '非本房间成员', serverTime: Date.now() })
       return
     }
 
@@ -217,14 +247,14 @@ roomRouter.get('/:id/state', authMiddleware, async (req, res) => {
       res.json({
         code: 0,
         data: { changed: false, stateVersion: room.stateVersion },
-        serverTime: Date.now()
+        serverTime: Date.now(),
       })
       return
     }
 
     const members = await prisma.cardMember.findMany({ where: { roomId: room.id } })
     const claims = await prisma.cardClaim.findMany({
-      where: { roomId: room.id, round: room.round, status: 'active' }
+      where: { roomId: room.id, round: room.round, status: 'active' },
     })
 
     // 计算净额
@@ -233,7 +263,7 @@ roomRouter.get('/:id/state', authMiddleware, async (req, res) => {
       fromOpenId: c.fromOpenId,
       toOpenId: c.toOpenId,
       amountCent: c.amountCent,
-      status: c.status as 'active' | 'reversed'
+      status: c.status as 'active' | 'reversed',
     }))
     const balances = computeBalances(claimsAsLedger)
 
@@ -255,14 +285,16 @@ roomRouter.get('/:id/state', authMiddleware, async (req, res) => {
           nickName: m.nickName,
           avatarUrl: m.avatarUrl,
           role: m.role,
-          seatNo: m.seatNo
+          seatNo: m.seatNo,
         })),
         balances,
-        lastClaimSeq: claims.length > 0 ? claims[claims.length - 1].seq : 0
+        lastClaimSeq: claims.length > 0 ? claims[claims.length - 1].seq : 0,
       },
-      serverTime: Date.now()
+      serverTime: Date.now(),
     })
   } catch (err) {
-    res.status(500).json({ code: 500, data: null, message: '获取房间状态失败', serverTime: Date.now() })
+    res
+      .status(500)
+      .json({ code: 500, data: null, message: '获取房间状态失败', serverTime: Date.now() })
   }
 })

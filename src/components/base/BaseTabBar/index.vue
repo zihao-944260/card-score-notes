@@ -23,14 +23,14 @@ const jellySeq = ref(0)
 
 const sliderStyle = computed(() => ({
   width: `${TABBAR_SLOT_WIDTH}%`,
-  transform: `translateX(${sliderIndex.value * 100}%)`
+  transform: `translateX(${sliderIndex.value * 100}%)`,
 }))
 
 const jellyClass = computed(() => {
   if (jellySeq.value === 0) return ['base-tabbar__jelly']
   return [
     'base-tabbar__jelly',
-    jellySeq.value % 2 === 1 ? 'base-tabbar__jelly--odd' : 'base-tabbar__jelly--even'
+    jellySeq.value % 2 === 1 ? 'base-tabbar__jelly--odd' : 'base-tabbar__jelly--even',
   ]
 })
 
@@ -133,21 +133,45 @@ function labelClass(key: TabBarKey): string[] {
 }
 
 @keyframes base-tabbar-jelly-odd {
-  0% { transform: scale(1, 1); }
-  22% { transform: scale(1.05, 0.952); }
-  52% { transform: scale(0.978, 1.014); }
-  68% { transform: scale(0.94, 1.056); }
-  85% { transform: scale(1.024, 0.98); }
-  100% { transform: scale(1, 1); }
+  0% {
+    transform: scale(1, 1);
+  }
+  22% {
+    transform: scale(1.05, 0.952);
+  }
+  52% {
+    transform: scale(0.978, 1.014);
+  }
+  68% {
+    transform: scale(0.94, 1.056);
+  }
+  85% {
+    transform: scale(1.024, 0.98);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
 }
 
 @keyframes base-tabbar-jelly-even {
-  0% { transform: scale(1, 1); }
-  22% { transform: scale(1.05, 0.952); }
-  52% { transform: scale(0.978, 1.014); }
-  68% { transform: scale(0.94, 1.056); }
-  85% { transform: scale(1.024, 0.98); }
-  100% { transform: scale(1, 1); }
+  0% {
+    transform: scale(1, 1);
+  }
+  22% {
+    transform: scale(1.05, 0.952);
+  }
+  52% {
+    transform: scale(0.978, 1.014);
+  }
+  68% {
+    transform: scale(0.94, 1.056);
+  }
+  85% {
+    transform: scale(1.024, 0.98);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
 }
 
 .base-tabbar__item {
