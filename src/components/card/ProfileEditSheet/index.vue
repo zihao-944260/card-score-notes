@@ -2,7 +2,13 @@
 import { ref, watch } from 'vue'
 import { useCardStore } from '@/stores/card'
 import { updateMyProfile } from '@/api/card'
-import { DEFAULT_PROFILE, PROFILE_AVATARS, readLocalProfile, saveLocalProfile, type LocalProfile } from '@/utils/profile'
+import {
+  DEFAULT_PROFILE,
+  PROFILE_AVATARS,
+  readLocalProfile,
+  saveLocalProfile,
+  type LocalProfile,
+} from '@/utils/profile'
 
 const props = defineProps<{ visible: boolean }>()
 const emit = defineEmits<{
@@ -22,7 +28,7 @@ watch(
     const profile = readLocalProfile(card.authOpenId)
     draftName.value = profile.nickName
     draftAvatar.value = profile.avatarUrl
-  }
+  },
 )
 
 async function saveProfile(): Promise<void> {
@@ -69,29 +75,121 @@ async function saveProfile(): Promise<void> {
         />
       </view>
       <text class="edit-label">昵称</text>
-      <input v-model="draftName" class="edit-input" maxlength="12" placeholder="请输入昵称" confirm-type="done" />
-      <view :class="['edit-save', { disabled: profileSaving }]" @tap="saveProfile">{{ profileSaving ? '保存中…' : '保存' }}</view>
+      <input
+        v-model="draftName"
+        class="edit-input"
+        maxlength="12"
+        placeholder="请输入昵称"
+        confirm-type="done"
+      />
+      <view :class="['edit-save', { disabled: profileSaving }]" @tap="saveProfile">{{
+        profileSaving ? '保存中…' : '保存'
+      }}</view>
     </view>
   </view>
 </template>
 
 <style lang="scss" scoped>
-.edit-overlay {position:fixed;left:0;right:0;top:0;bottom:0;z-index:200;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;}
-.edit-sheet {width:100%;padding:24rpx 40rpx calc(40rpx + env(safe-area-inset-bottom));background:#fff;border-radius:32rpx 32rpx 0 0;display:flex;flex-direction:column;animation:edit-sheet-rise 520ms cubic-bezier(.22,.8,.25,1) both;}
-.sheet-grab {align-self:center;width:72rpx;height:8rpx;border-radius:8rpx;background:#d9dce2;margin-bottom:26rpx;}
-.edit-title {font-size:34rpx;font-weight:700;text-align:center;}
-.edit-avatar {align-self:center;margin-top:24rpx;width:152rpx;height:152rpx;border-radius:50%;border:6rpx solid #eaf1fe;}
-.edit-hint {margin:14rpx 0 28rpx;text-align:center;color:#2b6de8;font-size:24rpx;}
-.avatar-choices {display:flex;flex-wrap:wrap;justify-content:center;gap:16rpx 20rpx;margin:8rpx 0 28rpx;}
-.avatar-choice {flex:0 0 76rpx;width:76rpx;height:76rpx;border:4rpx solid transparent;border-radius:50%;}
-.avatar-choice.selected {border-color:#2b6de8;box-shadow:0 0 0 4rpx #eaf1fe;}
-.edit-label {font-size:24rpx;color:#8a8f99;margin-bottom:10rpx;}
-.edit-input {height:92rpx;padding:0 28rpx;border:2rpx solid #ebedf2;border-radius:24rpx;font-size:30rpx;}
-.edit-save {height:100rpx;margin-top:32rpx;border-radius:999rpx;background:#2b6de8;color:#fff;font-size:32rpx;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 16rpx 40rpx rgba(43,109,232,.26);}
-.edit-save.disabled {opacity:.6;}
+.edit-overlay {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 200;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: flex-end;
+}
+.edit-sheet {
+  width: 100%;
+  padding: 24rpx 40rpx calc(40rpx + env(safe-area-inset-bottom));
+  background: #fff;
+  border-radius: 32rpx 32rpx 0 0;
+  display: flex;
+  flex-direction: column;
+  animation: edit-sheet-rise 520ms cubic-bezier(0.22, 0.8, 0.25, 1) both;
+}
+.sheet-grab {
+  align-self: center;
+  width: 72rpx;
+  height: 8rpx;
+  border-radius: 8rpx;
+  background: #d9dce2;
+  margin-bottom: 26rpx;
+}
+.edit-title {
+  font-size: 34rpx;
+  font-weight: 700;
+  text-align: center;
+}
+.edit-avatar {
+  align-self: center;
+  margin-top: 24rpx;
+  width: 152rpx;
+  height: 152rpx;
+  border-radius: 50%;
+  border: 6rpx solid #eaf1fe;
+}
+.edit-hint {
+  margin: 14rpx 0 28rpx;
+  text-align: center;
+  color: #2b6de8;
+  font-size: 24rpx;
+}
+.avatar-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16rpx 20rpx;
+  margin: 8rpx 0 28rpx;
+}
+.avatar-choice {
+  flex: 0 0 76rpx;
+  width: 76rpx;
+  height: 76rpx;
+  border: 4rpx solid transparent;
+  border-radius: 50%;
+}
+.avatar-choice.selected {
+  border-color: #2b6de8;
+  box-shadow: 0 0 0 4rpx #eaf1fe;
+}
+.edit-label {
+  font-size: 24rpx;
+  color: #8a8f99;
+  margin-bottom: 10rpx;
+}
+.edit-input {
+  height: 92rpx;
+  padding: 0 28rpx;
+  border: 2rpx solid #ebedf2;
+  border-radius: 24rpx;
+  font-size: 30rpx;
+}
+.edit-save {
+  height: 100rpx;
+  margin-top: 32rpx;
+  border-radius: 999rpx;
+  background: #2b6de8;
+  color: #fff;
+  font-size: 32rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 16rpx 40rpx rgba(43, 109, 232, 0.26);
+}
+.edit-save.disabled {
+  opacity: 0.6;
+}
 
 @keyframes edit-sheet-rise {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
 }
 </style>

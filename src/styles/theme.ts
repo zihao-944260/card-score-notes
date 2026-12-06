@@ -45,7 +45,7 @@ export const LIGHT: ThemeTokens = {
   'grad-green': 'linear-gradient(135deg,#34d187,#8fe7b6)',
   'grad-gold': 'linear-gradient(135deg,#ffbf4d,#ffe3a6)',
   'page-grad': 'linear-gradient(180deg,#e9f1ff 0%,#f4f0ff 55%,#ffffff 100%)',
-  'shadow-soft': '0 10rpx 30rpx rgba(43,109,232,0.14)'
+  'shadow-soft': '0 10rpx 30rpx rgba(43,109,232,0.14)',
 }
 
 export const DARK: ThemeTokens = {
@@ -86,7 +86,7 @@ export const DARK: ThemeTokens = {
   'grad-green': 'linear-gradient(135deg,#1c5a3f,#2f8a63)',
   'grad-gold': 'linear-gradient(135deg,#7a5a1c,#a87e2c)',
   'page-grad': 'linear-gradient(180deg,#16181d 0%,#1b1824 55%,#0f1014 100%)',
-  'shadow-soft': '0 10rpx 30rpx rgba(0,0,0,0.4)'
+  'shadow-soft': '0 10rpx 30rpx rgba(0,0,0,0.4)',
 }
 
 export const PALETTE: Record<ThemeName, ThemeTokens> = { light: LIGHT, dark: DARK }

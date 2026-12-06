@@ -27,7 +27,7 @@ authRouter.post('/login', async (req, res) => {
     res.json({
       code: 0,
       data: { token, openId: result.openid },
-      serverTime: Date.now()
+      serverTime: Date.now(),
     })
   } catch (err) {
     const msg = err instanceof Error ? err.message : '登录失败'

@@ -10,7 +10,7 @@ import {
   minimizeTransfers,
   roundScoresToCents,
   splitScores,
-  validateZeroSum
+  validateZeroSum,
 } from './cardLedger'
 
 // ─── 用例 1：空账本 ───────────────────────────────────────────────
@@ -31,9 +31,7 @@ describe('cardLedger', () => {
   // ─── 用例 2：2 人 ──────────────────────────────────────────────
 
   it('用例 2：2 人 A→B 100 分 → 1 笔转账', () => {
-    const claims: Claim[] = [
-      { fromOpenId: 'A', toOpenId: 'B', amountCent: 100, status: 'active' }
-    ]
+    const claims: Claim[] = [{ fromOpenId: 'A', toOpenId: 'B', amountCent: 100, status: 'active' }]
 
     const balances = computeBalances(claims)
     expect(validateZeroSum(balances)).toBe(true)
@@ -56,7 +54,7 @@ describe('cardLedger', () => {
       { fromOpenId: 'B', toOpenId: 'C', amountCent: 30, status: 'active' },
       { fromOpenId: 'C', toOpenId: 'A', amountCent: 20, status: 'active' },
       // D 没参与，但作为成员存在
-      { fromOpenId: 'A', toOpenId: 'D', amountCent: 10, status: 'active' }
+      { fromOpenId: 'A', toOpenId: 'D', amountCent: 10, status: 'active' },
     ]
 
     const balances = computeBalances(claims)
@@ -86,7 +84,7 @@ describe('cardLedger', () => {
     const claims: Claim[] = [
       // A 欠 100，B 欠 100（并列），C 收 200
       { fromOpenId: 'A', toOpenId: 'C', amountCent: 100, status: 'active' },
-      { fromOpenId: 'B', toOpenId: 'C', amountCent: 100, status: 'active' }
+      { fromOpenId: 'B', toOpenId: 'C', amountCent: 100, status: 'active' },
     ]
 
     const balances1 = computeBalances(claims)
@@ -172,7 +170,7 @@ describe('cardLedger', () => {
   it('用例 6：单条反向冲销 → 两条流水抵消，净额归零', () => {
     const claims: Claim[] = [
       { fromOpenId: 'A', toOpenId: 'B', amountCent: 100, status: 'active' },
-      { fromOpenId: 'B', toOpenId: 'A', amountCent: 100, status: 'active' }
+      { fromOpenId: 'B', toOpenId: 'A', amountCent: 100, status: 'active' },
       // B 记了一条反向流水，两条自然对冲
     ]
 
@@ -197,7 +195,7 @@ describe('cardLedger 不变量', () => {
   it('reversed 流水不参与 computeBalances', () => {
     const claims: Claim[] = [
       { fromOpenId: 'A', toOpenId: 'B', amountCent: 200, status: 'active' },
-      { fromOpenId: 'B', toOpenId: 'A', amountCent: 200, status: 'reversed' }
+      { fromOpenId: 'B', toOpenId: 'A', amountCent: 200, status: 'reversed' },
       // reversed 的 B→A 不算
     ]
 
@@ -213,7 +211,7 @@ describe('cardLedger 不变量', () => {
     const balances: Balance[] = [
       { openId: 'A', netCent: -150 },
       { openId: 'B', netCent: 80 },
-      { openId: 'C', netCent: 70 }
+      { openId: 'C', netCent: 70 },
     ]
 
     const transfers = minimizeTransfers(balances)
@@ -227,7 +225,7 @@ describe('cardLedger 不变量', () => {
     const balances: Balance[] = [
       { openId: 'A', netCent: -100 },
       { openId: 'B', netCent: 60 },
-      { openId: 'C', netCent: 40 }
+      { openId: 'C', netCent: 40 },
     ]
 
     const transfers = minimizeTransfers(balances)

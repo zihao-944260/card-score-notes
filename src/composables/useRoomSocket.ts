@@ -104,7 +104,7 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
       url,
       complete: () => {
         // complete 在连接成功或失败时都会触发
-      }
+      },
     })
     socketClosed = false // 新 task 尚未关闭
 
@@ -220,7 +220,7 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
         const fromMember = card.currentRoom?.members.find((member) => member.openId === from)
         card.activeTransferToast = {
           fromName: fromName || fromMember?.nickName || '用户',
-          amountCent
+          amountCent,
         }
         // 2s 后清
         setTimeout(() => {
@@ -231,7 +231,7 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
         if (card.settings.transferVibrate) {
           uni.vibrateShort({
             type: 'medium',
-            fail: (err) => logger.warn('useRoomSocket', '转送震动调用失败', err)
+            fail: (err) => logger.warn('useRoomSocket', '转送震动调用失败', err),
           })
         }
         // 语音（v1 音效占位，spike 结论）
@@ -240,7 +240,6 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
         }
       }
     }
-
   }
 
   /** 成员资料变动：资料接口不增加 stateVersion，直接应用 WS 里的成员字段。 */
@@ -286,7 +285,7 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
       plan,
       matrix,
       claimCount: 0,
-      createdAt: new Date().toISOString()
+      createdAt: new Date().toISOString(),
     }
     options.onRoundSettled?.()
   }
@@ -323,7 +322,10 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
   /** v1 音效（spike 结论：无原生 TTS，InnerAudioContext 播预置 ding） */
   let transferAudio: UniApp.InnerAudioContext | null = null
 
-  function ensureAudio(context: UniApp.InnerAudioContext | null, src: string): UniApp.InnerAudioContext {
+  function ensureAudio(
+    context: UniApp.InnerAudioContext | null,
+    src: string,
+  ): UniApp.InnerAudioContext {
     if (!context) {
       const a = uni.createInnerAudioContext()
       a.src = src
@@ -370,7 +372,7 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
         try {
           socketTask.send({
             data: JSON.stringify({ type: 'ping' }),
-            complete: () => {}
+            complete: () => {},
           })
         } catch {
           // 发送失败不处理，onClose 会触发重连
@@ -433,10 +435,7 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     const myGen = gen
     reconnecting.value = true
 
-    const delay = Math.min(
-      RECONNECT_BASE_MS * Math.pow(2, reconnectAttempts),
-      RECONNECT_MAX_MS
-    )
+    const delay = Math.min(RECONNECT_BASE_MS * Math.pow(2, reconnectAttempts), RECONNECT_MAX_MS)
     reconnectAttempts++
 
     logger.info('useRoomSocket', `重连延迟 ${delay}ms（第 ${reconnectAttempts} 次）`)
@@ -531,6 +530,6 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     connect,
     close: closeSocket,
     syncState,
-    dispose
+    dispose,
   }
 }

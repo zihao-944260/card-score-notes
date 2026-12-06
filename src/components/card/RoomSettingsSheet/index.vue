@@ -9,22 +9,28 @@ import { setRoomConversionRate } from '@/api/card'
 import BasePopup from '@/components/base/BasePopup/index.vue'
 import BaseButton from '@/components/base/BaseButton/index.vue'
 
-const props = withDefaults(defineProps<{
-  visible: boolean
-  roomId?: string
-  canEditConversionRate?: boolean
-  conversionRate?: number
-  conversionRateLocked?: boolean
-}>(), {
-  canEditConversionRate: false,
-  conversionRate: 1,
-  conversionRateLocked: false
-})
+const props = withDefaults(
+  defineProps<{
+    visible: boolean
+    roomId?: string
+    canEditConversionRate?: boolean
+    conversionRate?: number
+    conversionRateLocked?: boolean
+  }>(),
+  {
+    roomId: undefined,
+    canEditConversionRate: false,
+    conversionRate: 1,
+    conversionRateLocked: false,
+  },
+)
 const emit = defineEmits<{ close: [] }>()
 
 const card = useCardStore()
 const roomRate = computed(() => props.conversionRate ?? card.currentRoom?.conversionRate ?? 1)
-const roomRateLocked = computed(() => props.conversionRateLocked || card.currentRoom?.conversionRateLocked === true)
+const roomRateLocked = computed(
+  () => props.conversionRateLocked || card.currentRoom?.conversionRateLocked === true,
+)
 const rateInput = ref(String(roomRate.value))
 
 watch(roomRate, (value) => {
@@ -56,20 +62,22 @@ function confirmRate(): void {
     return
   }
   if (!props.roomId) return
-  setRoomConversionRate(props.roomId, rate).then(() => {
-    if (card.currentRoom && card.currentRoom.roomId === props.roomId) {
-      card.currentRoom.conversionRate = rate
-      card.currentRoom.conversionRateLocked = true
-      card.lastKnownVersion += 1
-    }
-  }).catch(() => {})
+  setRoomConversionRate(props.roomId, rate)
+    .then(() => {
+      if (card.currentRoom && card.currentRoom.roomId === props.roomId) {
+        card.currentRoom.conversionRate = rate
+        card.currentRoom.conversionRateLocked = true
+        card.lastKnownVersion += 1
+      }
+    })
+    .catch(() => {})
 }
 
 function onReset(): void {
   card.updateSettings({
     ...DEFAULT_SETTINGS,
     conversionRate: card.settings.conversionRate,
-    conversionRateLocked: card.settings.conversionRateLocked
+    conversionRateLocked: card.settings.conversionRateLocked,
   })
 }
 </script>
@@ -95,11 +103,7 @@ function onReset(): void {
         <view v-if="card.settings.transferReminder" class="room-settings__subs">
           <view class="room-settings__row room-settings__row--sub room-settings__row--disabled">
             <text class="room-settings__label">语音播报（暂不可用）</text>
-            <switch
-              :checked="card.settings.transferVoice"
-              :disabled="true"
-              color="#2b6de8"
-            />
+            <switch :checked="card.settings.transferVoice" :disabled="true" color="#2b6de8" />
           </view>
           <view class="room-settings__row room-settings__row--sub">
             <text class="room-settings__label">震动</text>
@@ -118,13 +122,17 @@ function onReset(): void {
             <text class="room-settings__label">换算比例</text>
             <text class="room-settings__hint">结算方案积分 × 此数值</text>
           </view>
-          <text v-if="!props.canEditConversionRate" class="room-settings__locked">仅房主可修改</text>
+          <text v-if="!props.canEditConversionRate" class="room-settings__locked"
+            >仅房主可修改</text
+          >
           <text v-else-if="roomRateLocked" class="room-settings__locked">已确认</text>
         </view>
         <view class="room-settings__conversion-line">
           <input
             class="room-settings__rate-input"
-            :class="{ 'room-settings__rate-input--locked': roomRateLocked || !props.canEditConversionRate }"
+            :class="{
+              'room-settings__rate-input--locked': roomRateLocked || !props.canEditConversionRate,
+            }"
             :value="rateInput"
             type="number"
             maxlength="6"
@@ -137,7 +145,8 @@ function onReset(): void {
             v-if="props.canEditConversionRate && !roomRateLocked"
             class="room-settings__rate-confirm"
             @tap="confirmRate"
-          >确认比例</BaseButton>
+            >确认比例</BaseButton
+          >
         </view>
       </view>
 

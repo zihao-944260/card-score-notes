@@ -5,11 +5,7 @@
 import { Router } from 'express'
 import { authMiddleware, getOpenId } from '../auth/middleware'
 import { getPrisma } from '../db/prisma'
-import {
-  computeBalances,
-  minimizeTransfers,
-  validateZeroSum
-} from '../ledger/cardLedger'
+import { computeBalances, minimizeTransfers, validateZeroSum } from '../ledger/cardLedger'
 import { broadcastToRoom } from '../ws/roomChannel'
 import { deleteRoomQrcode } from '../wechat/wxacode'
 
@@ -23,16 +19,18 @@ settleRouter.get('/:id/settlements', authMiddleware, async (req, res) => {
 
   try {
     const member = await prisma.cardMember.findUnique({
-      where: { roomId_openId: { roomId, openId } }
+      where: { roomId_openId: { roomId, openId } },
     })
     if (!member) {
-      res.status(403).json({ code: 6003, data: null, message: '非本房间成员', serverTime: Date.now() })
+      res
+        .status(403)
+        .json({ code: 6003, data: null, message: '非本房间成员', serverTime: Date.now() })
       return
     }
 
     const rows = await prisma.cardSettlement.findMany({
       where: { roomId },
-      orderBy: { round: 'desc' }
+      orderBy: { round: 'desc' },
     })
 
     const data = rows.map((s) => ({
@@ -40,14 +38,20 @@ settleRouter.get('/:id/settlements', authMiddleware, async (req, res) => {
       round: s.round,
       balances: JSON.parse(s.balances as string) as Array<{ openId: string; netCent: number }>,
       plan: JSON.parse(s.plan as string) as Array<{ from: string; to: string; amountCent: number }>,
-      matrix: JSON.parse(s.matrix as string) as Array<{ from: string; to: string; netCent: number }>,
+      matrix: JSON.parse(s.matrix as string) as Array<{
+        from: string
+        to: string
+        netCent: number
+      }>,
       claimCount: s.claimCount,
-      createdAt: s.createdAt.toISOString()
+      createdAt: s.createdAt.toISOString(),
     }))
 
     res.json({ code: 0, data, serverTime: Date.now() })
   } catch (err) {
-    res.status(500).json({ code: 500, data: null, message: '获取结算列表失败', serverTime: Date.now() })
+    res
+      .status(500)
+      .json({ code: 500, data: null, message: '获取结算列表失败', serverTime: Date.now() })
   }
 })
 
@@ -60,24 +64,30 @@ settleRouter.post('/:id/settle', authMiddleware, async (req, res) => {
   try {
     const room = await prisma.cardRoom.findUnique({ where: { id: roomId } })
     if (!room) {
-      res.status(404).json({ code: 6001, data: null, message: '房间不存在', serverTime: Date.now() })
+      res
+        .status(404)
+        .json({ code: 6001, data: null, message: '房间不存在', serverTime: Date.now() })
       return
     }
 
     // 仅房主可结算（§12 权限矩阵）
     if (room.ownerOpenId !== openId) {
-      res.status(403).json({ code: 6004, data: null, message: '仅房主可结算', serverTime: Date.now() })
+      res
+        .status(403)
+        .json({ code: 6004, data: null, message: '仅房主可结算', serverTime: Date.now() })
       return
     }
 
     if (room.status === 'archived') {
-      res.status(400).json({ code: 6008, data: null, message: '房间已归档', serverTime: Date.now() })
+      res
+        .status(400)
+        .json({ code: 6008, data: null, message: '房间已归档', serverTime: Date.now() })
       return
     }
 
     // 拉当前轮次的所有 active 流水
     const claims = await prisma.cardClaim.findMany({
-      where: { roomId, round: room.round, status: 'active' }
+      where: { roomId, round: room.round, status: 'active' },
     })
 
     // 计算净额
@@ -85,13 +95,18 @@ settleRouter.post('/:id/settle', authMiddleware, async (req, res) => {
       fromOpenId: c.fromOpenId,
       toOpenId: c.toOpenId,
       amountCent: c.amountCent,
-      status: c.status as 'active' | 'reversed'
+      status: c.status as 'active' | 'reversed',
     }))
     const balances = computeBalances(claimsAsLedger)
 
     // 零和校验（§2.4 第 3 条）
     if (!validateZeroSum(balances)) {
-      res.status(500).json({ code: 500, data: null, message: '账本净额不为零，拒绝结算', serverTime: Date.now() })
+      res.status(500).json({
+        code: 500,
+        data: null,
+        message: '账本净额不为零，拒绝结算',
+        serverTime: Date.now(),
+      })
       return
     }
 
@@ -103,7 +118,7 @@ settleRouter.post('/:id/settle', authMiddleware, async (req, res) => {
     const matrix: Array<{ from: string; to: string; netCent: number }> = plan.map((t) => ({
       from: t.from,
       to: t.to,
-      netCent: t.amountCent
+      netCent: t.amountCent,
     }))
 
     // 落 card_settlements
@@ -116,8 +131,8 @@ settleRouter.post('/:id/settle', authMiddleware, async (req, res) => {
         plan: JSON.stringify(plan),
         matrix: JSON.stringify(matrix),
         claimCount: claims.length,
-        paidMarks: JSON.stringify([])
-      }
+        paidMarks: JSON.stringify([]),
+      },
     })
 
     // 结算 = 终态（需求变更 2026-12-05）：结算即整场结束。
@@ -127,8 +142,8 @@ settleRouter.post('/:id/settle', authMiddleware, async (req, res) => {
       data: {
         status: 'archived',
         archivedAt: new Date(),
-        stateVersion: { increment: 1 }
-      }
+        stateVersion: { increment: 1 },
+      },
     })
 
     // 结算后二维码立即失效并删除；房间已归档，之后需要重新生成也不会允许进房。
@@ -146,7 +161,7 @@ settleRouter.post('/:id/settle', authMiddleware, async (req, res) => {
       plan,
       matrix,
       status: 'archived',
-      archived: true
+      archived: true,
     })
 
     res.json({
@@ -156,9 +171,9 @@ settleRouter.post('/:id/settle', authMiddleware, async (req, res) => {
         round: room.round,
         balances,
         plan,
-        matrix
+        matrix,
       },
-      serverTime: Date.now()
+      serverTime: Date.now(),
     })
   } catch (err) {
     res.status(500).json({ code: 500, data: null, message: '结算失败', serverTime: Date.now() })

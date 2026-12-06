@@ -8,7 +8,6 @@ const automator = require('miniprogram-automator')
 const path = require('path')
 const fs = require('fs')
 
-const ROOT = __dirname === '' ? process.cwd() : path.resolve(__dirname, '..')
 const PROJECT = path.resolve(__dirname, '..')
 const CLI = 'D:\\WeChatDevelop\\微信web开发者工具\\cli.bat'
 const OUT = path.resolve(__dirname, 'ui-shots')
@@ -16,7 +15,7 @@ fs.mkdirSync(OUT, { recursive: true })
 
 // 已知测试数据
 const ROOM_ME = 'b8d17fde-2e74-49b5-b19e-1efa5484dcb9' // mock_me 自己的房，房号 0946，1 人
-const CODE_2P = '7105'                                   // 2 人房（openId_A/B）
+const CODE_2P = '7105' // 2 人房（openId_A/B）
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const log = (m) => console.log('[ui-verify]', m)
@@ -80,19 +79,35 @@ async function count(page, sel) {
   const conn = await readText(page, '.room-page__conn')
   const roomMembers = await count(page, '.member-ring__item')
   await shot(page, '3-room-0946')
-  results.push({ step: '③房 0946', 房号文本: roomCode, 连接状态: conn, 成员数: roomMembers, expect: '在线' })
+  results.push({
+    step: '③房 0946',
+    房号文本: roomCode,
+    连接状态: conn,
+    成员数: roomMembers,
+    expect: '在线',
+  })
 
   // ④ 战绩
   await app.reLaunch({ url: '/pages/stats/index', timeout: 20000 })
   page = await app.currentPage()
-  const metrics = await page.all('.stats-page__metric-value').then((a) => a.map((e) => e.text())).catch(() => ['(err)'])
+  const metrics = await page
+    .all('.stats-page__metric-value')
+    .then((a) => a.map((e) => e.text()))
+    .catch(() => ['(err)'])
   const statCells = await count(page, '.room-cell')
   await wait(500)
   await shot(page, '4-stats')
-  results.push({ step: '④战绩', 三指标: metrics, 局列表条数: statCells, note: '指标序=总局数/胜率/累计净额' })
+  results.push({
+    step: '④战绩',
+    三指标: metrics,
+    局列表条数: statCells,
+    note: '指标序=总局数/胜率/累计净额',
+  })
 
   // ⑤ 结算视图（自己的房）
-  await app.navigateTo({ url: '/pages/settle/index?roomId=' + ROOM_ME, timeout: 20000 }).catch(() => {})
+  await app
+    .navigateTo({ url: '/pages/settle/index?roomId=' + ROOM_ME, timeout: 20000 })
+    .catch(() => {})
   page = await app.currentPage()
   await wait(1500)
   const settleBtn = await count(page, '.settle-page__btn')
@@ -140,15 +155,23 @@ async function count(page, sel) {
 
       // 结算（mock_me 不是 7105 房主 → 应显示"等待房主结算"）
       const ownerSettle = await count(page, '.room-page__settle-btn')
-      const waitOwner = await count(page, '.settle-page__hint-text')
-      results.push({ step: '⑥d 结算归属', 房内结算按钮: ownerSettle, note: 'mock_me 非房主时=0，属正常' })
+      await count(page, '.settle-page__hint-text')
+      results.push({
+        step: '⑥d 结算归属',
+        房内结算按钮: ownerSettle,
+        note: 'mock_me 非房主时=0，属正常',
+      })
       if (ownerSettle > 0) {
         const sb = await page.waitFor('.room-page__settle-btn', { timeout: 8000 }).catch(() => null)
         if (sb) {
           await sb.tap()
           await wait(2000)
           page = await app.currentPage()
-          results.push({ step: '⑥e 结算页', 已结算文本: await readText(page, '.settle-page__settled-text'), 待结算按钮: await count(page, '.settle-page__btn') })
+          results.push({
+            step: '⑥e 结算页',
+            已结算文本: await readText(page, '.settle-page__settled-text'),
+            待结算按钮: await count(page, '.settle-page__btn'),
+          })
           await shot(page, '6e-settle')
         }
       }
@@ -160,7 +183,11 @@ async function count(page, sel) {
     results.push({ step: '⑥ DEEP', error: e.message })
   }
 
-  try { await client.close() } catch {}
+  try {
+    await client.close()
+  } catch {
+    /* The client may already be disconnected. */
+  }
   console.log('\n=================== RESULTS ===================')
   console.log(JSON.stringify(results, null, 2))
   process.exit(0)

@@ -23,16 +23,21 @@ statsRouter.post('/me/profile', authMiddleware, async (req, res) => {
   const nickName = typeof req.body?.nickName === 'string' ? req.body.nickName.trim() : ''
   const avatarUrl = typeof req.body?.avatarUrl === 'string' ? req.body.avatarUrl : ''
   if (!nickName || nickName.length > 12 || (avatarUrl && !/^https?:\/\//.test(avatarUrl))) {
-    res.status(400).json({ code: 6005, data: null, message: '昵称或头像无效', serverTime: Date.now() })
+    res
+      .status(400)
+      .json({ code: 6005, data: null, message: '昵称或头像无效', serverTime: Date.now() })
     return
   }
 
   try {
     const prisma = getPrisma()
-    const memberships = await prisma.cardMember.findMany({ where: { openId }, select: { roomId: true } })
+    const memberships = await prisma.cardMember.findMany({
+      where: { openId },
+      select: { roomId: true },
+    })
     await prisma.cardMember.updateMany({
       where: { openId },
-      data: { nickName, avatarUrl }
+      data: { nickName, avatarUrl },
     })
     for (const { roomId } of memberships) {
       broadcastToRoom(roomId, 'member.updated', { openId, nickName, avatarUrl })
@@ -40,7 +45,9 @@ statsRouter.post('/me/profile', authMiddleware, async (req, res) => {
     res.json({ code: 0, data: { nickName, avatarUrl }, serverTime: Date.now() })
   } catch (err) {
     console.error('[POST /stats/me/profile] failed:', err)
-    res.status(500).json({ code: 500, data: null, message: '保存个人资料失败', serverTime: Date.now() })
+    res
+      .status(500)
+      .json({ code: 500, data: null, message: '保存个人资料失败', serverTime: Date.now() })
   }
 })
 
@@ -59,21 +66,29 @@ statsRouter.post('/me', authMiddleware, async (req, res) => {
     if (roomIds.length === 0) {
       res.json({
         code: 0,
-        data: { totalRounds: 0, winRate: 0, totalNetCent: 0, rooms: [], page, pageSize: PAGE_SIZE, total: 0, hasMore: false },
-        serverTime: Date.now()
+        data: {
+          totalRounds: 0,
+          winRate: 0,
+          totalNetCent: 0,
+          rooms: [],
+          page,
+          pageSize: PAGE_SIZE,
+          total: 0,
+          hasMore: false,
+        },
+        serverTime: Date.now(),
       })
       return
     }
 
     const settlements = await prisma.cardSettlement.findMany({
       where: { roomId: { in: roomIds } },
-      orderBy: { createdAt: 'desc' }
+      orderBy: { createdAt: 'desc' },
     })
 
     // 按 openid 聚合
     let winCount = 0
     let loseCount = 0
-    let drawCount = 0
     let totalNetCent = 0
     const rooms: Array<{
       roomId: string
@@ -85,17 +100,17 @@ statsRouter.post('/me', authMiddleware, async (req, res) => {
     }> = []
 
     for (const [index, s] of settlements.entries()) {
-      const balArray = typeof s.balances === 'string'
-        ? JSON.parse(s.balances) as Array<{ openId: string; netCent: number }>
-        : Array.isArray(s.balances)
-          ? s.balances as Array<{ openId: string; netCent: number }>
-          : []
+      const balArray =
+        typeof s.balances === 'string'
+          ? (JSON.parse(s.balances) as Array<{ openId: string; netCent: number }>)
+          : Array.isArray(s.balances)
+            ? (s.balances as Array<{ openId: string; netCent: number }>)
+            : []
       const myBalance = balArray.find((b) => b.openId === openId)
       const myNet = myBalance?.netCent ?? 0
 
       if (myNet > 0) winCount++
       else if (myNet < 0) loseCount++
-      else drawCount++
 
       totalNetCent += myNet
 
@@ -110,7 +125,7 @@ statsRouter.post('/me', authMiddleware, async (req, res) => {
           round: s.round,
           myNetCent: myNet,
           memberCount,
-          settledAt: s.createdAt.toISOString()
+          settledAt: s.createdAt.toISOString(),
         })
       }
     }
@@ -128,9 +143,9 @@ statsRouter.post('/me', authMiddleware, async (req, res) => {
         page,
         pageSize: PAGE_SIZE,
         total: settlements.length,
-        hasMore: offset + PAGE_SIZE < settlements.length
+        hasMore: offset + PAGE_SIZE < settlements.length,
       },
-      serverTime: Date.now()
+      serverTime: Date.now(),
     })
   } catch (err) {
     console.error('[GET /stats/me] failed:', err)
@@ -151,49 +166,54 @@ statsRouter.post('/me/rooms', authMiddleware, async (req, res) => {
     const roomIds = myMemberships.map((m) => m.roomId)
 
     const whereRooms = { id: { in: roomIds }, ...(activeOnly ? { status: 'active' } : {}) }
-    const [rooms, total] = await Promise.all([prisma.cardRoom.findMany({
-      where: whereRooms,
-      include: {
-        members: {
-          select: {
-            openId: true,
-            nickName: true,
-            avatarUrl: true,
-            role: true,
-            seatNo: true
+    const [rooms, total] = await Promise.all([
+      prisma.cardRoom.findMany({
+        where: whereRooms,
+        include: {
+          members: {
+            select: {
+              openId: true,
+              nickName: true,
+              avatarUrl: true,
+              role: true,
+              seatNo: true,
+            },
+            orderBy: { seatNo: 'asc' },
           },
-          orderBy: { seatNo: 'asc' }
-        }
-      },
-      orderBy: { updatedAt: 'desc' },
-      skip: offset,
-      take: PAGE_SIZE
-    }), prisma.cardRoom.count({ where: whereRooms })])
+        },
+        orderBy: { updatedAt: 'desc' },
+        skip: offset,
+        take: PAGE_SIZE,
+      }),
+      prisma.cardRoom.count({ where: whereRooms }),
+    ])
     const pageRoomIds = rooms.map((room) => room.id)
 
     const [claims, settlements] = await Promise.all([
       prisma.cardClaim.findMany({
-        where: { roomId: { in: pageRoomIds }, status: 'active' }
+        where: { roomId: { in: pageRoomIds }, status: 'active' },
       }),
       prisma.cardSettlement.findMany({
         where: { roomId: { in: activeOnly ? pageRoomIds : roomIds } },
-        orderBy: { round: 'desc' }
-      })
+        orderBy: { round: 'desc' },
+      }),
     ])
-    const latestSettlementByRoom = new Map<string, typeof settlements[number]>()
+    const latestSettlementByRoom = new Map<string, (typeof settlements)[number]>()
     for (const settlement of settlements) {
-      if (!latestSettlementByRoom.has(settlement.roomId)) latestSettlementByRoom.set(settlement.roomId, settlement)
+      if (!latestSettlementByRoom.has(settlement.roomId))
+        latestSettlementByRoom.set(settlement.roomId, settlement)
     }
     let wins = 0
     let losses = 0
     let totalNetCent = 0
     if (!activeOnly) {
       for (const settlement of settlements) {
-        const balances = typeof settlement.balances === 'string'
-          ? JSON.parse(settlement.balances) as Array<{ openId: string; netCent: number }>
-          : Array.isArray(settlement.balances)
-            ? settlement.balances as Array<{ openId: string; netCent: number }>
-            : []
+        const balances =
+          typeof settlement.balances === 'string'
+            ? (JSON.parse(settlement.balances) as Array<{ openId: string; netCent: number }>)
+            : Array.isArray(settlement.balances)
+              ? (settlement.balances as Array<{ openId: string; netCent: number }>)
+              : []
         const netCent = balances.find((balance) => balance.openId === openId)?.netCent ?? 0
         totalNetCent += netCent
         if (netCent > 0) wins++
@@ -206,53 +226,59 @@ statsRouter.post('/me/rooms', authMiddleware, async (req, res) => {
       code: 0,
       data: {
         items: rooms.map((r) => {
-        let myNetCent = 0
-        if (r.status === 'active') {
-          const roomClaims: Claim[] = claims
-            .filter((claim) => claim.roomId === r.id && claim.round === r.round)
-            .map((claim) => ({
-              fromOpenId: claim.fromOpenId,
-              toOpenId: claim.toOpenId,
-              amountCent: claim.amountCent,
-              status: claim.status as 'active' | 'reversed'
-            }))
-          myNetCent = computeBalances(roomClaims).find((balance) => balance.openId === openId)?.netCent ?? 0
-        } else {
-          const rawBalances = latestSettlementByRoom.get(r.id)?.balances
-          const balances = typeof rawBalances === 'string'
-            ? JSON.parse(rawBalances) as Array<{ openId: string; netCent: number }>
-            : Array.isArray(rawBalances)
-              ? rawBalances as Array<{ openId: string; netCent: number }>
-              : []
-          myNetCent = balances?.find((balance) => balance.openId === openId)?.netCent ?? 0
-        }
-        return {
-          roomId: r.id,
-          code: r.code,
-          title: r.title,
-          status: r.status,
-          round: r.round,
-          myNetCent,
-          ownerOpenId: r.ownerOpenId,
-          members: r.members
-        }
+          let myNetCent: number
+          if (r.status === 'active') {
+            const roomClaims: Claim[] = claims
+              .filter((claim) => claim.roomId === r.id && claim.round === r.round)
+              .map((claim) => ({
+                fromOpenId: claim.fromOpenId,
+                toOpenId: claim.toOpenId,
+                amountCent: claim.amountCent,
+                status: claim.status as 'active' | 'reversed',
+              }))
+            myNetCent =
+              computeBalances(roomClaims).find((balance) => balance.openId === openId)?.netCent ?? 0
+          } else {
+            const rawBalances = latestSettlementByRoom.get(r.id)?.balances
+            const balances =
+              typeof rawBalances === 'string'
+                ? (JSON.parse(rawBalances) as Array<{ openId: string; netCent: number }>)
+                : Array.isArray(rawBalances)
+                  ? (rawBalances as Array<{ openId: string; netCent: number }>)
+                  : []
+            myNetCent = balances?.find((balance) => balance.openId === openId)?.netCent ?? 0
+          }
+          return {
+            roomId: r.id,
+            code: r.code,
+            title: r.title,
+            status: r.status,
+            round: r.round,
+            myNetCent,
+            ownerOpenId: r.ownerOpenId,
+            members: r.members,
+          }
         }),
         page,
         pageSize: PAGE_SIZE,
         total,
         hasMore: offset + rooms.length < total,
-        ...(!activeOnly ? {
-          summary: {
-            totalRounds: settlements.length,
-            winRate: decisive > 0 ? Math.round((wins / decisive) * 100) / 100 : 0,
-            totalNetCent
-          }
-        } : {})
+        ...(!activeOnly
+          ? {
+              summary: {
+                totalRounds: settlements.length,
+                winRate: decisive > 0 ? Math.round((wins / decisive) * 100) / 100 : 0,
+                totalNetCent,
+              },
+            }
+          : {}),
       },
-      serverTime: Date.now()
+      serverTime: Date.now(),
     })
   } catch (err) {
     console.error('[GET /stats/me/rooms] failed:', err)
-    res.status(500).json({ code: 500, data: null, message: '获取房间列表失败', serverTime: Date.now() })
+    res
+      .status(500)
+      .json({ code: 500, data: null, message: '获取房间列表失败', serverTime: Date.now() })
   }
 })

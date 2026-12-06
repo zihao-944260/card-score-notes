@@ -5,7 +5,7 @@ export interface LocalProfile {
 
 export const DEFAULT_PROFILE: LocalProfile = {
   nickName: '穿巴黎世家的迪迦',
-  avatarUrl: 'https://img.cdn1.vip/i/6b14cafb51b2b_1796524795.webp'
+  avatarUrl: 'https://img.cdn1.vip/i/6b14cafb51b2b_1796524795.webp',
 }
 
 export const PROFILE_AVATARS = [
@@ -16,7 +16,7 @@ export const PROFILE_AVATARS = [
   'https://img.cdn1.vip/i/6b14cafd2e66f_1796524797.webp',
   'https://img.cdn1.vip/i/6b14cafe47c04_1796524798.webp',
   'https://img.cdn1.vip/i/6b14cafe0dd5b_1796524798.webp',
-  'https://img.cdn1.vip/i/6b14cafed2303_1796524798.webp'
+  'https://img.cdn1.vip/i/6b14cafed2303_1796524798.webp',
 ]
 
 function profileKey(openId: string, field: keyof LocalProfile): string {
@@ -27,7 +27,7 @@ export function readLocalProfile(openId: string): LocalProfile {
   if (!openId) return { ...DEFAULT_PROFILE }
   return {
     nickName: uni.getStorageSync(profileKey(openId, 'nickName')) || DEFAULT_PROFILE.nickName,
-    avatarUrl: uni.getStorageSync(profileKey(openId, 'avatarUrl')) || DEFAULT_PROFILE.avatarUrl
+    avatarUrl: uni.getStorageSync(profileKey(openId, 'avatarUrl')) || DEFAULT_PROFILE.avatarUrl,
   }
 }
 

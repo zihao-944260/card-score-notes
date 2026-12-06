@@ -77,23 +77,73 @@ onShow(() => {
   <view class="stats-page" :style="rootStyle">
     <BaseNavbar title="我的战绩" />
     <view class="summary-card card">
-          <view class="metrics">
-            <view class="metric"><text class="metric-value primary">{{ totalRounds }}</text><text class="metric-label">总局数</text></view>
-            <view class="metric"><text class="metric-value">{{ winRate }}</text><text class="metric-label">胜率</text></view>
-            <view class="metric metric-hero"><text :class="['metric-value', Number(totalNetLabel) > 0 ? 'pos' : Number(totalNetLabel) < 0 ? 'neg' : '']">{{ totalNetLabel }}</text><text class="metric-label">累计积分</text></view>
-          </view>
-          <text class="summary-caveat">各房间单价不同，累计金额仅供参考 · 平局不计入胜率</text>
+      <view class="metrics">
+        <view class="metric"
+          ><text class="metric-value primary">{{ totalRounds }}</text
+          ><text class="metric-label">总局数</text></view
+        >
+        <view class="metric"
+          ><text class="metric-value">{{ winRate }}</text
+          ><text class="metric-label">胜率</text></view
+        >
+        <view class="metric metric-hero"
+          ><text
+            :class="[
+              'metric-value',
+              Number(totalNetLabel) > 0 ? 'pos' : Number(totalNetLabel) < 0 ? 'neg' : '',
+            ]"
+            >{{ totalNetLabel }}</text
+          ><text class="metric-label">累计积分</text></view
+        >
+      </view>
+      <text class="summary-caveat">各房间单价不同，累计金额仅供参考 · 平局不计入胜率</text>
     </view>
 
     <view class="games-section">
-      <view class="games-head"><text class="games-title">对局记录</text><text class="games-hint">{{ totalRecords ? `共 ${totalRecords} 局` : '' }}</text></view>
-      <scroll-view class="games-scroll" scroll-y :show-scrollbar="false" lower-threshold="100" @scrolltolower="load(false)">
+      <view class="games-head"
+        ><text class="games-title">对局记录</text
+        ><text class="games-hint">{{ totalRecords ? `共 ${totalRecords} 局` : '' }}</text></view
+      >
+      <scroll-view
+        class="games-scroll"
+        scroll-y
+        :show-scrollbar="false"
+        lower-threshold="100"
+        @scrolltolower="load(false)"
+      >
         <view class="games-list">
-          <view v-if="rooms.length === 0 && !loading" class="stats-empty card">暂无战绩，先去打一局吧</view>
-          <view v-for="(r, i) in rooms" :key="`${r.roomId}:${r.round}`" class="game-row card" @tap="openDetail(r.roomId)">
-            <view :class="['playing-card', i % 2 ? 'red' : '']"><text>{{ ['A','Q','7','K'][i % 4] }}</text><text>{{ ['♠','♦','♣','♥'][i % 4] }}</text><text class="bold">{{ ['♠','♦','♣','♥'][i % 4] }}</text></view>
-            <view class="game-main"><text class="game-name">{{ r.title || r.roomId }}</text><text class="game-meta">{{ gameTimeLabel(r.settledAt) }}　|　{{ r.memberCount }} 人</text></view>
-            <view class="game-side"><text :class="['game-net', r.myNetCent > 0 ? 'pos' : r.myNetCent < 0 ? 'neg' : 'zero']">{{ formatScore(r.myNetCent) }}</text><text :class="['result-badge', r.myNetCent > 0 ? 'win' : r.myNetCent < 0 ? 'lose' : 'draw']">{{ r.myNetCent > 0 ? '赢' : r.myNetCent < 0 ? '输' : '平' }}</text></view><BaseIcon class="chevron" name="chevron-right" tone="muted" />
+          <view v-if="rooms.length === 0 && !loading" class="stats-empty card"
+            >暂无战绩，先去打一局吧</view
+          >
+          <view
+            v-for="(r, i) in rooms"
+            :key="`${r.roomId}:${r.round}`"
+            class="game-row card"
+            @tap="openDetail(r.roomId)"
+          >
+            <view :class="['playing-card', i % 2 ? 'red' : '']"
+              ><text>{{ ['A', 'Q', '7', 'K'][i % 4] }}</text
+              ><text>{{ ['♠', '♦', '♣', '♥'][i % 4] }}</text
+              ><text class="bold">{{ ['♠', '♦', '♣', '♥'][i % 4] }}</text></view
+            >
+            <view class="game-main"
+              ><text class="game-name">{{ r.title || r.roomId }}</text
+              ><text class="game-meta"
+                >{{ gameTimeLabel(r.settledAt) }}　|　{{ r.memberCount }} 人</text
+              ></view
+            >
+            <view class="game-side"
+              ><text
+                :class="['game-net', r.myNetCent > 0 ? 'pos' : r.myNetCent < 0 ? 'neg' : 'zero']"
+                >{{ formatScore(r.myNetCent) }}</text
+              ><text
+                :class="[
+                  'result-badge',
+                  r.myNetCent > 0 ? 'win' : r.myNetCent < 0 ? 'lose' : 'draw',
+                ]"
+                >{{ r.myNetCent > 0 ? '赢' : r.myNetCent < 0 ? '输' : '平' }}</text
+              ></view
+            ><BaseIcon class="chevron" name="chevron-right" tone="muted" />
           </view>
           <view v-if="loading && rooms.length" class="stats-page-hint">加载中…</view>
           <view v-else-if="!hasMore && rooms.length" class="stats-page-hint">没有更多了</view>
@@ -123,7 +173,9 @@ onShow(() => {
   border-radius: $radius-card;
   padding: $space-3;
   margin-bottom: $card-gap;
-  box-shadow: $shadow-soft, inset 0 2rpx 0 rgba(255, 255, 255, 0.6);
+  box-shadow:
+    $shadow-soft,
+    inset 0 2rpx 0 rgba(255, 255, 255, 0.6);
   transform-origin: center center;
   will-change: transform;
 }
@@ -330,38 +382,337 @@ onShow(() => {
   height: calc(#{$tabbar-height} + #{$tabbar-bottom-gap});
 }
 
-.stats-page { background:$color-bg-page; }
-.stats-page .card {background:#fff;border-radius:40rpx;box-shadow:0 4rpx 16rpx rgba(0,0,0,.04);}
-.stats-page__hero3d { padding:0; background:transparent; box-shadow:none; border-radius:0; margin-bottom:18rpx; }
-.stats-page__hero3d__glare { display:none; }
-.stats-page__hero { background:transparent; box-shadow:none; padding:12rpx 4rpx 24rpx; margin-bottom:0; }
-.stats-page__hero-title { color:$color-text-1; font-size:42rpx; }
-.stats-page__hero-sub { color:$color-text-3; font-size:$font-xs; }
-.stats-page__hero-emoji { font-size:68rpx; filter:none; }
-.stats-page__summary { background:#fff; border-radius:32rpx; padding:24rpx 12rpx; gap:0; box-shadow:0 4rpx 16rpx rgba(26,29,36,.04); }
-.stats-page__metric,.stats-page__metric--blue,.stats-page__metric--green,.stats-page__metric--pink { background:transparent; box-shadow:none; border-radius:0; padding:8rpx; }
-.stats-page__metric + .stats-page__metric { border-left:1rpx solid #ebedf2; }
-.stats-page__metric-value { color:$color-text-1; font-size:36rpx; }
-.stats-page__metric-label { color:$color-text-3; font-weight:400; }
-.stats-page__list-title { font-size:36rpx; font-weight:700; }
-.room-cell { border-radius:28rpx; box-shadow:0 4rpx 16rpx rgba(26,29,36,.04); margin-bottom:20rpx; }
-.room-cell--a .room-cell__rank,.room-cell--b .room-cell__rank,.room-cell--c .room-cell__rank { background:#f2f3f5; color:#52586a; }
-.room-cell__net,.room-cell__net--up,.room-cell__net--down { background:transparent; color:#52586a; font-size:28rpx; }
-.room-cell__net--up { color:#2bb673; }
-.room-cell__net--down { color:#e8544b; }
-.stats-scroll {flex:1;height:0;min-height:calc(100vh - 176rpx);}.stats-content {padding-bottom:20rpx;}
-.summary-card {padding:24rpx;border-radius:40rpx;margin-top:12rpx;}.metrics {display:flex;gap:20rpx;}.metric {flex:1;display:flex;flex-direction:column;align-items:center;padding:28rpx 12rpx 24rpx;border:2rpx solid #f4f2f2;border-radius:32rpx;background:#fff;text-align:center;box-shadow:0 4rpx 16rpx rgba(0,0,0,.04);}.metric-hero {background:linear-gradient(135deg,#eaf1fe,#f4f8ff);}.metric-value {font-size:54rpx;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;color:#1a1d24;}.metric-value.primary {color:#2b6de8;}.metric-value.pos {color:#2bb673;}.metric-value.neg {color:#e8544b;}.metric-label {margin-top:12rpx;font-size:24rpx;color:#8a8f99;}.summary-caveat {display:block;margin:20rpx 8rpx 0;text-align:center;font-size:22rpx;color:#8a8f99;}
-.games-section {margin-top:36rpx;}.games-head {display:flex;align-items:baseline;justify-content:space-between;padding:12rpx 8rpx 24rpx;}.games-title {font-size:36rpx;font-weight:700;color:#1a1d24;}.games-hint {font-size:22rpx;color:#8a8f99;}.game-row {display:flex;align-items:center;gap:20rpx;padding:26rpx 28rpx;margin-bottom:20rpx;border-radius:40rpx;}.playing-card {position:relative;flex:none;width:80rpx;height:80rpx;border:2rpx solid #1a1d24;border-radius:12rpx;color:#1a1d24;background:#fff;padding:6rpx 8rpx;font-family:Georgia,serif;box-shadow:0 4rpx 10rpx rgba(26,29,36,.1);}.playing-card.red {color:#e8544b;border-color:#e8544b;}.playing-card text:first-child {display:block;font-size:18rpx;font-weight:700;line-height:1;}.playing-card text:nth-child(2) {display:block;font-size:14rpx;line-height:1;}.playing-card .bold {position:absolute;right:6rpx;bottom:3rpx;font-size:24rpx;}.game-main {flex:1;min-width:0;}.game-name {display:block;font-size:30rpx;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.game-meta {display:block;margin-top:10rpx;font-size:22rpx;color:#8a8f99;}.game-side {flex:none;text-align:right;}.game-net {display:block;font-size:36rpx;font-weight:800;font-variant-numeric:tabular-nums;}.game-net.pos {color:#2bb673;}.game-net.neg {color:#e8544b;}.game-net.zero {color:#8a8f99;}.result-badge {display:inline-block;margin-top:6rpx;padding:2rpx 16rpx;border-radius:12rpx;font-size:22rpx;font-weight:600;}.result-badge.win {background:#e9f7f0;color:#2bb673;}.result-badge.lose {background:#fdeceb;color:#e8544b;}.result-badge.draw {background:#f2f3f5;color:#52586a;}.stats-empty {padding:40rpx;text-align:center;color:#8a8f99;font-size:24rpx;}.stats-tabbar-space {height:160rpx;}
-.stats-page {height:100vh;min-height:100vh;padding-left:32rpx;padding-right:32rpx;padding-bottom:0;box-sizing:border-box;overflow:hidden;}
-.summary-card {flex:none;}
-.games-section {flex:1;min-height:0;display:flex;flex-direction:column;}
-.games-head {flex:none;}
-.games-scroll {flex:1;min-height:0;height:0;}
-.games-list {padding-bottom:12rpx;}
-.stats-tabbar-space {height:320rpx;flex:none;}
-.game-row .playing-card {width:56rpx;height:82rpx;border-radius:10rpx;padding:5rpx 6rpx;}
-.game-row .playing-card text:first-child {font-size:18rpx;}
-.game-row .playing-card text:nth-child(2) {font-size:14rpx;}
-.game-row .playing-card .bold {right:5rpx;bottom:3rpx;font-size:22rpx;}
-.stats-page-hint {padding:16rpx;text-align:center;font-size:22rpx;color:#8a8f99;}
+.stats-page {
+  background: $color-bg-page;
+}
+.stats-page .card {
+  background: #fff;
+  border-radius: 40rpx;
+  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+}
+.stats-page__hero3d {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  margin-bottom: 18rpx;
+}
+.stats-page__hero3d__glare {
+  display: none;
+}
+.stats-page__hero {
+  background: transparent;
+  box-shadow: none;
+  padding: 12rpx 4rpx 24rpx;
+  margin-bottom: 0;
+}
+.stats-page__hero-title {
+  color: $color-text-1;
+  font-size: 42rpx;
+}
+.stats-page__hero-sub {
+  color: $color-text-3;
+  font-size: $font-xs;
+}
+.stats-page__hero-emoji {
+  font-size: 68rpx;
+  filter: none;
+}
+.stats-page__summary {
+  background: #fff;
+  border-radius: 32rpx;
+  padding: 24rpx 12rpx;
+  gap: 0;
+  box-shadow: 0 4rpx 16rpx rgba(26, 29, 36, 0.04);
+}
+.stats-page__metric,
+.stats-page__metric--blue,
+.stats-page__metric--green,
+.stats-page__metric--pink {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 8rpx;
+}
+.stats-page__metric + .stats-page__metric {
+  border-left: 1rpx solid #ebedf2;
+}
+.stats-page__metric-value {
+  color: $color-text-1;
+  font-size: 36rpx;
+}
+.stats-page__metric-label {
+  color: $color-text-3;
+  font-weight: 400;
+}
+.stats-page__list-title {
+  font-size: 36rpx;
+  font-weight: 700;
+}
+.room-cell {
+  border-radius: 28rpx;
+  box-shadow: 0 4rpx 16rpx rgba(26, 29, 36, 0.04);
+  margin-bottom: 20rpx;
+}
+.room-cell--a .room-cell__rank,
+.room-cell--b .room-cell__rank,
+.room-cell--c .room-cell__rank {
+  background: #f2f3f5;
+  color: #52586a;
+}
+.room-cell__net,
+.room-cell__net--up,
+.room-cell__net--down {
+  background: transparent;
+  color: #52586a;
+  font-size: 28rpx;
+}
+.room-cell__net--up {
+  color: #2bb673;
+}
+.room-cell__net--down {
+  color: #e8544b;
+}
+.stats-scroll {
+  flex: 1;
+  height: 0;
+  min-height: calc(100vh - 176rpx);
+}
+.stats-content {
+  padding-bottom: 20rpx;
+}
+.summary-card {
+  padding: 24rpx;
+  border-radius: 40rpx;
+  margin-top: 12rpx;
+}
+.metrics {
+  display: flex;
+  gap: 20rpx;
+}
+.metric {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 28rpx 12rpx 24rpx;
+  border: 2rpx solid #f4f2f2;
+  border-radius: 32rpx;
+  background: #fff;
+  text-align: center;
+  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+}
+.metric-hero {
+  background: linear-gradient(135deg, #eaf1fe, #f4f8ff);
+}
+.metric-value {
+  font-size: 54rpx;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: #1a1d24;
+}
+.metric-value.primary {
+  color: #2b6de8;
+}
+.metric-value.pos {
+  color: #2bb673;
+}
+.metric-value.neg {
+  color: #e8544b;
+}
+.metric-label {
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  color: #8a8f99;
+}
+.summary-caveat {
+  display: block;
+  margin: 20rpx 8rpx 0;
+  text-align: center;
+  font-size: 22rpx;
+  color: #8a8f99;
+}
+.games-section {
+  margin-top: 36rpx;
+}
+.games-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 12rpx 8rpx 24rpx;
+}
+.games-title {
+  font-size: 36rpx;
+  font-weight: 700;
+  color: #1a1d24;
+}
+.games-hint {
+  font-size: 22rpx;
+  color: #8a8f99;
+}
+.game-row {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 26rpx 28rpx;
+  margin-bottom: 20rpx;
+  border-radius: 40rpx;
+}
+.playing-card {
+  position: relative;
+  flex: none;
+  width: 80rpx;
+  height: 80rpx;
+  border: 2rpx solid #1a1d24;
+  border-radius: 12rpx;
+  color: #1a1d24;
+  background: #fff;
+  padding: 6rpx 8rpx;
+  font-family: Georgia, serif;
+  box-shadow: 0 4rpx 10rpx rgba(26, 29, 36, 0.1);
+}
+.playing-card.red {
+  color: #e8544b;
+  border-color: #e8544b;
+}
+.playing-card text:first-child {
+  display: block;
+  font-size: 18rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+.playing-card text:nth-child(2) {
+  display: block;
+  font-size: 14rpx;
+  line-height: 1;
+}
+.playing-card .bold {
+  position: absolute;
+  right: 6rpx;
+  bottom: 3rpx;
+  font-size: 24rpx;
+}
+.game-main {
+  flex: 1;
+  min-width: 0;
+}
+.game-name {
+  display: block;
+  font-size: 30rpx;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.game-meta {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  color: #8a8f99;
+}
+.game-side {
+  flex: none;
+  text-align: right;
+}
+.game-net {
+  display: block;
+  font-size: 36rpx;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.game-net.pos {
+  color: #2bb673;
+}
+.game-net.neg {
+  color: #e8544b;
+}
+.game-net.zero {
+  color: #8a8f99;
+}
+.result-badge {
+  display: inline-block;
+  margin-top: 6rpx;
+  padding: 2rpx 16rpx;
+  border-radius: 12rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+.result-badge.win {
+  background: #e9f7f0;
+  color: #2bb673;
+}
+.result-badge.lose {
+  background: #fdeceb;
+  color: #e8544b;
+}
+.result-badge.draw {
+  background: #f2f3f5;
+  color: #52586a;
+}
+.stats-empty {
+  padding: 40rpx;
+  text-align: center;
+  color: #8a8f99;
+  font-size: 24rpx;
+}
+.stats-tabbar-space {
+  height: 160rpx;
+}
+.stats-page {
+  height: 100vh;
+  min-height: 100vh;
+  padding-left: 32rpx;
+  padding-right: 32rpx;
+  padding-bottom: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.summary-card {
+  flex: none;
+}
+.games-section {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.games-head {
+  flex: none;
+}
+.games-scroll {
+  flex: 1;
+  min-height: 0;
+  height: 0;
+}
+.games-list {
+  padding-bottom: 12rpx;
+}
+.stats-tabbar-space {
+  height: 320rpx;
+  flex: none;
+}
+.game-row .playing-card {
+  width: 56rpx;
+  height: 82rpx;
+  border-radius: 10rpx;
+  padding: 5rpx 6rpx;
+}
+.game-row .playing-card text:first-child {
+  font-size: 18rpx;
+}
+.game-row .playing-card text:nth-child(2) {
+  font-size: 14rpx;
+}
+.game-row .playing-card .bold {
+  right: 5rpx;
+  bottom: 3rpx;
+  font-size: 22rpx;
+}
+.stats-page-hint {
+  padding: 16rpx;
+  text-align: center;
+  font-size: 22rpx;
+  color: #8a8f99;
+}
 </style>

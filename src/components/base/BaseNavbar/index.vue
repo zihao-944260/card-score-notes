@@ -12,7 +12,7 @@ import { computed, onMounted, ref } from 'vue'
 import BaseIcon from '@/components/base/BaseIcon/index.vue'
 
 withDefaults(defineProps<{ title: string; showBack?: boolean }>(), {
-  showBack: false
+  showBack: false,
 })
 
 const NAV_BODY_PX = 44
@@ -36,7 +36,12 @@ function onBack(): void {
   <view class="base-navbar" :style="totalStyle">
     <view class="base-navbar__status" :style="statusStyle" />
     <view class="base-navbar__body">
-      <view v-if="showBack" class="base-navbar__back" hover-class="base-navbar__back--hover" @tap="onBack">
+      <view
+        v-if="showBack"
+        class="base-navbar__back"
+        hover-class="base-navbar__back--hover"
+        @tap="onBack"
+      >
         <BaseIcon name="back" />
       </view>
       <text class="base-navbar__title">{{ title }}</text>

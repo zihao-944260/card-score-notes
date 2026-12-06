@@ -15,9 +15,9 @@ export interface Code2SessionResult {
 
 export async function code2Session(code: string): Promise<Code2SessionResult> {
   const url = `https://api.weixin.qq.com/sns/jscode2session?appid=${encodeURIComponent(
-    WX_APPID
+    WX_APPID,
   )}&secret=${encodeURIComponent(WX_SECRET)}&js_code=${encodeURIComponent(
-    code
+    code,
   )}&grant_type=authorization_code`
 
   const resp = await fetch(url)
@@ -39,6 +39,6 @@ export async function code2Session(code: string): Promise<Code2SessionResult> {
   return {
     openid: data.openid,
     sessionKey: data.session_key,
-    unionid: data.unionid
+    unionid: data.unionid,
   }
 }

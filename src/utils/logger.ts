@@ -13,5 +13,5 @@ export const logger = {
   debug: (...args: unknown[]) => log('DEBUG', ...args),
   info: (...args: unknown[]) => log('INFO', ...args),
   warn: (...args: unknown[]) => log('WARN', ...args),
-  error: (...args: unknown[]) => log('ERROR', ...args)
+  error: (...args: unknown[]) => log('ERROR', ...args),
 }

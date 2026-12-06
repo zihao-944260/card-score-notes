@@ -11,7 +11,8 @@ services:
       - dbdata:/var/lib/mysql
     command: --default-authentication-plugin=mysql_native_password
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+      test:
+        ['CMD', 'mysqladmin', 'ping', '-h', 'localhost', '-u', 'root', '-p${MYSQL_ROOT_PASSWORD}']
       interval: 5s
       timeout: 3s
       retries: 20
@@ -28,7 +29,7 @@ services:
       NODE_ENV: production
       DATABASE_URL: mysql://${MYSQL_USER:-carduser}:${MYSQL_PASSWORD}@db:3306/${MYSQL_DATABASE:-card_score_notes}
     ports:
-      - "127.0.0.1:3000:3000"
+      - '127.0.0.1:3000:3000'
     volumes:
       - qrcodes:/app/public/qrcodes
 

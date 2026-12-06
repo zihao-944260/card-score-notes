@@ -25,7 +25,7 @@ export const ErrorCode = {
   /** 房间已归档 */
   ROOM_ARCHIVED: 6008,
   /** 单笔超上限 */
-  AMOUNT_EXCEEDED: 6009
+  AMOUNT_EXCEEDED: 6009,
 } as const
 
 export type ErrorCodeT = (typeof ErrorCode)[keyof typeof ErrorCode]

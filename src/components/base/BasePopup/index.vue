@@ -43,13 +43,21 @@ const emit = defineEmits<{ close: [] }>()
 }
 
 @keyframes base-popup-mask-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes base-popup-rise-in {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
 }
 
 .base-popup__panel--center {
@@ -64,7 +72,11 @@ const emit = defineEmits<{ close: [] }>()
 }
 
 @keyframes base-popup-center-in {
-  from { transform: translate(-50%, -46%); }
-  to { transform: translate(-50%, -50%); }
+  from {
+    transform: translate(-50%, -46%);
+  }
+  to {
+    transform: translate(-50%, -50%);
+  }
 }
 </style>

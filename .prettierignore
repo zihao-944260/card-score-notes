@@ -1,0 +1,11 @@
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+.husky/
+.image-originals/
+design/
+**/yarn.lock
+**/package-lock.json
+server/prisma/migrations/
+project.private.config.json

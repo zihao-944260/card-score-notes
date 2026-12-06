@@ -18,7 +18,7 @@ const ROOM_TITLES = [
   '这把稳了局',
   '翻盘局',
   '好运借我局',
-  '账要算清局'
+  '账要算清局',
 ] as const
 
 export function generateRoomTitle(): string {

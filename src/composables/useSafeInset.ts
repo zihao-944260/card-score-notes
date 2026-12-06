@@ -14,7 +14,7 @@ export function useSafeInset() {
 
   /** 底部 Home 指示条安全区，px（无则 0） */
   const safeBottom = ref(
-    info.safeArea && info.screenHeight ? Math.max(0, info.screenHeight - info.safeArea.bottom) : 0
+    info.safeArea && info.screenHeight ? Math.max(0, info.screenHeight - info.safeArea.bottom) : 0,
   )
 
   /** 页面根顶部留白（= 状态栏高度） */
