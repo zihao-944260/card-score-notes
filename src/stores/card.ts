@@ -65,18 +65,12 @@ export interface RoomSettings {
   transferVoice: boolean
   /** 转送提醒-震动子项 */
   transferVibrate: boolean
-  /** 全桌核对语音（每笔都播）默认关 */
-  tableVerifyVoice: boolean
-  /** 屏幕常亮 默认关 */
-  keepScreenOn: boolean
 }
 
 export const DEFAULT_SETTINGS: RoomSettings = {
   transferReminder: true,
-  transferVoice: true,
-  transferVibrate: true,
-  tableVerifyVoice: false,
-  keepScreenOn: false
+  transferVoice: false,
+  transferVibrate: true
 }
 
 export const useCardStore = defineStore('card', () => {
@@ -103,7 +97,14 @@ export const useCardStore = defineStore('card', () => {
   function loadSettings(): RoomSettings {
     try {
       const stored = uni.getStorageSync('card_settings')
-      if (stored) return { ...DEFAULT_SETTINGS, ...JSON.parse(stored) }
+      if (stored) {
+        const parsed = JSON.parse(stored) as Partial<RoomSettings>
+        return {
+          transferReminder: parsed.transferReminder ?? DEFAULT_SETTINGS.transferReminder,
+          transferVoice: false,
+          transferVibrate: parsed.transferVibrate ?? DEFAULT_SETTINGS.transferVibrate
+        }
+      }
     } catch {
       // ignore
     }

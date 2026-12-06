@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * RoomSettingsSheet —— 房间设置浮层（§8.4，本设备本地偏好）
- * 转送提醒（语音+震动子项）/ 全桌核对语音 / 屏幕常亮
+ * 转送提醒（语音+震动子项）
  */
 import { useCardStore, DEFAULT_SETTINGS } from '@/stores/card'
 import BasePopup from '@/components/base/BasePopup/index.vue'
@@ -16,11 +16,11 @@ function switchVal(e: unknown): boolean {
   return !!(e as { detail?: { value?: boolean } }).detail?.value
 }
 
-function onToggle(key: 'transferReminder' | 'tableVerifyVoice' | 'keepScreenOn', value: boolean): void {
+function onToggle(key: 'transferReminder', value: boolean): void {
   card.updateSettings({ [key]: value })
 }
 
-function onToggleSub(key: 'transferVoice' | 'transferVibrate', value: boolean): void {
+function onToggleSub(key: 'transferVibrate', value: boolean): void {
   card.updateSettings({ [key]: value })
 }
 
@@ -48,12 +48,12 @@ function onReset(): void {
           />
         </view>
         <view v-if="card.settings.transferReminder" class="room-settings__subs">
-          <view class="room-settings__row room-settings__row--sub">
-            <text class="room-settings__label">语音播报</text>
+          <view class="room-settings__row room-settings__row--sub room-settings__row--disabled">
+            <text class="room-settings__label">语音播报（暂不可用）</text>
             <switch
               :checked="card.settings.transferVoice"
+              :disabled="true"
               color="#2b6de8"
-              @change="onToggleSub('transferVoice', switchVal($event))"
             />
           </view>
           <view class="room-settings__row room-settings__row--sub">
@@ -64,30 +64,6 @@ function onReset(): void {
               @change="onToggleSub('transferVibrate', switchVal($event))"
             />
           </view>
-        </view>
-      </view>
-
-      <!-- 全桌核对语音 -->
-      <view class="room-settings__group">
-        <view class="room-settings__row">
-          <text class="room-settings__label">全桌核对语音（每笔都播）</text>
-          <switch
-            :checked="card.settings.tableVerifyVoice"
-            color="#2b6de8"
-            @change="onToggle('tableVerifyVoice', switchVal($event))"
-          />
-        </view>
-      </view>
-
-      <!-- 屏幕常亮 -->
-      <view class="room-settings__group">
-        <view class="room-settings__row">
-          <text class="room-settings__label">屏幕常亮（打牌不熄屏）</text>
-          <switch
-            :checked="card.settings.keepScreenOn"
-            color="#2b6de8"
-            @change="onToggle('keepScreenOn', switchVal($event))"
-          />
         </view>
       </view>
 
@@ -133,6 +109,10 @@ function onReset(): void {
   align-items: center;
   justify-content: space-between;
   padding: $space-2 0;
+}
+
+.room-settings__row--disabled {
+  opacity: 0.5;
 }
 
 .room-settings__row--sub {

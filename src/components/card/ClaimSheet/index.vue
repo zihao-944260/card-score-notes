@@ -13,10 +13,6 @@ const props = defineProps<{
   visible: boolean
   targetMember: { openId: string; nickName: string; avatarUrl?: string } | null
   roomId: string
-  /** 预填金额（分）：打开时回填金额键盘，用于「记反向流水」等场景 */
-  prefillAmountCent?: number
-  /** 预填备注 */
-  prefillNote?: string
 }>()
 
 const emit = defineEmits<{
@@ -30,13 +26,12 @@ const submitting = ref(false)
 const quickAmounts = ref([1, 5, 10, 20, 50])
 const editingQuickAmounts = ref(false)
 
-// P1 #4：打开时按 prefill 回填（记反向流水等场景）
 watch(
   () => props.visible,
   (v) => {
     if (!v) return
-    amount.value = props.prefillAmountCent && props.prefillAmountCent > 0 ? String(props.prefillAmountCent) : ''
-    note.value = props.prefillNote || ''
+    amount.value = ''
+    note.value = ''
     editingQuickAmounts.value = false
   }
 )

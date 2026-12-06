@@ -29,6 +29,13 @@
       }
     },
     {
+      "path": "pages/about/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "关于打牌记账"
+      }
+    },
+    {
       "path": "pages/room/index",
       "style": {
         "navigationStyle": "custom",

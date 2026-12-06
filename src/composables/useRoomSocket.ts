@@ -4,12 +4,12 @@
  * 进房间连 /ws?token=JWT&roomId=xxx
  * 收 room.state / claim.created / member.* / round.settled
  * 心跳 ping（25s），断线指数退避重连 + sinceVersion 对账
- * onHide/onUnload 断开 + 清心跳
+ * 页面销毁时断开 + 清心跳
  *
  * 驱动 stores/card.ts 的 currentRoom / balances / activeTransferToast
  */
 import { isRef, onUnmounted, ref, type Ref } from 'vue'
-import { onHide, onShow } from '@dcloudio/uni-app'
+import { onShow } from '@dcloudio/uni-app'
 import { useCardStore } from '@/stores/card'
 import { getRoomState } from '@/api/card'
 import { ErrorCode } from '@/constants/error-code'
@@ -115,10 +115,6 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
       reconnectAttempts = 0
       heartbeatPong = true // 新连接视为健康，下个心跳周期开始探测
       startHeartbeat()
-      // 清屏亮（进房间时如果开了常亮）
-      if (card.settings.keepScreenOn) {
-        uni.setKeepScreenOn({ keepScreenOn: true })
-      }
     })
 
     socketTask.onMessage((res) => {
@@ -154,7 +150,10 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
         handleRoomState(msg.payload)
         break
       case 'claim.created':
-        handleClaimCreated(msg.payload)
+        handleClaimCreated(msg.payload, true)
+        break
+      case 'claim.withdrawn':
+        handleClaimCreated(msg.payload, false)
         break
       case 'member.joined':
       case 'member.left':
@@ -184,7 +183,7 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
   }
 
   /** 流水创建（§6.3 claim.created → 驱动语音播报与净额榜） */
-  function handleClaimCreated(payload: Record<string, unknown>): void {
+  function handleClaimCreated(payload: Record<string, unknown>, showTransferToast: boolean): void {
     const { from, fromName, to, amountCent } = payload as {
       from: string
       fromName?: string
@@ -205,7 +204,7 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     }
 
     // 转送提醒：to == 我（§8.4）
-    if (to === card.authOpenId || isMyOpenId(to)) {
+    if (showTransferToast && (to === card.authOpenId || isMyOpenId(to))) {
       card.unreadTransferCount++
       if (card.settings.transferReminder) {
         const fromMember = card.currentRoom?.members.find((member) => member.openId === from)
@@ -229,15 +228,25 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
       }
     }
 
-    // 全桌核对语音（§8.4 每笔都播）
-    if (card.settings.tableVerifyVoice) {
-      playTableVerifySound()
-    }
   }
 
-  /** 成员变动（重拉 state） */
-  function handleMemberChange(_payload: Record<string, unknown>): void {
-    syncState()
+  /** 成员资料变动：资料接口不增加 stateVersion，直接应用 WS 里的成员字段。 */
+  function handleMemberChange(payload: Record<string, unknown>): void {
+    const { openId, nickName, avatarUrl } = payload as {
+      openId?: string
+      nickName?: string
+      avatarUrl?: string
+    }
+    const members = card.currentRoom?.members
+    if (members && openId) {
+      const member = members.find((item) => item.openId === openId)
+      if (member) {
+        if (nickName !== undefined) member.nickName = nickName
+        if (avatarUrl !== undefined) member.avatarUrl = avatarUrl
+        return
+      }
+    }
+    syncState(true)
   }
 
   /** 结算事件（终态：结算即整场结束，房间归档） */
@@ -299,7 +308,6 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
 
   /** v1 音效（spike 结论：无原生 TTS，InnerAudioContext 播预置 ding） */
   let transferAudio: UniApp.InnerAudioContext | null = null
-  let verifyAudio: UniApp.InnerAudioContext | null = null
 
   function ensureAudio(context: UniApp.InnerAudioContext | null, src: string): UniApp.InnerAudioContext {
     if (!context) {
@@ -321,18 +329,8 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     }
   }
 
-  function playTableVerifySound(): void {
-    try {
-      verifyAudio = ensureAudio(verifyAudio, '/static/audio/ding.wav')
-      verifyAudio.stop()
-      verifyAudio.play()
-    } catch (err) {
-      logger.warn('useRoomSocket', '全桌核对音效播放失败', err)
-    }
-  }
-
   function stopAudio(): void {
-    for (const a of [transferAudio, verifyAudio]) {
+    for (const a of [transferAudio]) {
       if (a) {
         try {
           a.stop()
@@ -343,7 +341,6 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
       }
     }
     transferAudio = null
-    verifyAudio = null
   }
 
   /** 心跳：周期发 ping，探测连接是否假死（连续一个周期收不到 pong 即强制重连） */
@@ -465,10 +462,6 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     teardown()
     connected.value = false
     reconnecting.value = false
-    // 离房/后台恢复屏幕常亮
-    if (card.settings.keepScreenOn) {
-      uni.setKeepScreenOn({ keepScreenOn: false })
-    }
   }
 
   /** 获取 WS 基础地址 */
@@ -497,10 +490,6 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     socketTask = null
     connected.value = false
     reconnecting.value = false
-    // 离房/后台恢复屏幕常亮
-    if (card.settings.keepScreenOn) {
-      uni.setKeepScreenOn({ keepScreenOn: false })
-    }
   }
 
   // 生命周期
@@ -508,21 +497,13 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     connect()
   }
 
-  // 页面隐藏时断屏亮（不断 WS，保持后台连接）
-  onHide(() => {
-    if (card.settings.keepScreenOn) {
-      uni.setKeepScreenOn({ keepScreenOn: false })
-    }
-  })
+  // 页面隐藏时保持 WS 连接，回到前台时按需重连。
 
   onShow(() => {
     // 前台恢复：仅当"曾经连过且现在断了"才重连（避免与首次连接/已失效房间重复触发）
     if (everConnected && !connected.value && !disposed && !stopped) {
       connect()
       syncState()
-    }
-    if (card.settings.keepScreenOn) {
-      uni.setKeepScreenOn({ keepScreenOn: true })
     }
   })
 

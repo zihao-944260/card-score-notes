@@ -133,7 +133,7 @@ onLoad(async (query) => {
         <view class="detail-card card claims-card">
           <view class="detail-card-head"><text>本局流水</text><text>共 {{ claimItems.length }} 笔 · 含时间</text></view>
           <view v-if="claimItems.length === 0" class="claims-empty">暂无流水信息</view>
-          <view v-for="c in claimItems" :key="c.id" class="history-claim">
+          <view v-for="c in claimItems" :key="c.id" :class="['history-claim', { 'history-claim--withdrawn': c.status === 'reversed' }]">
             <view class="claim-pair">
               <view :class="['settle-avatar-wrap', 'claim-avatar-wrap', { 'settle-avatar-wrap--self': c.fromOpenId === card.authOpenId }]">
                 <text v-if="c.fromOpenId === card.authOpenId" class="settle-avatar-me-tag">我</text>
@@ -148,7 +148,7 @@ onLoad(async (query) => {
               </view>
             </view>
             <view class="claim-copy"><text class="claim-names"><text class="bold">{{ nameOf(c.fromOpenId) }}</text> 给 <text class="bold">{{ nameOf(c.toOpenId) }}</text><text v-if="c.note"> · {{ c.note }}</text></text><text class="claim-time">{{ formatDateTime(c.createdAt) }}</text></view>
-            <text class="claim-amount">{{ formatScore(c.amountCent) }}</text>
+            <view class="claim-amount"><text :class="{ 'claim-amount--withdrawn': c.status === 'reversed' }">{{ formatScore(c.amountCent) }}</text><text v-if="c.status === 'reversed'" class="withdrawn-label">已撤回</text></view>
           </view>
         </view>
         <view class="settle-bottom-space" />
@@ -284,7 +284,7 @@ onLoad(async (query) => {
 .detail-card {margin-top:24rpx;padding:12rpx 0;border-radius:32rpx;overflow:hidden;}.detail-card-head {display:flex;align-items:baseline;justify-content:space-between;padding:18rpx 32rpx 8rpx;font-size:30rpx;font-weight:700;}.detail-card-head text:last-child {font-size:22rpx;font-weight:400;color:#8a8f99;}
 .balance-row {display:flex;align-items:center;gap:18rpx;padding:18rpx 32rpx;border-top:1rpx solid #ebedf2;}.balance-avatar {width:60rpx;height:60rpx;flex:none;border-radius:50%;object-fit:cover;}.balance-name-wrap {display:flex;align-items:center;flex:1;min-width:0;}.balance-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:28rpx;color:#1a1d24;}.balance-me {margin-left:12rpx;padding:2rpx 8rpx;border-radius:10rpx;background:#eaf1fe;color:#2b6de8;font-size:20rpx;}.balance-net {flex:none;font-size:32rpx;font-weight:700;font-variant-numeric:tabular-nums;}.balance-net.pos {color:#2bb673;}.balance-net.neg {color:#e8544b;}.balance-net.zero {color:#8a8f99;}
 .plan-card {margin-top:24rpx;padding:12rpx 0;border-radius:32rpx;overflow:hidden;}.plan-pending,.claims-empty {padding:32rpx;text-align:center;font-size:24rpx;color:#8a8f99;}.plan-row {display:flex;align-items:center;gap:18rpx;padding:20rpx 28rpx;border-top:1rpx solid #ebedf2;}.plan-pair {display:flex;align-items:center;flex:none;}.plan-avatar {width:60rpx;height:60rpx;border-radius:50%;object-fit:cover;border:4rpx solid #fff;}.plan-arrow {margin:0 6rpx;color:#2b6de8;font-size:24rpx;}.plan-who {flex:1;min-width:0;font-size:26rpx;}.plan-who .bold {font-weight:600;}.plan-amount {flex:none;font-size:32rpx;font-weight:700;font-variant-numeric:tabular-nums;}
-.claims-card {margin-top:24rpx;}.history-claim {display:flex;align-items:center;gap:18rpx;padding:20rpx 28rpx;border-top:1rpx solid #ebedf2;}.claim-pair {display:flex;align-items:center;flex:none;}.claim-pair image {width:56rpx;height:56rpx;flex:none;border:4rpx solid #fff;border-radius:50%;object-fit:cover;}.claim-pair image + image {margin-left:-16rpx;}.claim-pair>text {margin:0 6rpx;color:#2b6de8;font-size:22rpx;}.claim-copy {flex:1;min-width:0;}.claim-names {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:24rpx;line-height:1.5;color:#1a1d24;}.claim-names .bold {font-weight:600;}.claim-time {display:block;margin-top:4rpx;font-size:20rpx;color:#8a8f99;}.claim-amount {flex:none;font-size:30rpx;font-weight:700;font-variant-numeric:tabular-nums;}.settle-bottom-space {height:20rpx;}
+.claims-card {margin-top:24rpx;}.history-claim {display:flex;align-items:center;gap:18rpx;padding:20rpx 28rpx;border-top:1rpx solid #ebedf2;}.history-claim--withdrawn {opacity:.5;}.claim-pair {display:flex;align-items:center;flex:none;}.claim-pair image {width:56rpx;height:56rpx;flex:none;border:4rpx solid #fff;border-radius:50%;object-fit:cover;}.claim-pair image + image {margin-left:-16rpx;}.claim-pair>text {margin:0 6rpx;color:#2b6de8;font-size:22rpx;}.claim-copy {flex:1;min-width:0;}.claim-names {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:24rpx;line-height:1.5;color:#1a1d24;}.claim-names .bold {font-weight:600;}.claim-time {display:block;margin-top:4rpx;font-size:20rpx;color:#8a8f99;}.claim-amount {display:flex;flex-direction:column;align-items:flex-end;flex:none;font-size:30rpx;font-weight:700;font-variant-numeric:tabular-nums;}.claim-amount--withdrawn {text-decoration:line-through;}.withdrawn-label {display:block;margin-top:4rpx;font-size:18rpx;font-weight:400;color:#8a8f99;}.settle-bottom-space {height:20rpx;}
 .settle-avatar-wrap {position:relative;display:block;flex:none;}
 .balance-avatar-wrap,.plan-avatar-wrap {width:60rpx;height:60rpx;}
 .claim-avatar-wrap {width:56rpx;height:56rpx;}

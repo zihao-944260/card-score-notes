@@ -22,10 +22,14 @@ function netFor(openId: string): number {
 
 const emit = defineEmits<{
   select: [member: { openId: string; nickName: string }]
+  edit: []
 }>()
 
 function onTap(member: { openId: string; nickName: string }): void {
-  if (member.openId === props.myOpenId) return // 不能点自己
+  if (member.openId === props.myOpenId) {
+    emit('edit')
+    return
+  }
   emit('select', member)
 }
 </script>

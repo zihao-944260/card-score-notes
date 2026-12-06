@@ -9,10 +9,11 @@ import { useThemeVars } from '@/composables/useThemeVars'
 import { useSafeInset } from '@/composables/useSafeInset'
 import { ensureAuth } from '@/composables/useAuth'
 import { useCardStore } from '@/stores/card'
-import { getMyRooms, updateMyProfile } from '@/api/card'
+import { getMyRooms } from '@/api/card'
 import { formatScore } from '@/utils/format'
-import { DEFAULT_PROFILE, PROFILE_AVATARS, readLocalProfile, saveLocalProfile } from '@/utils/profile'
+import { readLocalProfile, type LocalProfile } from '@/utils/profile'
 import RoomSettingsSheet from '@/components/card/RoomSettingsSheet/index.vue'
+import ProfileEditSheet from '@/components/card/ProfileEditSheet/index.vue'
 import BaseTabBar from '@/components/base/BaseTabBar/index.vue'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 
@@ -25,11 +26,8 @@ const card = useCardStore()
 
 const settingsVisible = ref(false)
 const editVisible = ref(false)
-const displayName = ref(DEFAULT_PROFILE.nickName)
-const avatarUrl = ref(DEFAULT_PROFILE.avatarUrl)
-const draftName = ref(DEFAULT_PROFILE.nickName)
-const draftAvatar = ref(DEFAULT_PROFILE.avatarUrl)
-const profileSaving = ref(false)
+const displayName = ref('')
+const avatarUrl = ref('')
 const myRooms = ref<Awaited<ReturnType<typeof getMyRooms>>['items']>([])
 const stats = ref({ totalRounds: 0, winRate: 0, totalNetCent: 0 })
 const displayRooms = computed(() => [...myRooms.value].sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active')))
@@ -60,36 +58,10 @@ async function loadRooms(reset = true): Promise<void> {
   }
 }
 
-function startProfileEdit(): void {
-  draftName.value = displayName.value
-  draftAvatar.value = avatarUrl.value
-  editVisible.value = true
-}
-
-async function saveProfile(): Promise<void> {
-  const nickName = draftName.value.trim()
-  if (!nickName) {
-    uni.showToast({ title: '昵称不能为空', icon: 'none' })
-    return
-  }
-  if (nickName.length > 12) {
-    uni.showToast({ title: '昵称最多 12 个字', icon: 'none' })
-    return
-  }
-  if (profileSaving.value) return
-  profileSaving.value = true
-  try {
-    const profile = await updateMyProfile({ nickName, avatarUrl: draftAvatar.value })
-    saveLocalProfile(card.authOpenId, profile)
-    displayName.value = profile.nickName
-    avatarUrl.value = profile.avatarUrl
-    editVisible.value = false
-    uni.showToast({ title: '资料已保存', icon: 'success' })
-  } catch {
-    // toast 已处理
-  } finally {
-    profileSaving.value = false
-  }
+function onProfileSaved(profile: LocalProfile): void {
+  displayName.value = profile.nickName
+  avatarUrl.value = profile.avatarUrl
+  editVisible.value = false
 }
 
 function openRoom(room: (typeof myRooms.value)[number]): void {
@@ -101,6 +73,10 @@ function openRoom(room: (typeof myRooms.value)[number]): void {
 
 function showNotReady(): void {
   uni.showToast({ title: '暂未开通', icon: 'none' })
+}
+
+function openAbout(): void {
+  uni.navigateTo({ url: '/pages/about/index' })
 }
 
 onShow(async () => {
@@ -118,7 +94,7 @@ onShow(async () => {
     <view class="profile-card">
           <image class="profile-avatar" :src="avatarUrl" mode="aspectFill" />
           <view class="profile-info"><text class="profile-name">{{ displayName }}</text><text class="profile-sub">微信用户 · 已加入 {{ roomsTotal }} 个房间</text></view>
-          <view class="profile-edit" @tap="startProfileEdit">✎　编辑</view>
+          <view class="profile-edit" @tap="editVisible = true">✎　编辑</view>
     </view>
 
     <view class="stat-strip card">
@@ -128,9 +104,9 @@ onShow(async () => {
     </view>
 
     <view class="settings-list card">
-      <view class="settings-row" @tap="settingsVisible = true"><view class="settings-icon blue">☷</view><text class="settings-label">房间设置</text><text class="settings-value">提醒 · 语音 · 常亮</text><text class="chevron">›</text></view>
+      <view class="settings-row" @tap="settingsVisible = true"><view class="settings-icon blue">☷</view><text class="settings-label">房间设置</text><text class="settings-value">提醒 · 语音 · 震动</text><text class="chevron">›</text></view>
       <view class="settings-row" @tap="showNotReady"><view class="settings-icon green">▤</view><text class="settings-label">意见反馈</text><text class="settings-value"></text><text class="chevron">›</text></view>
-      <view class="settings-row" @tap="showNotReady"><view class="settings-icon gray">ⓘ</view><text class="settings-label">关于打牌记账</text><text class="settings-value">v1.0</text><text class="chevron">›</text></view>
+      <view class="settings-row" @tap="openAbout"><view class="settings-icon gray">ⓘ</view><text class="settings-label">关于打牌记账</text><text class="settings-value">v1.0</text><text class="chevron">›</text></view>
     </view>
 
     <view class="history-section">
@@ -153,27 +129,7 @@ onShow(async () => {
       </view>
     </scroll-view>
 
-    <view v-if="editVisible" class="edit-overlay" @tap.self="editVisible = false">
-      <view class="edit-sheet" @tap.stop>
-        <view class="sheet-grab" />
-        <text class="edit-title">编辑资料</text>
-        <image class="edit-avatar" :src="draftAvatar" mode="aspectFill" />
-        <text class="edit-hint">选择头像</text>
-        <view class="avatar-choices">
-          <image
-            v-for="avatar in PROFILE_AVATARS"
-            :key="avatar"
-            :src="avatar"
-            :class="['avatar-choice', { selected: draftAvatar === avatar }]"
-            mode="aspectFill"
-            @tap="draftAvatar = avatar"
-          />
-        </view>
-        <text class="edit-label">昵称</text>
-        <input v-model="draftName" class="edit-input" maxlength="12" placeholder="请输入昵称" confirm-type="done" />
-        <view :class="['edit-save', { disabled: profileSaving }]" @tap="saveProfile">{{ profileSaving ? '保存中…' : '保存' }}</view>
-      </view>
-    </view>
+    <ProfileEditSheet :visible="editVisible" @close="editVisible = false" @saved="onProfileSaved" />
 
     <!-- 房间设置浮层 -->
     <RoomSettingsSheet :visible="settingsVisible" @close="settingsVisible = false" />

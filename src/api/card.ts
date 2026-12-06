@@ -108,6 +108,15 @@ export function createClaim(roomId: string, data: CreateClaimReq): Promise<Creat
   return post<CreateClaimRes>(`/rooms/${roomId}/claims`, data)
 }
 
+export interface WithdrawClaimRes {
+  claimId: string
+  stateVersion: number
+}
+
+export function withdrawClaim(roomId: string, claimId: string): Promise<WithdrawClaimRes> {
+  return post<WithdrawClaimRes>(`/rooms/${roomId}/claims/${claimId}/withdraw`)
+}
+
 export interface ListClaimsRes {
   items: Array<{
     id: string

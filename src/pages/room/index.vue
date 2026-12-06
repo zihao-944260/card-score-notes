@@ -10,13 +10,14 @@ import { useSafeInset } from '@/composables/useSafeInset'
 import { useRoomSocket } from '@/composables/useRoomSocket'
 import { ensureAuth } from '@/composables/useAuth'
 import { useCardStore } from '@/stores/card'
-import { getRoomState, listClaims, getQrcode, settle, type ListClaimsRes } from '@/api/card'
+import { getRoomState, listClaims, getQrcode, settle, withdrawClaim, type ListClaimsRes } from '@/api/card'
 import MemberRing from '@/components/card/MemberRing/index.vue'
 import ClaimSheet from '@/components/card/ClaimSheet/index.vue'
+import ProfileEditSheet from '@/components/card/ProfileEditSheet/index.vue'
 import BalanceBoard from '@/components/card/BalanceBoard/index.vue'
 import BaseToast from '@/components/base/BaseToast/index.vue'
 import BasePopup from '@/components/base/BasePopup/index.vue'
-import { formatCent, formatDateTime, formatScore } from '@/utils/format'
+import { formatDateTime, formatScore } from '@/utils/format'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 
 const { vars } = useThemeVars()
@@ -29,15 +30,16 @@ const roomId = ref('')
 const claims = ref<ListClaimsRes['items']>([])
 const claimsLoading = ref(false)
 const claimSheetVisible = ref(false)
+const profileEditVisible = ref(false)
 const targetMember = ref<{ openId: string; nickName: string; avatarUrl?: string } | null>(null)
-/** P1 #4：记反向流水预填（金额/备注），普通记分时保持 0/空 */
-const reverseAmountCent = ref(0)
-const reverseNote = ref('')
 const qrVisible = ref(false)
 const qrImageUrl = ref('')
 const qrLoading = ref(false)
 const qrFailed = ref(false)
 const settling = ref(false)
+const nowMs = ref(Date.now())
+const withdrawingClaimId = ref('')
+let withdrawTimer: ReturnType<typeof setInterval> | null = null
 
 const roomSocket = useRoomSocket(roomId, {
   autoConnect: false,
@@ -61,6 +63,18 @@ const balances = computed(() => room.value?.balances ?? [])
 function avatarFor(openId: string): string {
   const member = members.value.find((item) => item.openId === openId)
   return member?.avatarUrl || ''
+}
+
+function withdrawRemainingSeconds(claim: ListClaimsRes['items'][number]): number {
+  const deadline = new Date(claim.createdAt).getTime() + 15_000
+  return Math.max(0, Math.ceil((deadline - nowMs.value) / 1000))
+}
+
+function canWithdraw(claim: ListClaimsRes['items'][number]): boolean {
+  return claim.status === 'active'
+    && claim.fromOpenId === myOpenId.value
+    && !isArchived.value
+    && withdrawRemainingSeconds(claim) > 0
 }
 
 const claimLines = computed(() =>
@@ -110,18 +124,29 @@ async function refreshRoomState(): Promise<void> {
 function onMemberSelect(m: { openId: string; nickName: string }): void {
   if (isArchived.value) return // 已结束，不可再记分
   targetMember.value = { ...m, avatarUrl: members.value.find((member) => member.openId === m.openId)?.avatarUrl }
-  // 普通记分时不带反向预填
-  reverseAmountCent.value = 0
-  reverseNote.value = ''
   claimSheetVisible.value = true
+}
+
+function onProfileSaved(): void {
+  profileEditVisible.value = false
 }
 
 async function onClaimSuccess(): Promise<void> {
   claimSheetVisible.value = false
   targetMember.value = null
-  reverseAmountCent.value = 0
-  reverseNote.value = ''
   await Promise.all([loadClaims(), refreshRoomState()])
+}
+
+async function onWithdraw(claim: ListClaimsRes['items'][number]): Promise<void> {
+  if (!roomId.value || !canWithdraw(claim) || withdrawingClaimId.value) return
+  withdrawingClaimId.value = claim.id
+  try {
+    await withdrawClaim(roomId.value, claim.id)
+  } catch {
+    // ApiError 已 toast
+  } finally {
+    withdrawingClaimId.value = ''
+  }
 }
 
 async function onSettle(): Promise<void> {
@@ -174,32 +199,20 @@ function copyRoomCode(): void {
   uni.setClipboardData({ data: room.value.code, success: () => uni.showToast({ title: '房号已复制', icon: 'none' }) })
 }
 
-/**
- * P1 #4：记反向流水（非冲销/无取消语义，§2.3）。
- * 账本只允许「本人向他人支付」，故仅当我本人是收款方（dir === 'in'）时，
- * 我可向原付款方支付等额流水以抵消该笔。打开记分面板并预填反向金额。
- */
-function onReversal(c: ListClaimsRes['items'][number] & { fromName: string; toName: string; dir: string }): void {
-  if (isArchived.value) return // 已结束，不可再记分
-  if (c.dir !== 'in') return
-  const payer = members.value.find((m) => m.openId === c.fromOpenId)
-  if (!payer) return
-  targetMember.value = { openId: c.fromOpenId, nickName: c.fromName, avatarUrl: payer.avatarUrl }
-  reverseAmountCent.value = c.amountCent
-  reverseNote.value = `反向流水（抵消第 ${c.seq} 笔 ${c.fromName}→${c.toName}）`
-  claimSheetVisible.value = true
-}
-
 onLoad((query) => {
   const id = query?.roomId ?? query?.id ?? ''
   if (id) {
     roomId.value = id
+    withdrawTimer = setInterval(() => {
+      nowMs.value = Date.now()
+    }, 1_000)
     initRoom()
   }
 })
 
 onUnload(() => {
   roomSocket.dispose()
+  if (withdrawTimer) clearInterval(withdrawTimer)
 })
 </script>
 
@@ -208,7 +221,7 @@ onUnload(() => {
     <BaseNavbar :title="room?.title || '房间'" show-back />
     <view class="room-meta">
       <view class="room-code" @tap="copyRoomCode">{{ room?.code || '----' }} <text>▢</text></view>
-      <text class="room-meta-info">第 {{ room?.round ?? 1 }} 局 · {{ members.length }} 人</text>
+      <text class="room-meta-info">{{ members.length }} 人</text>
       <text :class="['room-status', isArchived ? 'ended' : '']">{{ isArchived ? '已结束' : '进行中' }}</text>
       <view class="room-meta-grow" />
       <view v-if="room?.ownerOpenId === myOpenId && !isArchived" class="qr-open" @tap="openQr">▦</view>
@@ -218,7 +231,7 @@ onUnload(() => {
       <view class="room-scroll-content">
         <view class="ring-card card">
           <view class="card-cap"><text class="card-title">房间成员</text><text class="card-hint">点头像，向 TA 记一笔</text></view>
-          <MemberRing v-if="members.length" :members="members" :my-open-id="myOpenId" :balances="balances" @select="onMemberSelect" />
+          <MemberRing v-if="members.length" :members="members" :my-open-id="myOpenId" :balances="balances" @select="onMemberSelect" @edit="profileEditVisible = true" />
           <view v-else class="room-empty">加载中…</view>
         </view>
 
@@ -230,7 +243,7 @@ onUnload(() => {
         <view class="claims-card card">
           <view class="card-cap"><text class="card-title">本局流水</text><text class="card-hint">{{ claimsLoading ? '加载中…' : `${claims.length} 笔` }}</text></view>
           <view v-if="claimLines.length === 0 && !claimsLoading" class="claims-empty">暂无流水</view>
-          <view v-for="c in claimLines" :key="c.id" class="claim-row">
+          <view v-for="c in claimLines" :key="c.id" :class="['claim-row', { 'claim-row--withdrawn': c.status === 'reversed' }]">
             <view class="claim-pair">
               <view :class="['claim-avatar-wrap', { 'claim-avatar-wrap--self': c.fromOpenId === myOpenId }]">
                 <text v-if="c.fromOpenId === myOpenId" class="claim-me-tag">我</text>
@@ -245,7 +258,11 @@ onUnload(() => {
               </view>
             </view>
             <view class="claim-copy"><text class="claim-line"><text class="bold">{{ c.fromName }}</text> 给 <text class="bold">{{ c.toName }}</text><text v-if="c.note"> · {{ c.note }}</text></text><text class="claim-time">{{ formatDateTime(c.createdAt) }}</text></view>
-            <view class="claim-amount"><text>{{ formatScore(c.amountCent) }}</text><text v-if="c.dir === 'in' && c.status === 'active' && !isArchived" class="reverse-link" @tap="onReversal(c)">记反向流水</text></view>
+            <view class="claim-amount">
+              <text :class="{ 'claim-amount--withdrawn': c.status === 'reversed' }">{{ formatScore(c.amountCent) }}</text>
+              <text v-if="c.status === 'reversed'" class="withdrawn-label">已撤回</text>
+              <view v-else-if="canWithdraw(c)" class="withdraw-button" @tap.stop="onWithdraw(c)">撤回 {{ withdrawRemainingSeconds(c) }}s</view>
+            </view>
           </view>
         </view>
         <view class="room-bottom-space" />
@@ -261,16 +278,16 @@ onUnload(() => {
       :visible="claimSheetVisible"
       :target-member="targetMember"
       :room-id="roomId"
-      :prefill-amount-cent="reverseAmountCent"
-      :prefill-note="reverseNote"
       @close="claimSheetVisible = false"
       @success="onClaimSuccess"
     />
 
+    <ProfileEditSheet :visible="profileEditVisible" @close="profileEditVisible = false" @saved="onProfileSaved" />
+
     <!-- 转账提醒浮层：显示转账人的用户名，居中展示 -->
     <BaseToast
       :visible="!!card.activeTransferToast"
-      :message="card.activeTransferToast ? `收到 ${card.activeTransferToast.fromName} 向我转账 ¥${formatCent(card.activeTransferToast.amountCent)}` : ''"
+      :message="card.activeTransferToast ? `收到 ${card.activeTransferToast.fromName} 向我转积分 ${card.activeTransferToast.amountCent}` : ''"
     />
 
     <BasePopup :visible="qrVisible" position="bottom" @close="qrVisible = false">
@@ -430,12 +447,6 @@ onUnload(() => {
   color: $color-danger;
 }
 
-.claim-item__reverse {
-  font-size: $font-xs;
-  color: $color-primary;
-  padding: 0 $space-2;
-}
-
 .room-page__actions {
   margin-top: auto;
   padding-top: $space-4;
@@ -488,7 +499,7 @@ onUnload(() => {
 .room-meta-info {font-size:22rpx;color:#8a8f99;white-space:nowrap;}.room-status {padding:5rpx 14rpx;border-radius:12rpx;background:#e9f7f0;color:#2bb673;font-size:20rpx;white-space:nowrap;}.room-status:before {content:'';display:inline-block;width:10rpx;height:10rpx;margin-right:8rpx;border-radius:50%;background:#2bb673;}.room-status.ended {background:#f2f3f5;color:#52586a;}.room-status.ended:before {display:none;}.room-meta-grow {flex:1;}.qr-open {width:68rpx;height:68rpx;border-radius:20rpx;background:#fff;border:2rpx solid #ebedf2;display:flex;align-items:center;justify-content:center;color:#52586a;font-size:34rpx;}
 .room-scroll {flex:1;min-height:0;height:0;}.room-scroll--active {margin-bottom:0;}.room-scroll-content {padding-bottom:20rpx;}.room-scroll--active .room-scroll-content {padding-bottom:calc(128rpx + env(safe-area-inset-bottom));}.ring-card,.board-card,.claims-card {overflow:hidden;margin-bottom:24rpx;border-radius:32rpx;background:#fff;box-shadow:0 4rpx 16rpx rgba(0,0,0,.04);}.card-cap {display:flex;align-items:center;justify-content:space-between;padding:24rpx 32rpx 10rpx;}.card-title {font-size:30rpx;font-weight:700;color:#1a1d24;}.card-hint {font-size:22rpx;color:#8a8f99;}.ring-card :deep(.member-ring) {gap:30rpx 0;padding:22rpx 18rpx 28rpx;}.room-empty,.claims-empty {padding:40rpx 0;text-align:center;font-size:24rpx;color:#8a8f99;}
 .board-card :deep(.balance-board__row:last-child) {border-bottom:none;}.board-card :deep(.balance-board__name) {flex:1;max-width:none;font-size:28rpx;color:#1a1d24;}.board-card :deep(.balance-board__net) {font-size:32rpx;font-variant-numeric:tabular-nums;}
-.claims-card {padding-bottom:8rpx;}.claim-row {display:flex;align-items:center;gap:18rpx;padding:22rpx 28rpx;border-top:1rpx solid #ebedf2;}.claim-pair {flex:none;display:flex;align-items:center;}.claim-avatar-wrap {position:relative;width:56rpx;height:56rpx;flex:none;}.claim-avatar-image,.claim-avatar-fallback {width:56rpx;height:56rpx;box-sizing:border-box;border:4rpx solid #fff;border-radius:50%;object-fit:cover;}.claim-avatar-wrap--self .claim-avatar-image,.claim-avatar-wrap--self .claim-avatar-fallback {border-color:#2b6de8;}.claim-me-tag {position:absolute;left:50%;top:-14rpx;z-index:2;transform:translateX(-50%);padding:2rpx 12rpx;border-radius:12rpx;background:#2b6de8;color:#fff;font-size:18rpx;font-weight:600;white-space:nowrap;}.claim-arrow {margin:0 8rpx;color:#2b6de8;font-size:24rpx;}.claim-avatar-fallback {display:flex;align-items:center;justify-content:center;background:#eaf1fe;color:#2b6de8;font-size:20rpx;}.claim-copy {flex:1;min-width:0;}.claim-line {display:block;font-size:26rpx;line-height:1.4;color:#1a1d24;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.claim-line .bold {font-weight:600;}.claim-time {display:block;margin-top:4rpx;font-size:22rpx;color:#8a8f99;}.claim-amount {flex:none;text-align:right;font-size:30rpx;font-weight:700;color:#1a1d24;font-variant-numeric:tabular-nums;}.claim-amount .small-text {font-size:20rpx;font-weight:400;color:#8a8f99;}.reverse-link {display:block;margin-top:6rpx;font-size:18rpx;font-weight:400;color:#2b6de8;}.room-bottom-space {height:20rpx;}
+.claims-card {padding-bottom:8rpx;}.claim-row {display:flex;align-items:center;gap:18rpx;padding:22rpx 28rpx;border-top:1rpx solid #ebedf2;}.claim-row--withdrawn {opacity:.5;}.claim-pair {flex:none;display:flex;align-items:center;}.claim-avatar-wrap {position:relative;width:56rpx;height:56rpx;flex:none;}.claim-avatar-image,.claim-avatar-fallback {width:56rpx;height:56rpx;box-sizing:border-box;border:4rpx solid #fff;border-radius:50%;object-fit:cover;}.claim-avatar-wrap--self .claim-avatar-image,.claim-avatar-wrap--self .claim-avatar-fallback {border-color:#2b6de8;}.claim-me-tag {position:absolute;left:50%;top:-14rpx;z-index:2;transform:translateX(-50%);padding:2rpx 12rpx;border-radius:12rpx;background:#2b6de8;color:#fff;font-size:18rpx;font-weight:600;white-space:nowrap;}.claim-arrow {margin:0 8rpx;color:#2b6de8;font-size:24rpx;}.claim-avatar-fallback {display:flex;align-items:center;justify-content:center;background:#eaf1fe;color:#2b6de8;font-size:20rpx;}.claim-copy {flex:1;min-width:0;}.claim-line {display:block;font-size:26rpx;line-height:1.4;color:#1a1d24;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.claim-line .bold {font-weight:600;}.claim-time {display:block;margin-top:4rpx;font-size:22rpx;color:#8a8f99;}.claim-amount {flex:none;display:flex;flex-direction:column;align-items:flex-end;text-align:right;font-size:30rpx;font-weight:700;color:#1a1d24;font-variant-numeric:tabular-nums;}.claim-amount--withdrawn {text-decoration:line-through;}.withdrawn-label {display:block;margin-top:4rpx;font-size:18rpx;font-weight:400;color:#8a8f99;}.withdraw-button {margin-top:6rpx;padding:6rpx 14rpx;border-radius:999rpx;background:#e8544b;color:#fff;font-size:19rpx;font-weight:600;line-height:1.2;}.room-bottom-space {height:20rpx;}
 .room-action-bar {position:fixed;left:0;right:0;bottom:0;z-index:10;padding:16rpx 32rpx calc(16rpx + env(safe-area-inset-bottom));background:transparent;}.room-button {height:96rpx;border-radius:999rpx;display:flex;align-items:center;justify-content:center;font-size:28rpx;font-weight:600;}.room-button-primary {width:100%;background:#2b6de8;color:#fff;box-shadow:0 8rpx 18rpx rgba(25,75,170,.20),0 16rpx 36rpx rgba(43,109,232,.32);}
 :deep(.base-popup__panel) {padding:0;border-radius:40rpx 40rpx 0 0;}
 .qr-sheet {width:100%;box-sizing:border-box;padding:24rpx 32rpx calc(24rpx + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:20rpx;}
