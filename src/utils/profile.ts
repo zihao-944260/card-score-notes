@@ -5,18 +5,18 @@ export interface LocalProfile {
 
 export const DEFAULT_PROFILE: LocalProfile = {
   nickName: '阿滚',
-  avatarUrl: '/static/design/avatar-a.png'
+  avatarUrl: 'https://img.cdn1.vip/i/6b14cafb51b2b_1796524795.webp'
 }
 
 export const PROFILE_AVATARS = [
-  '/static/design/avatar-a.png',
-  '/static/design/avatar-b.png',
-  '/static/design/avatar-c.png',
-  '/static/design/avatar-d.png',
-  '/static/design/avatar-e.png',
-  '/static/design/avatar-f.png',
-  '/static/design/avatar-g.png',
-  '/static/design/avatar-h.png'
+  'https://img.cdn1.vip/i/6b14cafb51b2b_1796524795.webp',
+  'https://img.cdn1.vip/i/6b14cafb73526_1796524795.webp',
+  'https://img.cdn1.vip/i/6b14cafc6d77c_1796524796.webp',
+  'https://img.cdn1.vip/i/6b14cafcd4717_1796524796.webp',
+  'https://img.cdn1.vip/i/6b14cafd2e66f_1796524797.webp',
+  'https://img.cdn1.vip/i/6b14cafe47c04_1796524798.webp',
+  'https://img.cdn1.vip/i/6b14cafe0dd5b_1796524798.webp',
+  'https://img.cdn1.vip/i/6b14cafed2303_1796524798.webp'
 ]
 
 function profileKey(openId: string, field: keyof LocalProfile): string {

@@ -196,7 +196,7 @@ onShow(async () => {
             <text class="hero-sub">散场一键算清谁给谁</text>
           </view>
           <view class="hero-art">
-            <image class="hero-illustration" src="/static/design/hero-home.png" mode="aspectFit" />
+            <image class="hero-illustration" src="https://img.cdn1.vip/i/6b14cb07d28f5_1796524807.webp" mode="aspectFit" />
             <view class="hero-net"><text>我的净额</text><text class="hero-net-value">{{ scoreLabel(activeRooms[0]?.myNetCent ?? 0) }}</text></view>
             <view class="hero-live">
               <view class="avatar-stack">
