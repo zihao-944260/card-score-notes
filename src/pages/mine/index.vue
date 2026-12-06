@@ -348,8 +348,8 @@ onShow(async () => {
 .history-room .playing-card text:nth-child(2) {font-size:14rpx;}
 .history-room .playing-card .bold {right:5rpx;bottom:3rpx;font-size:22rpx;}
 .history-open-container {display:block;margin-bottom:20rpx;}.history-open-container .history-room {margin-bottom:0;}
-.avatar-choices {display:flex;justify-content:center;gap:20rpx;margin:8rpx 0 28rpx;}
-.avatar-choice {width:76rpx;height:76rpx;border:4rpx solid transparent;border-radius:50%;}
+.avatar-choices {display:flex;flex-wrap:wrap;justify-content:center;gap:16rpx 20rpx;margin:8rpx 0 28rpx;}
+.avatar-choice {flex:0 0 76rpx;width:76rpx;height:76rpx;border:4rpx solid transparent;border-radius:50%;}
 .avatar-choice.selected {border-color:#2b6de8;box-shadow:0 0 0 4rpx #eaf1fe;}
 .edit-save.disabled {opacity:.6;}
 </style>

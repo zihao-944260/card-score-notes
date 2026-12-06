@@ -12,7 +12,11 @@ export const PROFILE_AVATARS = [
   '/static/design/avatar-a.png',
   '/static/design/avatar-b.png',
   '/static/design/avatar-c.png',
-  '/static/design/avatar-d.png'
+  '/static/design/avatar-d.png',
+  '/static/design/avatar-e.png',
+  '/static/design/avatar-f.png',
+  '/static/design/avatar-g.png',
+  '/static/design/avatar-h.png'
 ]
 
 function profileKey(openId: string, field: keyof LocalProfile): string {
