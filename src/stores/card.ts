@@ -9,6 +9,8 @@ export interface RoomState {
   stateVersion: number
   status: 'active' | 'archived'
   ownerOpenId: string
+  conversionRate: number
+  conversionRateLocked: boolean
   members: Array<{
     openId: string
     nickName: string
@@ -65,12 +67,17 @@ export interface RoomSettings {
   transferVoice: boolean
   /** 转送提醒-震动子项 */
   transferVibrate: boolean
+  /** 结算展示换算比例；确认后锁定 */
+  conversionRate: number
+  conversionRateLocked: boolean
 }
 
 export const DEFAULT_SETTINGS: RoomSettings = {
   transferReminder: true,
   transferVoice: false,
-  transferVibrate: true
+  transferVibrate: true,
+  conversionRate: 1,
+  conversionRateLocked: false
 }
 
 export const useCardStore = defineStore('card', () => {
@@ -102,7 +109,9 @@ export const useCardStore = defineStore('card', () => {
         return {
           transferReminder: parsed.transferReminder ?? DEFAULT_SETTINGS.transferReminder,
           transferVoice: false,
-          transferVibrate: parsed.transferVibrate ?? DEFAULT_SETTINGS.transferVibrate
+          transferVibrate: parsed.transferVibrate ?? DEFAULT_SETTINGS.transferVibrate,
+          conversionRate: Number.isInteger(parsed.conversionRate) && Number(parsed.conversionRate) > 0 ? Number(parsed.conversionRate) : DEFAULT_SETTINGS.conversionRate,
+          conversionRateLocked: parsed.conversionRateLocked === true
         }
       }
     } catch {
@@ -118,6 +127,11 @@ export const useCardStore = defineStore('card', () => {
 
   function updateSettings(patch: Partial<RoomSettings>): void {
     saveSettings({ ...settings.value, ...patch })
+  }
+
+  function lockConversionRate(rate: number): void {
+    if (settings.value.conversionRateLocked || !Number.isInteger(rate) || rate <= 0) return
+    saveSettings({ ...settings.value, conversionRate: rate, conversionRateLocked: true })
   }
 
   function setToken(token: string): void {
@@ -159,6 +173,7 @@ export const useCardStore = defineStore('card', () => {
     updateBalances,
     saveSettings,
     updateSettings,
+    lockConversionRate,
     clearUnreadTransfers
   }
 })

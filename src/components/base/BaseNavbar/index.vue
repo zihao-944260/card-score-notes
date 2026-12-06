@@ -9,6 +9,7 @@
  * Skyline 下 env(safe-area-inset-top) 不可靠，状态栏高用 JS 取 statusBarHeight 写死。
  */
 import { computed, onMounted, ref } from 'vue'
+import BaseIcon from '@/components/base/BaseIcon/index.vue'
 
 withDefaults(defineProps<{ title: string; showBack?: boolean }>(), {
   showBack: false
@@ -35,9 +36,9 @@ function onBack(): void {
   <view class="base-navbar" :style="totalStyle">
     <view class="base-navbar__status" :style="statusStyle" />
     <view class="base-navbar__body">
-      <text v-if="showBack" class="base-navbar__back" hover-class="base-navbar__back--hover" @tap="onBack">
-        ‹
-      </text>
+      <view v-if="showBack" class="base-navbar__back" hover-class="base-navbar__back--hover" @tap="onBack">
+        <BaseIcon name="back" />
+      </view>
       <text class="base-navbar__title">{{ title }}</text>
     </view>
   </view>
@@ -71,10 +72,16 @@ function onBack(): void {
 .base-navbar__back {
   position: absolute;
   left: $space-3;
-  font-size: 56rpx;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 40rpx;
+  height: 40rpx;
+  font-size: 40rpx;
   line-height: 1;
-  color: $color-text-1;
   padding: $space-2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .base-navbar__back--hover {

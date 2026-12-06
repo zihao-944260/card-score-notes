@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseIcon from '@/components/base/BaseIcon/index.vue'
 /**
  * BaseCell —— 列表项（标题+副标题+右箭头）
  */
@@ -17,7 +18,7 @@ const emit = defineEmits<{ tap: [] }>()
       <text class="base-cell__title">{{ title }}</text>
       <text v-if="subtitle" class="base-cell__subtitle">{{ subtitle }}</text>
     </view>
-    <text v-if="arrow" class="base-cell__arrow">→</text>
+    <BaseIcon v-if="arrow" class="base-cell__arrow" name="arrow-right" />
   </view>
 </template>
 

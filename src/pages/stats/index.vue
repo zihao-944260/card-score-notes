@@ -13,6 +13,7 @@ import { getMyStats } from '@/api/card'
 import { formatScore, formatDateTime } from '@/utils/format'
 import BaseTabBar from '@/components/base/BaseTabBar/index.vue'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
+import BaseIcon from '@/components/base/BaseIcon/index.vue'
 
 const { vars } = useThemeVars()
 const { topInset } = useSafeInset()
@@ -95,7 +96,7 @@ onShow(() => {
           <view v-for="(r, i) in rooms" :key="`${r.roomId}:${r.round}`" class="game-row card" @tap="openDetail(r.roomId)">
             <view :class="['playing-card', i % 2 ? 'red' : '']"><text>{{ ['A','Q','7','K'][i % 4] }}</text><text>{{ ['♠','♦','♣','♥'][i % 4] }}</text><text class="bold">{{ ['♠','♦','♣','♥'][i % 4] }}</text></view>
             <view class="game-main"><text class="game-name">{{ r.title || r.roomId }}</text><text class="game-meta">{{ gameTimeLabel(r.settledAt) }}　|　{{ r.memberCount }} 人</text></view>
-            <view class="game-side"><text :class="['game-net', r.myNetCent > 0 ? 'pos' : r.myNetCent < 0 ? 'neg' : 'zero']">{{ formatScore(r.myNetCent) }}</text><text :class="['result-badge', r.myNetCent > 0 ? 'win' : r.myNetCent < 0 ? 'lose' : 'draw']">{{ r.myNetCent > 0 ? '赢' : r.myNetCent < 0 ? '输' : '平' }}</text></view><text class="chevron">›</text>
+            <view class="game-side"><text :class="['game-net', r.myNetCent > 0 ? 'pos' : r.myNetCent < 0 ? 'neg' : 'zero']">{{ formatScore(r.myNetCent) }}</text><text :class="['result-badge', r.myNetCent > 0 ? 'win' : r.myNetCent < 0 ? 'lose' : 'draw']">{{ r.myNetCent > 0 ? '赢' : r.myNetCent < 0 ? '输' : '平' }}</text></view><BaseIcon class="chevron" name="chevron-right" tone="muted" />
           </view>
           <view v-if="loading && rooms.length" class="stats-page-hint">加载中…</view>
           <view v-else-if="!hasMore && rooms.length" class="stats-page-hint">没有更多了</view>

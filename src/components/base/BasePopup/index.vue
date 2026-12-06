@@ -30,6 +30,7 @@ const emit = defineEmits<{ close: [] }>()
   align-items: flex-end;
   justify-content: center;
   z-index: 999;
+  animation: base-popup-mask-in 0.2s ease-out;
 }
 
 .base-popup__panel {
@@ -38,6 +39,17 @@ const emit = defineEmits<{ close: [] }>()
   border-radius: $radius-lg $radius-lg 0 0;
   padding: $space-4;
   box-shadow: $shadow-popup;
+  animation: base-popup-rise-in 0.24s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+@keyframes base-popup-mask-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes base-popup-rise-in {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
 }
 
 .base-popup__panel--center {
@@ -47,5 +59,12 @@ const emit = defineEmits<{ close: [] }>()
   transform: translate(-50%, -50%);
   border-radius: $radius-lg;
   max-width: 80%;
+  opacity: 1;
+  animation-name: base-popup-center-in;
+}
+
+@keyframes base-popup-center-in {
+  from { transform: translate(-50%, -46%); }
+  to { transform: translate(-50%, -50%); }
 }
 </style>

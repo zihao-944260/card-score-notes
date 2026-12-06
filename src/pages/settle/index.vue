@@ -13,6 +13,7 @@ import { useCardStore } from '@/stores/card'
 import { getRoomState, listSettlements, listClaims, type SettleRes } from '@/api/card'
 import { formatDateTime, formatScore } from '@/utils/format'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
+import BaseIcon from '@/components/base/BaseIcon/index.vue'
 
 const { vars } = useThemeVars()
 const { topInset } = useSafeInset()
@@ -49,6 +50,7 @@ async function loadState(): Promise<void> {
 }
 
 const planRows = computed(() => showPlan.value?.plan ?? [])
+const conversionRate = computed(() => card.currentRoom?.conversionRate && card.currentRoom.conversionRate > 0 ? card.currentRoom.conversionRate : 1)
 const displayBalances = computed(() => [...(showPlan.value?.balances ?? balances.value)].sort((a, b) => b.netCent - a.netCent))
 const myNetCent = computed(() => displayBalances.value.find((item) => item.openId === card.authOpenId)?.netCent ?? 0)
 const resultWord = computed(() => myNetCent.value > 0 ? '我赢了' : myNetCent.value < 0 ? '我输了' : '打平')
@@ -109,7 +111,7 @@ onLoad(async (query) => {
         </view>
 
         <view class="plan-card card">
-          <view class="detail-card-head"><text>最少转账方案</text><text>{{ showPlan ? `${planRows.length} 笔` : '结算后生成' }}</text></view>
+          <view class="detail-card-head"><text>最少转账方案</text><text>{{ showPlan ? `${planRows.length} 笔 · ×${conversionRate}` : '结算后生成' }}</text></view>
           <view v-if="!showPlan" class="plan-pending">{{ loading ? '正在读取本局积分…' : '暂无结算方案' }}</view>
           <view v-for="(t, i) in planRows" :key="i" class="plan-row">
             <view class="plan-pair">
@@ -118,7 +120,7 @@ onLoad(async (query) => {
                 <image v-if="avatarFor(t.from)" class="plan-avatar" :src="avatarFor(t.from)" mode="aspectFill"/>
                 <view v-else class="plan-avatar claim-avatar-fallback">{{ nameOf(t.from).slice(0, 1) }}</view>
               </view>
-              <text class="plan-arrow">→</text>
+              <BaseIcon class="plan-arrow" name="arrow-right" />
               <view :class="['settle-avatar-wrap', 'plan-avatar-wrap', { 'settle-avatar-wrap--self': t.to === card.authOpenId }]">
                 <text v-if="t.to === card.authOpenId" class="settle-avatar-me-tag">我</text>
                 <image v-if="avatarFor(t.to)" class="plan-avatar" :src="avatarFor(t.to)" mode="aspectFill"/>
@@ -126,7 +128,7 @@ onLoad(async (query) => {
               </view>
             </view>
             <view class="plan-who"><text><text class="bold">{{ nameOf(t.from) }}</text> 转给 <text class="bold">{{ nameOf(t.to) }}</text></text></view>
-            <text class="plan-amount">{{ formatScore(t.amountCent) }}</text>
+            <text class="plan-amount">{{ formatScore(Math.round(t.amountCent * conversionRate)) }}</text>
           </view>
         </view>
 

@@ -2,6 +2,7 @@
  * 房间路由（§6.2）
  * POST /rooms — 建房间
  * POST /rooms/join — 进房
+ * POST /rooms/:id/conversion-rate — 房主一次性设置换算比例
  * GET  /rooms/:id/state — 房间全量态
  */
 import { Router } from 'express'
@@ -148,6 +149,46 @@ roomRouter.post('/join', authMiddleware, async (req, res) => {
   }
 })
 
+// POST /rooms/:id/conversion-rate — 仅房主可设置一次
+roomRouter.post('/:id/conversion-rate', authMiddleware, async (req, res) => {
+  const openId = getOpenId(req)
+  const { id } = req.params
+  const rate = Number(req.body?.conversionRate)
+  const prisma = getPrisma()
+
+  if (!Number.isInteger(rate) || rate <= 0) {
+    res.status(400).json({ code: 400, data: null, message: '换算比例必须是大于 0 的整数', serverTime: Date.now() })
+    return
+  }
+
+  try {
+    const updated = await prisma.cardRoom.updateMany({
+      where: { id, ownerOpenId: openId, status: 'active', conversionRateLocked: false },
+      data: { conversionRate: rate, conversionRateLocked: true, stateVersion: { increment: 1 } }
+    })
+    if (updated.count !== 1) {
+      const room = await prisma.cardRoom.findUnique({ where: { id } })
+      if (!room) {
+        res.status(404).json({ code: 6001, data: null, message: '房间不存在', serverTime: Date.now() })
+      } else if (room.ownerOpenId !== openId) {
+        res.status(403).json({ code: 6004, data: null, message: '仅房主可设置换算比例', serverTime: Date.now() })
+      } else {
+        res.status(400).json({ code: 6011, data: null, message: '换算比例已确认，不可再次修改', serverTime: Date.now() })
+      }
+      return
+    }
+    const room = await prisma.cardRoom.findUnique({ where: { id } })
+    broadcastToRoom(id, 'room.conversion-rate.updated', {
+      conversionRate: rate,
+      conversionRateLocked: true,
+      stateVersion: room?.stateVersion
+    })
+    res.json({ code: 0, data: { conversionRate: rate, conversionRateLocked: true, stateVersion: room?.stateVersion }, serverTime: Date.now() })
+  } catch {
+    res.status(500).json({ code: 500, data: null, message: '保存换算比例失败', serverTime: Date.now() })
+  }
+})
+
 // GET /rooms/:id/state — 房间全量态
 roomRouter.get('/:id/state', authMiddleware, async (req, res) => {
   const openId = getOpenId(req)
@@ -207,6 +248,8 @@ roomRouter.get('/:id/state', authMiddleware, async (req, res) => {
         stateVersion: room.stateVersion,
         status: room.status,
         ownerOpenId: room.ownerOpenId,
+        conversionRate: room.conversionRate,
+        conversionRateLocked: room.conversionRateLocked,
         members: members.map((m) => ({
           openId: m.openId,
           nickName: m.nickName,

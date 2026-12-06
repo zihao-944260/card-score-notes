@@ -69,6 +69,8 @@ export interface RoomStateRes {
   stateVersion: number
   status: string
   ownerOpenId: string
+  conversionRate: number
+  conversionRateLocked: boolean
   members: Array<{
     openId: string
     nickName: string
@@ -78,6 +80,10 @@ export interface RoomStateRes {
   }>
   balances: Array<{ openId: string; netCent: number }>
   lastClaimSeq: number
+}
+
+export function setRoomConversionRate(roomId: string, conversionRate: number): Promise<{ conversionRate: number; conversionRateLocked: boolean; stateVersion: number }> {
+  return post(`/rooms/${roomId}/conversion-rate`, { conversionRate })
 }
 
 export function getRoomState(

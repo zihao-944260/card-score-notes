@@ -16,6 +16,8 @@ model CardRoom {
   ownerOpenId  String
   title        String   @default("") @db.VarChar(20)
   unitCent     Int      @default(0) // 0=直接金额
+  conversionRate       Int      @default(1)
+  conversionRateLocked  Boolean  @default(false)
   status       String   @default("active") @db.VarChar(16) // active / archived
   round        Int      @default(1)
   memberLimit  Int      @default(12)

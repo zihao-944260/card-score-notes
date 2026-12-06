@@ -86,6 +86,8 @@ export function init(wss: WebSocketServer): void {
               stateVersion: room.stateVersion,
               status: room.status,
               ownerOpenId: room.ownerOpenId,
+              conversionRate: room.conversionRate,
+              conversionRateLocked: room.conversionRateLocked,
               members: members.map((m) => ({
                 openId: m.openId,
                 nickName: m.nickName,

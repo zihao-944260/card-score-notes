@@ -16,6 +16,7 @@ import RoomSettingsSheet from '@/components/card/RoomSettingsSheet/index.vue'
 import ProfileEditSheet from '@/components/card/ProfileEditSheet/index.vue'
 import BaseTabBar from '@/components/base/BaseTabBar/index.vue'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
+import BaseIcon from '@/components/base/BaseIcon/index.vue'
 
 const { vars } = useThemeVars()
 const { topInset } = useSafeInset()
@@ -104,9 +105,9 @@ onShow(async () => {
     </view>
 
     <view class="settings-list card">
-      <view class="settings-row" @tap="settingsVisible = true"><view class="settings-icon blue">☷</view><text class="settings-label">房间设置</text><text class="settings-value">提醒 · 语音 · 震动</text><text class="chevron">›</text></view>
-      <view class="settings-row" @tap="showNotReady"><view class="settings-icon green">▤</view><text class="settings-label">意见反馈</text><text class="settings-value"></text><text class="chevron">›</text></view>
-      <view class="settings-row" @tap="openAbout"><view class="settings-icon gray">ⓘ</view><text class="settings-label">关于打牌记账</text><text class="settings-value">v1.0</text><text class="chevron">›</text></view>
+      <view class="settings-row" @tap="settingsVisible = true"><view class="settings-icon blue"><BaseIcon name="settings" tone="primary" /></view><text class="settings-label">房间设置</text><text class="settings-value">提醒 · 语音 · 震动</text><BaseIcon class="chevron" name="chevron-right" tone="muted" /></view>
+      <view class="settings-row" @tap="showNotReady"><view class="settings-icon green"><BaseIcon name="feedback" tone="green" /></view><text class="settings-label">意见反馈</text><text class="settings-value"></text><BaseIcon class="chevron" name="chevron-right" tone="muted" /></view>
+      <view class="settings-row" @tap="openAbout"><view class="settings-icon gray"><BaseIcon name="info" tone="gray" /></view><text class="settings-label">关于打牌记账</text><text class="settings-value">v1.0</text><BaseIcon class="chevron" name="chevron-right" tone="muted" /></view>
     </view>
 
     <view class="history-section">
@@ -118,7 +119,7 @@ onShow(async () => {
           <view class="history-room card">
             <view class="playing-card" :class="i % 2 ? 'red' : ''"><text>{{ i % 2 ? 'Q' : 'A' }}</text><text>{{ i % 2 ? '♦' : '♠' }}</text><text class="bold">{{ i % 2 ? '♦' : '♠' }}</text></view>
             <view class="history-room-main"><view class="room-title-line"><text class="history-room-title">{{ r.title }}</text><text :class="['badge', r.status === 'active' ? 'live' : 'done']">{{ r.status === 'active' ? '进行中' : '已结算' }}</text></view><text class="history-room-meta">{{ r.code }}{{ r.status === 'active' ? '' : ` · 共 ${r.round} 局` }}</text></view>
-            <view class="history-room-side"><text :class="['history-net', r.myNetCent > 0 ? 'pos' : r.myNetCent < 0 ? 'neg' : 'zero']">{{ formatScore(r.myNetCent) }}</text><text class="history-net-label">{{ r.status === 'active' ? '我的净额' : '已结清' }}</text></view><text class="chevron">›</text>
+            <view class="history-room-side"><text :class="['history-net', r.myNetCent > 0 ? 'pos' : r.myNetCent < 0 ? 'neg' : 'zero']">{{ formatScore(r.myNetCent) }}</text><text class="history-net-label">{{ r.status === 'active' ? '我的净额' : '已结清' }}</text></view><BaseIcon class="chevron" name="chevron-right" tone="muted" />
           </view>
           </open-container>
           <view v-if="roomsLoading && myRooms.length" class="rooms-page-hint">加载中…</view>

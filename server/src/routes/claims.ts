@@ -47,6 +47,8 @@ async function buildClaimSnapshot(roomId: string, round: number) {
       stateVersion: room.stateVersion,
       status: room.status,
       ownerOpenId: room.ownerOpenId,
+      conversionRate: room.conversionRate,
+      conversionRateLocked: room.conversionRateLocked,
       members: members.map((item) => ({
         openId: item.openId,
         nickName: item.nickName,

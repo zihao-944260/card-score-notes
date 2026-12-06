@@ -6,6 +6,7 @@ import { computed } from 'vue'
 import { useThemeVars } from '@/composables/useThemeVars'
 import { useSafeInset } from '@/composables/useSafeInset'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
+import BaseIcon from '@/components/base/BaseIcon/index.vue'
 
 const { vars } = useThemeVars()
 const { topInset } = useSafeInset()
@@ -18,7 +19,7 @@ const rootStyle = computed(() => `${vars.value}; padding-top: calc(${topInset.va
     <scroll-view class="about-scroll" scroll-y :show-scrollbar="false">
       <view class="about-content">
         <view class="about-hero card">
-          <view class="about-logo">♠</view>
+          <view class="about-logo"><BaseIcon name="spade" /></view>
           <view class="about-hero-copy">
             <text class="about-title">打牌记账</text>
             <text class="about-subtitle">简单记录每一笔，轻松核对每一局</text>

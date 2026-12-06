@@ -13,6 +13,7 @@ import { formatScore } from '@/utils/format'
 import { createRoom, joinRoom, getMyActiveRooms } from '@/api/card'
 import BaseTabBar from '@/components/base/BaseTabBar/index.vue'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
+import BaseIcon from '@/components/base/BaseIcon/index.vue'
 
 interface MyRoomItem {
   roomId: string
@@ -229,22 +230,22 @@ onShow(async () => {
           </view>
           <view class="hero-art">
             <image class="hero-illustration" src="https://img.cdn1.vip/i/6b14cb07d28f5_1796524807.webp" mode="aspectFit" />
-            <view class="hero-net"><text>我的净额</text><text class="hero-net-value">{{ scoreLabel(activeRooms[0]?.myNetCent ?? 0) }}</text></view>
+            <!-- <view class="hero-net"><text>我的净额</text><text class="hero-net-value">{{ scoreLabel(activeRooms[0]?.myNetCent ?? 0) }}</text></view> -->
             <view class="hero-live"><text>进入房间后与牌友实时记分</text></view>
           </view>
         </view>
 
         <view class="create-room" @tap="onCreateRoom">
-          <view class="create-plus"><text>＋</text></view>
+          <view class="create-plus"><BaseIcon name="plus" tone="primary" /></view>
           <view class="create-copy"><text class="create-title">{{ busy ? '创建中…' : '开房间' }}</text><text class="create-sub">生成 4 位房号，发给朋友</text></view>
-          <view class="create-arrow">→</view>
+          <view class="create-arrow"><BaseIcon name="arrow-right" tone="white" /></view>
         </view>
 
         <view class="join-room card">
-          <view class="join-icon"><text>#</text></view>
+          <view class="join-icon"><BaseIcon name="room" tone="primary" /></view>
           <view class="join-label"><text class="join-title">加入房间</text><text class="join-sub-input">输入 4 位房号</text></view>
-          <view class="scan-button" @tap="onScan"><view class="scan-glyph"><view /><view /><view /><view /></view></view>
-          <view class="join-button" @tap="openJoinModal"><text>进房</text><text class="join-button-arrow">→</text></view>
+          <view class="scan-button" @tap="onScan"><BaseIcon name="scan" /></view>
+          <view class="join-button" @tap="openJoinModal"><text>进房</text><BaseIcon name="arrow-right" tone="white" /></view>
         </view>
 
     </view>
@@ -257,7 +258,7 @@ onShow(async () => {
           <view class="room-card card">
             <view class="playing-card" :class="i % 2 ? 'red' : ''"><text>{{ i % 2 ? 'Q' : 'A' }}</text><text>{{ i % 2 ? '♦' : '♠' }}</text><text class="bold">{{ i % 2 ? '♦' : '♠' }}</text></view>
             <view class="room-main"><view class="room-title-line"><text class="room-title">{{ r.title }}</text><text :class="['badge', r.status === 'active' ? 'live' : 'done']">{{ r.status === 'active' ? '进行中' : '已结算' }}</text></view><view class="room-meta"><text>{{ r.code }}{{ r.status === 'active' ? '' : ` · 共 ${r.round} 局` }}</text><view class="room-members-stack"><view v-for="member in (r.members || [])" :key="member.openId" class="room-member-fallback">{{ (member.nickName || '?').slice(0, 1) }}</view></view></view></view>
-            <view class="room-score"><text :class="['room-net', r.myNetCent > 0 ? 'pos' : r.myNetCent < 0 ? 'neg' : 'zero']">{{ scoreLabel(r.myNetCent) }}</text><text class="room-score-cap">{{ r.status === 'active' ? '我的净额' : '已结清' }}</text></view><text class="chevron">›</text>
+            <view class="room-score"><text :class="['room-net', r.myNetCent > 0 ? 'pos' : r.myNetCent < 0 ? 'neg' : 'zero']">{{ scoreLabel(r.myNetCent) }}</text><text class="room-score-cap">{{ r.status === 'active' ? '我的净额' : '已结清' }}</text></view><BaseIcon class="chevron" name="chevron-right" tone="muted" />
           </view>
           </open-container>
       </view>

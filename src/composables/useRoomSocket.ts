@@ -26,6 +26,8 @@ export interface UseRoomSocketOptions {
   autoConnect?: boolean
   /** 收到新流水后由页面刷新自己的流水列表 */
   onClaimCreated?: (claims?: RoomClaimsSnapshot) => void
+  /** 房间结算后由页面执行路由跳转 */
+  onRoundSettled?: () => void
 }
 
 export interface RoomClaimsSnapshot {
@@ -152,6 +154,13 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
       case 'claim.created':
         handleClaimCreated(msg.payload, true)
         break
+      case 'room.conversion-rate.updated':
+        if (card.currentRoom) {
+          card.currentRoom.conversionRate = Number(msg.payload.conversionRate) || 1
+          card.currentRoom.conversionRateLocked = msg.payload.conversionRateLocked === true
+          card.lastKnownVersion = Number(msg.payload.stateVersion) || card.lastKnownVersion
+        }
+        break
       case 'claim.withdrawn':
         handleClaimCreated(msg.payload, false)
         break
@@ -204,7 +213,8 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     }
 
     // 转送提醒：to == 我（§8.4）
-    if (showTransferToast && (to === card.authOpenId || isMyOpenId(to))) {
+    const storedOpenId = uni.getStorageSync('card_openid') || ''
+    if (showTransferToast && (to === card.authOpenId || to === storedOpenId || isMyOpenId(to))) {
       card.unreadTransferCount++
       if (card.settings.transferReminder) {
         const fromMember = card.currentRoom?.members.find((member) => member.openId === from)
@@ -219,7 +229,10 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
 
         // 震动
         if (card.settings.transferVibrate) {
-          uni.vibrateShort({ type: 'short' })
+          uni.vibrateShort({
+            type: 'medium',
+            fail: (err) => logger.warn('useRoomSocket', '转送震动调用失败', err)
+          })
         }
         // 语音（v1 音效占位，spike 结论）
         if (card.settings.transferVoice) {
@@ -275,6 +288,7 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
       claimCount: 0,
       createdAt: new Date().toISOString()
     }
+    options.onRoundSettled?.()
   }
 
   /** REST 对账（断线重连后 / sinceVersion 变化时） */

@@ -1,0 +1,3 @@
+ALTER TABLE `CardRoom`
+  ADD COLUMN `conversionRate` INTEGER NOT NULL DEFAULT 1,
+  ADD COLUMN `conversionRateLocked` BOOLEAN NOT NULL DEFAULT false;

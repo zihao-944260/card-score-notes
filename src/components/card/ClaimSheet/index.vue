@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseIcon from '@/components/base/BaseIcon/index.vue'
 /**
  * ClaimSheet —— 记分录入面板（§8.2）
  * 选对象（已固定 by MemberRing tap）+ 金额输入 + 备注
@@ -93,7 +94,7 @@ async function onSubmit(): Promise<void> {
       <view class="claim-sheet__grab" />
       <view class="claim-sheet__target">
         <text class="claim-sheet__target-label">我</text>
-        <text class="claim-sheet__target-arrow">→</text>
+        <BaseIcon class="claim-sheet__target-arrow" name="arrow-right" />
         <image v-if="props.targetMember?.avatarUrl" :src="props.targetMember.avatarUrl" mode="aspectFill" />
         <view v-else class="claim-sheet__target-avatar">{{ props.targetMember?.nickName?.slice(0, 1) || '?' }}</view>
         <text class="claim-sheet__target-name">{{ props.targetMember?.nickName || '' }}</text>
@@ -117,7 +118,7 @@ async function onSubmit(): Promise<void> {
         </view>
       </view>
       <view class="claim-sheet__note-row"><text>✎</text><input class="claim-sheet__note" v-model="note" placeholder="备注（选填，如：自摸清一色）" maxlength="30" /></view>
-      <view :class="['claim-sheet__confirm', { 'claim-sheet__confirm--disabled': amountCent <= 0 || submitting }]" @tap="onSubmit">✓　{{ submitting ? '提交中…' : '确认转积分' }}</view>
+      <view :class="['claim-sheet__confirm', { 'claim-sheet__confirm--disabled': amountCent <= 0 || submitting }]" @tap="onSubmit"><BaseIcon name="check" tone="white" />　{{ submitting ? '提交中…' : '确认转积分' }}</view>
     </view>
   </BasePopup>
 </template>
