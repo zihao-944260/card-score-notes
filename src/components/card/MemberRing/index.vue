@@ -20,10 +20,6 @@ function netFor(openId: string): number {
   return props.balances?.find((balance) => balance.openId === openId)?.netCent ?? 0
 }
 
-function fallbackAvatar(index: number): string {
-  return `/static/design/avatar-${['a', 'b', 'c', 'd'][index % 4]}.png`
-}
-
 const emit = defineEmits<{
   select: [member: { openId: string; nickName: string }]
 }>()
@@ -37,14 +33,15 @@ function onTap(member: { openId: string; nickName: string }): void {
 <template>
   <view class="member-ring">
     <view
-      v-for="(m, index) in orderedMembers"
+      v-for="m in orderedMembers"
       :key="m.openId"
       :class="['member-ring__item', { 'member-ring__item--self': m.openId === props.myOpenId }]"
       @tap="onTap(m)"
     >
       <view :class="['member-ring__avatar', { 'member-ring__avatar--self': m.openId === props.myOpenId }]">
         <text v-if="m.openId === props.myOpenId" class="member-ring__tag">我</text>
-        <image :src="m.avatarUrl || fallbackAvatar(index)" class="member-ring__img" mode="aspectFill" />
+        <image v-if="m.avatarUrl" :src="m.avatarUrl" class="member-ring__img" mode="aspectFill" />
+        <text v-else class="member-ring__fallback">{{ (m.nickName || '?').slice(0, 1) }}</text>
         <view v-if="m.openId !== props.myOpenId" class="member-ring__plus">⇄</view>
       </view>
       <text class="member-ring__name">{{ m.nickName || '未知' }}</text>

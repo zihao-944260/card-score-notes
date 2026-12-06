@@ -29,12 +29,6 @@ const nameMap = computed(() => {
   return m
 })
 
-const orderedMembers = computed(() => {
-  const mine = props.members.find((member) => member.openId === props.myOpenId)
-  return [mine, ...props.members.filter((member) => member.openId !== props.myOpenId)]
-    .filter((member): member is NonNullable<typeof member> => Boolean(member))
-})
-
 /** 净额榜：净额降序，并列 openId 升序。 */
 const rows = computed(() => {
   const balances = props.balances
@@ -47,9 +41,7 @@ const rows = computed(() => {
     })
   return [mine, ...others].filter((row): row is NonNullable<typeof row> => Boolean(row)).map((row, index) => {
       const member = props.members.find((m) => m.openId === row.openId)
-      const memberIndex = orderedMembers.value.findIndex((m) => m.openId === row.openId)
-      const avatarSeed = ['a', 'b', 'c', 'd'][Math.max(memberIndex, 0) % 4]
-      return { ...row, rank: index + 1, member, avatarUrl: member?.avatarUrl || `/static/design/avatar-${avatarSeed}.png` }
+      return { ...row, rank: index + 1, member, avatarUrl: member?.avatarUrl }
     })
 })
 function netClass(netCent: number): string {
@@ -65,7 +57,8 @@ function netClass(netCent: number): string {
       <text class="balance-board__rank" :class="{ 'balance-board__rank--top': r.rank === 1 }">{{ r.rank }}</text>
       <view :class="['balance-board__avatar-wrap', { 'balance-board__avatar-wrap--self': r.openId === props.myOpenId }]">
         <text v-if="r.openId === props.myOpenId" class="balance-board__me-tag">我</text>
-        <image class="balance-board__avatar" :src="r.avatarUrl" mode="aspectFill" />
+        <image v-if="r.avatarUrl" class="balance-board__avatar" :src="r.avatarUrl" mode="aspectFill" />
+        <text v-else class="balance-board__avatar balance-board__avatar--fallback">{{ (r.name || '?').slice(0, 1) }}</text>
       </view>
       <view class="balance-board__person">
         <text class="balance-board__name">{{ r.name }}</text>

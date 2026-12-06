@@ -4,7 +4,7 @@ export interface LocalProfile {
 }
 
 export const DEFAULT_PROFILE: LocalProfile = {
-  nickName: '阿滚',
+  nickName: '穿巴黎世家的迪迦',
   avatarUrl: 'https://img.cdn1.vip/i/6b14cafb51b2b_1796524795.webp'
 }
 

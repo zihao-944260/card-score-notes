@@ -59,9 +59,7 @@ function nameOf(openId: string): string {
 
 function avatarFor(openId: string): string {
   const member = members.value.find((item) => item.openId === openId)
-  if (member?.avatarUrl) return member.avatarUrl
-  const index = Math.max(0, members.value.findIndex((item) => item.openId === openId))
-  return `/static/design/avatar-${['a', 'b', 'c', 'd'][index % 4]}.png`
+  return member?.avatarUrl || ''
 }
 
 onLoad(async (query) => {
@@ -102,7 +100,8 @@ onLoad(async (query) => {
           <view v-for="b in displayBalances" :key="b.openId" class="balance-row">
             <view :class="['settle-avatar-wrap', 'balance-avatar-wrap', { 'settle-avatar-wrap--self': b.openId === card.authOpenId }]">
               <text v-if="b.openId === card.authOpenId" class="settle-avatar-me-tag">我</text>
-              <image class="balance-avatar" :src="avatarFor(b.openId)" mode="aspectFill" />
+              <image v-if="avatarFor(b.openId)" class="balance-avatar" :src="avatarFor(b.openId)" mode="aspectFill" />
+              <view v-else class="balance-avatar claim-avatar-fallback">{{ nameOf(b.openId).slice(0, 1) }}</view>
             </view>
             <view class="balance-name-wrap"><text class="balance-name">{{ nameOf(b.openId) }}</text><text v-if="b.openId === card.authOpenId" class="balance-me">我</text></view>
             <text :class="['balance-net', b.netCent > 0 ? 'pos' : b.netCent < 0 ? 'neg' : 'zero']">{{ formatScore(b.netCent) }}</text>
@@ -116,12 +115,14 @@ onLoad(async (query) => {
             <view class="plan-pair">
               <view :class="['settle-avatar-wrap', 'plan-avatar-wrap', { 'settle-avatar-wrap--self': t.from === card.authOpenId }]">
                 <text v-if="t.from === card.authOpenId" class="settle-avatar-me-tag">我</text>
-                <image class="plan-avatar" :src="avatarFor(t.from)" mode="aspectFill"/>
+                <image v-if="avatarFor(t.from)" class="plan-avatar" :src="avatarFor(t.from)" mode="aspectFill"/>
+                <view v-else class="plan-avatar claim-avatar-fallback">{{ nameOf(t.from).slice(0, 1) }}</view>
               </view>
               <text class="plan-arrow">→</text>
               <view :class="['settle-avatar-wrap', 'plan-avatar-wrap', { 'settle-avatar-wrap--self': t.to === card.authOpenId }]">
                 <text v-if="t.to === card.authOpenId" class="settle-avatar-me-tag">我</text>
-                <image class="plan-avatar" :src="avatarFor(t.to)" mode="aspectFill"/>
+                <image v-if="avatarFor(t.to)" class="plan-avatar" :src="avatarFor(t.to)" mode="aspectFill"/>
+                <view v-else class="plan-avatar claim-avatar-fallback">{{ nameOf(t.to).slice(0, 1) }}</view>
               </view>
             </view>
             <view class="plan-who"><text><text class="bold">{{ nameOf(t.from) }}</text> 转给 <text class="bold">{{ nameOf(t.to) }}</text></text></view>
@@ -136,12 +137,14 @@ onLoad(async (query) => {
             <view class="claim-pair">
               <view :class="['settle-avatar-wrap', 'claim-avatar-wrap', { 'settle-avatar-wrap--self': c.fromOpenId === card.authOpenId }]">
                 <text v-if="c.fromOpenId === card.authOpenId" class="settle-avatar-me-tag">我</text>
-                <image :src="avatarFor(c.fromOpenId)" mode="aspectFill"/>
+                <image v-if="avatarFor(c.fromOpenId)" :src="avatarFor(c.fromOpenId)" mode="aspectFill"/>
+                <view v-else class="claim-avatar-fallback">{{ nameOf(c.fromOpenId).slice(0, 1) }}</view>
               </view>
               <text>→</text>
               <view :class="['settle-avatar-wrap', 'claim-avatar-wrap', { 'settle-avatar-wrap--self': c.toOpenId === card.authOpenId }]">
                 <text v-if="c.toOpenId === card.authOpenId" class="settle-avatar-me-tag">我</text>
-                <image :src="avatarFor(c.toOpenId)" mode="aspectFill"/>
+                <image v-if="avatarFor(c.toOpenId)" :src="avatarFor(c.toOpenId)" mode="aspectFill"/>
+                <view v-else class="claim-avatar-fallback">{{ nameOf(c.toOpenId).slice(0, 1) }}</view>
               </view>
             </view>
             <view class="claim-copy"><text class="claim-names"><text class="bold">{{ nameOf(c.fromOpenId) }}</text> 给 <text class="bold">{{ nameOf(c.toOpenId) }}</text><text v-if="c.note"> · {{ c.note }}</text></text><text class="claim-time">{{ formatDateTime(c.createdAt) }}</text></view>

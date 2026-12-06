@@ -70,13 +70,10 @@ export interface UseDeviceTilt {
   /** 实时原始 beta/gamma（度，未做基准/缩放），用于真机验证传感器是否出数 */
   lastBeta: Ref<number | null>
   lastGamma: Ref<number | null>
-  /** 当前数据源：motion / accel / demo / none（诊断用） */
-  source: Ref<'motion' | 'accel' | 'demo' | 'none'>
+  /** 当前数据源：motion / accel / none（诊断用） */
+  source: Ref<'motion' | 'accel' | 'none'>
   start(): void
   stop(): void
-  /** 演示模式：用定时器持续摆 rotateX/rotateY，先确认 3D 效果（不依赖传感器） */
-  startDemo(): void
-  stopDemo(): void
 }
 
 export function useDeviceTilt(maxDeg = 12, sensitivity = 0.8): UseDeviceTilt {
@@ -85,7 +82,7 @@ export function useDeviceTilt(maxDeg = 12, sensitivity = 0.8): UseDeviceTilt {
   const active = ref(false)
   const lastBeta = ref<number | null>(null)
   const lastGamma = ref<number | null>(null)
-  const source = ref<'motion' | 'accel' | 'demo' | 'none'>('none')
+  const source = ref<'motion' | 'accel' | 'none'>('none')
 
   let running = false
   let mode: 'motion' | 'accel' | 'none' = 'none'
@@ -94,29 +91,6 @@ export function useDeviceTilt(maxDeg = 12, sensitivity = 0.8): UseDeviceTilt {
   let baseBeta: number | null = null
   let baseGamma: number | null = null
   let logged = false
-  let demoTimer: ReturnType<typeof setInterval> | null = null
-
-  /** 演示模式：定时器驱动 rotateX/rotateY 摆动，用于先确认 3D 效果 */
-  const DEMO_AMP_Y = 14
-  const DEMO_AMP_X = 9
-  function startDemo(): void {
-    if (demoTimer !== null) return
-    source.value = 'demo'
-    const t0 = Date.now()
-    demoTimer = setInterval((): void => {
-      const t = (Date.now() - t0) / 1000
-      rollDeg.value = Math.sin(t * 1.1) * DEMO_AMP_Y
-      pitchDeg.value = Math.sin(t * 0.75 + 1.1) * DEMO_AMP_X
-      active.value = true
-    }, 30)
-  }
-  function stopDemo(): void {
-    if (demoTimer !== null) {
-      clearInterval(demoTimer)
-      demoTimer = null
-    }
-  }
-
   /** DeviceMotion 回调：用 beta/gamma（度）相对基准驱动 */
   const motionHandler = (res: MotionRes): void => {
     active.value = true
@@ -204,7 +178,6 @@ export function useDeviceTilt(maxDeg = 12, sensitivity = 0.8): UseDeviceTilt {
   }
 
   function stop(): void {
-    stopDemo()
     running = false
     sRoll = 0
     sPitch = 0
@@ -259,8 +232,6 @@ export function useDeviceTilt(maxDeg = 12, sensitivity = 0.8): UseDeviceTilt {
     lastGamma,
     source,
     start,
-    stop,
-    startDemo,
-    stopDemo
+    stop
   }
 }

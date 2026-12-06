@@ -51,13 +51,7 @@ const balances = computed(() => room.value?.balances ?? [])
 
 function avatarFor(openId: string): string {
   const member = members.value.find((item) => item.openId === openId)
-  if (member?.avatarUrl) return member.avatarUrl
-  const orderedMembers = [
-    ...members.value.filter((item) => item.openId === myOpenId.value),
-    ...members.value.filter((item) => item.openId !== myOpenId.value)
-  ]
-  const index = Math.max(0, orderedMembers.findIndex((item) => item.openId === openId))
-  return `/static/design/avatar-${['a', 'b', 'c', 'd'][index % 4]}.png`
+  return member?.avatarUrl || ''
 }
 
 const claimLines = computed(() =>

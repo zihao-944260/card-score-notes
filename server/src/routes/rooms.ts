@@ -22,11 +22,6 @@ function generateRoomCode(): string {
   return code
 }
 
-// 开发/联调期：为新房间自动塞入第二成员 B（昵称 B），便于手动测试；生产环境不生效
-function seedDevMembers(): boolean {
-  return process.env.NODE_ENV !== 'production'
-}
-
 // POST /rooms — 建房间
 roomRouter.post('/', authMiddleware, async (req, res) => {
   const openId = getOpenId(req)
@@ -52,40 +47,17 @@ roomRouter.post('/', authMiddleware, async (req, res) => {
       }
     })
 
-    // 房主自动成为成员（昵称默认 A）
+    // 房主自动成为成员
     await prisma.cardMember.create({
       data: {
         roomId: room.id,
         openId,
         role: 'owner',
         seatNo: 1,
-        nickName: body.nickName || 'A',
+        nickName: typeof body.nickName === 'string' ? body.nickName.trim() : '',
         avatarUrl: body.avatarUrl || null
       }
     })
-
-    // 开发期保留一个 mock 成员方便界面联调，同时给真实扫码/输房号预留座位。
-    if (seedDevMembers()) {
-      const mockSeats = ['B']
-      const extraMembers = mockSeats.map((nickName, index) => ({
-        openId: `mock_${nickName}`,
-        seatNo: index + 2,
-        nickName,
-        avatarUrl: `/static/design/avatar-${['b', 'c', 'd', 'a'][index % 4]}.png`
-      }))
-      for (const m of extraMembers) {
-        await prisma.cardMember.create({
-          data: {
-            roomId: room.id,
-            openId: m.openId,
-            role: 'member',
-            seatNo: m.seatNo,
-            nickName: m.nickName,
-            avatarUrl: m.avatarUrl
-          }
-        })
-      }
-    }
 
     res.json({
       code: 0,

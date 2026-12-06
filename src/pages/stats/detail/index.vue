@@ -45,13 +45,7 @@ function nameOf(id: string): string {
 
 function avatarFor(id: string): string {
   const member = members.value.find((item) => item.openId === id)
-  if (member?.avatarUrl) return member.avatarUrl
-  const orderedMembers = [
-    ...members.value.filter((item) => item.openId === card.authOpenId),
-    ...members.value.filter((item) => item.openId !== card.authOpenId)
-  ]
-  const index = Math.max(0, orderedMembers.findIndex((item) => item.openId === id))
-  return `/static/design/avatar-${['a', 'b', 'c', 'd'][index % 4]}.png`
+  return member?.avatarUrl || ''
 }
 
 async function load(): Promise<void> {
@@ -109,7 +103,8 @@ onLoad(async (query) => {
             <view v-for="b in orderedBalances" :key="b.openId" class="balance-row">
               <view :class="['balance-avatar-wrap', { 'balance-avatar-wrap--self': b.openId === card.authOpenId }]">
                 <text v-if="b.openId === card.authOpenId" class="balance-me-tag">我</text>
-                <image class="balance-avatar" :src="avatarFor(b.openId)" mode="aspectFill" />
+                <image v-if="avatarFor(b.openId)" class="balance-avatar" :src="avatarFor(b.openId)" mode="aspectFill" />
+                <view v-else class="balance-avatar claim-avatar-fallback">{{ nameOf(b.openId).slice(0, 1) }}</view>
               </view>
               <text class="balance-name">{{ nameOf(b.openId) }}</text>
               <text :class="['balance-net', b.netCent > 0 ? 'pos' : b.netCent < 0 ? 'neg' : 'zero']">{{ formatScore(b.netCent) }}</text>
@@ -123,12 +118,14 @@ onLoad(async (query) => {
               <view class="claim-pair">
                 <view :class="['detail-claim-avatar-wrap', { 'detail-claim-avatar-wrap--self': c.fromOpenId === card.authOpenId }]">
                   <text v-if="c.fromOpenId === card.authOpenId" class="detail-claim-me-tag">我</text>
-                  <image :src="avatarFor(c.fromOpenId)" mode="aspectFill"/>
+                  <image v-if="avatarFor(c.fromOpenId)" :src="avatarFor(c.fromOpenId)" mode="aspectFill"/>
+                  <view v-else class="claim-avatar-fallback">{{ nameOf(c.fromOpenId).slice(0, 1) }}</view>
                 </view>
                 <text>→</text>
                 <view :class="['detail-claim-avatar-wrap', { 'detail-claim-avatar-wrap--self': c.toOpenId === card.authOpenId }]">
                   <text v-if="c.toOpenId === card.authOpenId" class="detail-claim-me-tag">我</text>
-                  <image :src="avatarFor(c.toOpenId)" mode="aspectFill"/>
+                  <image v-if="avatarFor(c.toOpenId)" :src="avatarFor(c.toOpenId)" mode="aspectFill"/>
+                  <view v-else class="claim-avatar-fallback">{{ nameOf(c.toOpenId).slice(0, 1) }}</view>
                 </view>
               </view>
               <view class="claim-copy"><text class="claim-names"><text class="bold">{{ nameOf(c.fromOpenId) }}</text> 给 <text class="bold">{{ nameOf(c.toOpenId) }}</text><text v-if="c.note"> · {{ c.note }}</text></text><text class="claim-time">{{ formatDateTime(c.createdAt) }}</text></view><text class="claim-amount">{{ formatScore(c.amountCent) }}</text>

@@ -8,6 +8,13 @@
       }
     },
     {
+      "path": "pages/debugger/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "开发快乐区"
+      }
+    },
+    {
       "path": "pages/stats/index",
       "style": {
         "navigationStyle": "custom",

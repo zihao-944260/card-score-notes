@@ -43,6 +43,36 @@ const myRooms = ref<MyRoomItem[]>([])
 const activeRooms = computed(() => myRooms.value.filter((r) => r.status === 'active'))
 const closedRooms = computed(() => myRooms.value.filter((r) => r.status !== 'active'))
 const displayRooms = computed(() => [...myRooms.value].sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active')))
+const debugTapCount = ref(0)
+let debugTapTimer: ReturnType<typeof setTimeout> | undefined
+
+function isDebugEnvironment(): boolean {
+  try {
+    const envVersion = typeof wx === 'undefined'
+      ? undefined
+      : wx.getAccountInfoSync().miniProgram.envVersion
+    return envVersion === 'develop' || envVersion === 'trial' || process.env.NODE_ENV === 'development'
+  } catch {
+    return process.env.NODE_ENV === 'development'
+  }
+}
+
+function onHeroTitleTap(): void {
+  if (!isDebugEnvironment()) return
+
+  debugTapCount.value += 1
+  if (debugTapTimer) clearTimeout(debugTapTimer)
+  debugTapTimer = setTimeout(() => {
+    debugTapCount.value = 0
+  }, 800)
+
+  if (debugTapCount.value >= 5) {
+    clearTimeout(debugTapTimer)
+    debugTapTimer = undefined
+    debugTapCount.value = 0
+    uni.navigateTo({ url: '/pages/debugger/index' })
+  }
+}
 
 function scoreLabel(netCent: number): string {
   return formatScore(netCent)
@@ -61,7 +91,10 @@ function onKeyboardHeightChange(result: { height: number }): void {
 }
 
 uni.onKeyboardHeightChange(onKeyboardHeightChange)
-onBeforeUnmount(() => uni.offKeyboardHeightChange(onKeyboardHeightChange))
+onBeforeUnmount(() => {
+  uni.offKeyboardHeightChange(onKeyboardHeightChange)
+  if (debugTapTimer) clearTimeout(debugTapTimer)
+})
 
 function openJoinModal(): void {
   codeInput.value = ''
@@ -95,7 +128,6 @@ async function onCreateRoom(): Promise<void> {
   busy.value = true
   try {
     const res = await createRoom({ memberLimit: 8 })
-    // 创建接口已将房主加入第 1 个座位；开发环境也会同时补齐 mock 成员，不要再次加入。
     await goRoom(res.roomId)
   } catch {
     // toast 已处理
@@ -190,7 +222,7 @@ onShow(async () => {
     <view class="home-fixed">
         <view class="hero">
           <view class="hero-copy">
-            <text class="hero-title">开一桌，</text>
+            <text class="hero-title" @tap="onHeroTitleTap">开一桌，</text>
             <text class="hero-title"><text class="hero-mark">每一分都算清</text>。</text>
             <text class="hero-sub">进房间，点头像记分</text>
             <text class="hero-sub">散场一键算清谁给谁</text>
@@ -198,12 +230,7 @@ onShow(async () => {
           <view class="hero-art">
             <image class="hero-illustration" src="https://img.cdn1.vip/i/6b14cb07d28f5_1796524807.webp" mode="aspectFit" />
             <view class="hero-net"><text>我的净额</text><text class="hero-net-value">{{ scoreLabel(activeRooms[0]?.myNetCent ?? 0) }}</text></view>
-            <view class="hero-live">
-              <view class="avatar-stack">
-                <image v-for="avatar in ['avatar-b.png','avatar-c.png','avatar-d.png']" :key="avatar" :src="`/static/design/${avatar}`" />
-              </view>
-              <text><text class="bold">牌友</text>记分中</text>
-            </view>
+            <view class="hero-live"><text>进入房间后与牌友实时记分</text></view>
           </view>
         </view>
 
@@ -229,7 +256,7 @@ onShow(async () => {
           <open-container v-for="(r, i) in displayRooms" :key="r.roomId" class="room-open-container" closed-color="#ffffff" :closed-elevation="2" :closed-border-radius="24" open-color="#f5f6f8" :open-elevation="0" :open-border-radius="0" transition-type="fade" :transition-duration="300" @tap="openRoomCard(r)">
           <view class="room-card card">
             <view class="playing-card" :class="i % 2 ? 'red' : ''"><text>{{ i % 2 ? 'Q' : 'A' }}</text><text>{{ i % 2 ? '♦' : '♠' }}</text><text class="bold">{{ i % 2 ? '♦' : '♠' }}</text></view>
-            <view class="room-main"><view class="room-title-line"><text class="room-title">{{ r.title }}</text><text :class="['badge', r.status === 'active' ? 'live' : 'done']">{{ r.status === 'active' ? '进行中' : '已结算' }}</text></view><view class="room-meta"><text>{{ r.code }}{{ r.status === 'active' ? '' : ` · 共 ${r.round} 局` }}</text><view class="room-members-stack"><image v-for="(member, memberIndex) in (r.members || [])" :key="member.openId" :src="member.avatarUrl || `/static/design/avatar-${['a','b','c','d'][memberIndex % 4]}.png`" /></view></view></view>
+            <view class="room-main"><view class="room-title-line"><text class="room-title">{{ r.title }}</text><text :class="['badge', r.status === 'active' ? 'live' : 'done']">{{ r.status === 'active' ? '进行中' : '已结算' }}</text></view><view class="room-meta"><text>{{ r.code }}{{ r.status === 'active' ? '' : ` · 共 ${r.round} 局` }}</text><view class="room-members-stack"><view v-for="member in (r.members || [])" :key="member.openId" class="room-member-fallback">{{ (member.nickName || '?').slice(0, 1) }}</view></view></view></view>
             <view class="room-score"><text :class="['room-net', r.myNetCent > 0 ? 'pos' : r.myNetCent < 0 ? 'neg' : 'zero']">{{ scoreLabel(r.myNetCent) }}</text><text class="room-score-cap">{{ r.status === 'active' ? '我的净额' : '已结清' }}</text></view><text class="chevron">›</text>
           </view>
           </open-container>
