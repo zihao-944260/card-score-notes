@@ -70,7 +70,7 @@ onLoad(async (query) => {
   await loadState()
   try {
     const [claims, history] = await Promise.all([listClaims(roomId.value, 1, 100), listSettlements(roomId.value)])
-    claimItems.value = [...claims.items].reverse()
+    claimItems.value = claims.items
     if (card.currentRoom?.status === 'archived' && history.length) {
       const last = history[0]
       result.value = { settlementId: last.settlementId, round: last.round, balances: last.balances, plan: last.plan, matrix: last.matrix }

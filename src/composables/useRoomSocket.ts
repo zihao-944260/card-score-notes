@@ -24,6 +24,22 @@ const RECONNECT_MAX_MS = 30_000
 export interface UseRoomSocketOptions {
   /** 是否自动启动（默认 true，传 false 可手动控制） */
   autoConnect?: boolean
+  /** 收到新流水后由页面刷新自己的流水列表 */
+  onClaimCreated?: (claims?: RoomClaimsSnapshot) => void
+}
+
+export interface RoomClaimsSnapshot {
+  items: Array<{
+    id: string
+    seq: number
+    fromOpenId: string
+    toOpenId: string
+    amountCent: number
+    note?: string | null
+    status: string
+    createdAt: string
+  }>
+  total: number
 }
 
 export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSocketOptions = {}) {
@@ -169,29 +185,32 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
 
   /** 流水创建（§6.3 claim.created → 驱动语音播报与净额榜） */
   function handleClaimCreated(payload: Record<string, unknown>): void {
-    const { from, to, amountCent, stateVersion } = payload as {
+    const { from, fromName, to, amountCent } = payload as {
       from: string
+      fromName?: string
       to: string
       amountCent: number
-      stateVersion: number
     }
 
-    // 更新 stateVersion
-    if (stateVersion) {
-      card.lastKnownVersion = stateVersion
+    const roomState = payload.roomState as import('@/stores/card').RoomState | undefined
+    const claims = payload.claims as RoomClaimsSnapshot | undefined
+    if (roomState && (!card.lastKnownVersion || roomState.stateVersion >= card.lastKnownVersion)) {
+      card.currentRoom = roomState
+      card.lastKnownVersion = roomState.stateVersion
+      options.onClaimCreated?.(claims)
+    } else {
+      // 兼容旧服务端事件或异常快照：退回 REST 对账。
+      syncState(true)
+      options.onClaimCreated?.()
     }
-
-    // 拉最新余额刷新（简化：直接重拉 state，避免本地算净额）
-    // 实际上 WS 不推全量 balances，客户端应调 REST 刷新或用 sinceVersion 对账
-    // 这里简化处理：更新 lastKnownVersion，然后拉一次 state
-    syncState()
 
     // 转送提醒：to == 我（§8.4）
     if (to === card.authOpenId || isMyOpenId(to)) {
       card.unreadTransferCount++
       if (card.settings.transferReminder) {
+        const fromMember = card.currentRoom?.members.find((member) => member.openId === from)
         card.activeTransferToast = {
-          fromName: from,
+          fromName: fromName || fromMember?.nickName || '用户',
           amountCent
         }
         // 2s 后清
@@ -250,11 +269,11 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
   }
 
   /** REST 对账（断线重连后 / sinceVersion 变化时） */
-  async function syncState(): Promise<void> {
+  async function syncState(force = false): Promise<void> {
     const room = rid()
     if (!room) return
     try {
-      const state = await getRoomState(room, card.lastKnownVersion || undefined)
+      const state = await getRoomState(room, force ? undefined : card.lastKnownVersion || undefined)
       if ('changed' in state && !state.changed) return // 短路
 
       const roomState = state as unknown as import('@/stores/card').RoomState

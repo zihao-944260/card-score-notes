@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * BaseToast —— 顶部轻提示
+ * BaseToast —— 居中轻提示
  */
 defineProps<{
   visible: boolean
@@ -18,9 +18,9 @@ defineProps<{
 <style lang="scss" scoped>
 .base-toast {
   position: fixed;
-  top: $space-6;
+  top: 50%;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
   padding: $space-2 $space-4;
   border-radius: $radius-md;
   z-index: 1000;

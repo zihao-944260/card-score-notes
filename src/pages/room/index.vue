@@ -39,7 +39,16 @@ const qrLoading = ref(false)
 const qrFailed = ref(false)
 const settling = ref(false)
 
-const roomSocket = useRoomSocket(roomId, { autoConnect: false })
+const roomSocket = useRoomSocket(roomId, {
+  autoConnect: false,
+  onClaimCreated: (snapshot) => {
+    if (snapshot) {
+      claims.value = snapshot.items.map((item) => ({ ...item, note: item.note ?? undefined }))
+      return
+    }
+    void loadClaims()
+  }
+})
 
 /** 当前房间状态 */
 const room = computed(() => card.currentRoom)
@@ -64,7 +73,6 @@ const claimLines = computed(() =>
       const dir = c.fromOpenId === myOpenId.value ? 'out' : c.toOpenId === myOpenId.value ? 'in' : 'other'
       return { ...c, fromName, toName, fromAvatar: avatarFor(c.fromOpenId), toAvatar: avatarFor(c.toOpenId), dir }
     })
-    .reverse()
 )
 
 async function loadClaims(): Promise<void> {
@@ -259,10 +267,10 @@ onUnload(() => {
       @success="onClaimSuccess"
     />
 
-    <!-- 转送提醒浮层（Phase 5 接入） -->
+    <!-- 转账提醒浮层：显示转账人的用户名，居中展示 -->
     <BaseToast
       :visible="!!card.activeTransferToast"
-      :message="card.activeTransferToast ? `收到 ${card.activeTransferToast.fromName} 转送 ¥${formatCent(card.activeTransferToast.amountCent)}` : ''"
+      :message="card.activeTransferToast ? `收到 ${card.activeTransferToast.fromName} 向我转账 ¥${formatCent(card.activeTransferToast.amountCent)}` : ''"
     />
 
     <BasePopup :visible="qrVisible" position="bottom" @close="qrVisible = false">

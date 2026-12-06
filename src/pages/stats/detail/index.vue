@@ -60,7 +60,7 @@ async function load(): Promise<void> {
     members.value = state?.members ?? []
     card.currentRoom = state ? (state as unknown as import('@/stores/card').RoomState) : card.currentRoom
     settlements.value = sets
-    claims.value = claimRes.items.reverse()
+    claims.value = claimRes.items
   } finally {
     loading.value = false
   }

@@ -7,6 +7,7 @@ import { Router } from 'express'
 import { authMiddleware, getOpenId } from '../auth/middleware'
 import { getPrisma } from '../db/prisma'
 import { broadcastToRoom } from '../ws/roomChannel'
+import { computeBalances } from '../ledger/cardLedger'
 
 export const claimRouter = Router()
 
@@ -118,15 +119,51 @@ claimRouter.post('/:id/claims', authMiddleware, async (req, res) => {
       data: { stateVersion: { increment: 1 } }
     })
 
-    // WS 广播（§6.3 claim.created）
-    const updatedRoom = await prisma.cardRoom.findUnique({ where: { id: roomId } })
+    // 广播完整房间快照：所有在线客户端可直接更新净额、头像积分和本局流水，避免再发 REST 对账请求。
+    const [updatedRoom, members, activeClaims] = await Promise.all([
+      prisma.cardRoom.findUnique({ where: { id: roomId } }),
+      prisma.cardMember.findMany({ where: { roomId } }),
+      prisma.cardClaim.findMany({
+        where: { roomId, round: room.round, status: 'active' },
+        orderBy: { seq: 'desc' },
+        take: 50
+      })
+    ])
+    const balances = computeBalances(activeClaims.map((item) => ({
+      fromOpenId: item.fromOpenId,
+      toOpenId: item.toOpenId,
+      amountCent: item.amountCent,
+      status: item.status as 'active' | 'reversed'
+    })))
+    const roomState = {
+      changed: true,
+      roomId: room.id,
+      code: room.code,
+      title: room.title,
+      round: room.round,
+      stateVersion: updatedRoom?.stateVersion ?? 0,
+      status: updatedRoom?.status ?? room.status,
+      ownerOpenId: room.ownerOpenId,
+      members: members.map((item) => ({
+        openId: item.openId,
+        nickName: item.nickName,
+        avatarUrl: item.avatarUrl,
+        role: item.role,
+        seatNo: item.seatNo
+      })),
+      balances,
+      lastClaimSeq: activeClaims.length > 0 ? activeClaims[0].seq : 0
+    }
     broadcastToRoom(roomId, 'claim.created', {
       claimId: claim.id,
       from: openId,
+      fromName: members.find((item) => item.openId === openId)?.nickName || '用户',
       to: toOpenId,
       amountCent,
       note: note || '',
-      stateVersion: updatedRoom?.stateVersion ?? 0
+      stateVersion: updatedRoom?.stateVersion ?? 0,
+      roomState,
+      claims: { items: activeClaims, total: activeClaims.length }
     })
 
     res.json({
