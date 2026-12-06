@@ -1,20 +1,23 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.claimRouter = void 0;
 /**
  * 流水路由（§6.2）
  * POST /rooms/:id/claims — 记一笔（幂等 clientToken，creator==from 强校验）
  * GET  /rooms/:id/claims — 流水明细（分页）
  */
-import { Router } from 'express';
-import { authMiddleware, getOpenId } from '../auth/middleware';
-import { getPrisma } from '../db/prisma';
-import { broadcastToRoom } from '../ws/roomChannel';
-import { computeBalances } from '../ledger/cardLedger';
-export const claimRouter = Router();
+const express_1 = require("express");
+const middleware_1 = require("../auth/middleware");
+const prisma_1 = require("../db/prisma");
+const roomChannel_1 = require("../ws/roomChannel");
+const cardLedger_1 = require("../ledger/cardLedger");
+exports.claimRouter = (0, express_1.Router)();
 // 单笔上限：1 万元 = 1,000,000 分
 const MAX_AMOUNT_CENT = 1000000;
 const WITHDRAW_WINDOW_MS = 15000;
 /** 构建广播给所有在线用户的完整房间快照。流水保留 active/reversed，净额只计算 active。 */
 async function buildClaimSnapshot(roomId, round) {
-    const prisma = getPrisma();
+    const prisma = (0, prisma_1.getPrisma)();
     const [room, members, allClaims] = await Promise.all([
         prisma.cardRoom.findUnique({ where: { id: roomId } }),
         prisma.cardMember.findMany({ where: { roomId } }),
@@ -27,7 +30,7 @@ async function buildClaimSnapshot(roomId, round) {
     if (!room)
         throw new Error('房间不存在');
     const activeClaims = allClaims.filter((item) => item.status === 'active');
-    const balances = computeBalances(activeClaims.map((item) => ({
+    const balances = (0, cardLedger_1.computeBalances)(activeClaims.map((item) => ({
         fromOpenId: item.fromOpenId,
         toOpenId: item.toOpenId,
         amountCent: item.amountCent,
@@ -60,11 +63,11 @@ async function buildClaimSnapshot(roomId, round) {
     };
 }
 // POST /rooms/:id/claims — 记一笔流水
-claimRouter.post('/:id/claims', authMiddleware, async (req, res) => {
-    const openId = getOpenId(req);
+exports.claimRouter.post('/:id/claims', middleware_1.authMiddleware, async (req, res) => {
+    const openId = (0, middleware_1.getOpenId)(req);
     const { id: roomId } = req.params;
     const { toOpenId, amountCent, note, clientToken } = req.body || {};
-    const prisma = getPrisma();
+    const prisma = (0, prisma_1.getPrisma)();
     // 输入校验
     if (!toOpenId || !Number.isInteger(amountCent) || amountCent <= 0) {
         res.status(400).json({ code: 6005, data: null, message: '金额必须为正整数分', serverTime: Date.now() });
@@ -154,7 +157,7 @@ claimRouter.post('/:id/claims', authMiddleware, async (req, res) => {
         });
         // 广播完整房间快照：所有在线客户端可直接更新净额、头像积分和本局流水，避免再发 REST 对账请求。
         const snapshot = await buildClaimSnapshot(roomId, room.round);
-        broadcastToRoom(roomId, 'claim.created', {
+        (0, roomChannel_1.broadcastToRoom)(roomId, 'claim.created', {
             claimId: claim.id,
             from: openId,
             fromName: snapshot.members.find((item) => item.openId === openId)?.nickName || '用户',
@@ -176,10 +179,10 @@ claimRouter.post('/:id/claims', authMiddleware, async (req, res) => {
     }
 });
 // POST /rooms/:id/claims/:claimId/withdraw — 赠予后 15 秒内撤回原流水
-claimRouter.post('/:id/claims/:claimId/withdraw', authMiddleware, async (req, res) => {
-    const openId = getOpenId(req);
+exports.claimRouter.post('/:id/claims/:claimId/withdraw', middleware_1.authMiddleware, async (req, res) => {
+    const openId = (0, middleware_1.getOpenId)(req);
     const { id: roomId, claimId } = req.params;
-    const prisma = getPrisma();
+    const prisma = (0, prisma_1.getPrisma)();
     try {
         const [room, claim] = await Promise.all([
             prisma.cardRoom.findUnique({ where: { id: roomId } }),
@@ -218,7 +221,7 @@ claimRouter.post('/:id/claims/:claimId/withdraw', authMiddleware, async (req, re
             });
         });
         const snapshot = await buildClaimSnapshot(roomId, room.round);
-        broadcastToRoom(roomId, 'claim.withdrawn', {
+        (0, roomChannel_1.broadcastToRoom)(roomId, 'claim.withdrawn', {
             claimId: claim.id,
             from: claim.fromOpenId,
             to: claim.toOpenId,
@@ -235,12 +238,12 @@ claimRouter.post('/:id/claims/:claimId/withdraw', authMiddleware, async (req, re
     }
 });
 // GET /rooms/:id/claims — 流水明细（分页）
-claimRouter.get('/:id/claims', authMiddleware, async (req, res) => {
-    const openId = getOpenId(req);
+exports.claimRouter.get('/:id/claims', middleware_1.authMiddleware, async (req, res) => {
+    const openId = (0, middleware_1.getOpenId)(req);
     const { id: roomId } = req.params;
     const page = parseInt(req.query.page, 10) || 1;
     const pageSize = parseInt(req.query.pageSize, 10) || 20;
-    const prisma = getPrisma();
+    const prisma = (0, prisma_1.getPrisma)();
     try {
         // 成员校验
         const member = await prisma.cardMember.findUnique({

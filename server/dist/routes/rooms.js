@@ -1,3 +1,39 @@
+"use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.roomRouter = void 0;
 /**
  * 房间路由（§6.2）
  * POST /rooms — 建房间
@@ -5,12 +41,12 @@
  * POST /rooms/:id/conversion-rate — 房主一次性设置换算比例
  * GET  /rooms/:id/state — 房间全量态
  */
-import { Router } from 'express';
-import { authMiddleware, getOpenId } from '../auth/middleware';
-import { getPrisma } from '../db/prisma';
-import { broadcastToRoom } from '../ws/roomChannel';
-import { generateRoomTitle } from '../utils/roomTitle';
-export const roomRouter = Router();
+const express_1 = require("express");
+const middleware_1 = require("../auth/middleware");
+const prisma_1 = require("../db/prisma");
+const roomChannel_1 = require("../ws/roomChannel");
+const roomTitle_1 = require("../utils/roomTitle");
+exports.roomRouter = (0, express_1.Router)();
 // 生成 4 位房号（§5 code VARCHAR(4) unique）
 function generateRoomCode() {
     const chars = '0123456789';
@@ -21,10 +57,10 @@ function generateRoomCode() {
     return code;
 }
 // POST /rooms — 建房间
-roomRouter.post('/', authMiddleware, async (req, res) => {
-    const openId = getOpenId(req);
+exports.roomRouter.post('/', middleware_1.authMiddleware, async (req, res) => {
+    const openId = (0, middleware_1.getOpenId)(req);
     const body = req.body || {};
-    const prisma = getPrisma();
+    const prisma = (0, prisma_1.getPrisma)();
     // 房号唯一索引冲突重试（§15 碰撞概率低）
     let code = generateRoomCode();
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -38,7 +74,7 @@ roomRouter.post('/', authMiddleware, async (req, res) => {
             data: {
                 code,
                 ownerOpenId: openId,
-                title: generateRoomTitle(),
+                title: (0, roomTitle_1.generateRoomTitle)(),
                 unitCent: body.unitCent ?? 0,
                 memberLimit: Math.min(Number(body.memberLimit ?? 8), 8)
             }
@@ -70,10 +106,10 @@ roomRouter.post('/', authMiddleware, async (req, res) => {
     }
 });
 // POST /rooms/join — 进房（§8.1 三入口）
-roomRouter.post('/join', authMiddleware, async (req, res) => {
-    const openId = getOpenId(req);
+exports.roomRouter.post('/join', middleware_1.authMiddleware, async (req, res) => {
+    const openId = (0, middleware_1.getOpenId)(req);
     const { code, roomId, invCode } = req.body || {};
-    const prisma = getPrisma();
+    const prisma = (0, prisma_1.getPrisma)();
     try {
         let room = null;
         if (code) {
@@ -122,7 +158,7 @@ roomRouter.post('/join', authMiddleware, async (req, res) => {
                 data: { stateVersion: { increment: 1 } }
             });
             // P1 #3：新成员进房广播，其他在线成员据此重拉 state（§6.3）
-            broadcastToRoom(room.id, 'member.joined', {
+            (0, roomChannel_1.broadcastToRoom)(room.id, 'member.joined', {
                 openId,
                 seatNo,
                 stateVersion: (await prisma.cardRoom.findUnique({ where: { id: room.id } }))?.stateVersion
@@ -139,11 +175,11 @@ roomRouter.post('/join', authMiddleware, async (req, res) => {
     }
 });
 // POST /rooms/:id/conversion-rate — 仅房主可设置一次
-roomRouter.post('/:id/conversion-rate', authMiddleware, async (req, res) => {
-    const openId = getOpenId(req);
+exports.roomRouter.post('/:id/conversion-rate', middleware_1.authMiddleware, async (req, res) => {
+    const openId = (0, middleware_1.getOpenId)(req);
     const { id } = req.params;
     const rate = Number(req.body?.conversionRate);
-    const prisma = getPrisma();
+    const prisma = (0, prisma_1.getPrisma)();
     if (!Number.isInteger(rate) || rate <= 0) {
         res.status(400).json({ code: 400, data: null, message: '换算比例必须是大于 0 的整数', serverTime: Date.now() });
         return;
@@ -167,7 +203,7 @@ roomRouter.post('/:id/conversion-rate', authMiddleware, async (req, res) => {
             return;
         }
         const room = await prisma.cardRoom.findUnique({ where: { id } });
-        broadcastToRoom(id, 'room.conversion-rate.updated', {
+        (0, roomChannel_1.broadcastToRoom)(id, 'room.conversion-rate.updated', {
             conversionRate: rate,
             conversionRateLocked: true,
             stateVersion: room?.stateVersion
@@ -179,11 +215,11 @@ roomRouter.post('/:id/conversion-rate', authMiddleware, async (req, res) => {
     }
 });
 // GET /rooms/:id/state — 房间全量态
-roomRouter.get('/:id/state', authMiddleware, async (req, res) => {
-    const openId = getOpenId(req);
+exports.roomRouter.get('/:id/state', middleware_1.authMiddleware, async (req, res) => {
+    const openId = (0, middleware_1.getOpenId)(req);
     const { id } = req.params;
     const sinceVersion = req.query.sinceVersion ? parseInt(req.query.sinceVersion, 10) : 0;
-    const prisma = getPrisma();
+    const prisma = (0, prisma_1.getPrisma)();
     try {
         const room = await prisma.cardRoom.findUnique({ where: { id } });
         if (!room) {
@@ -212,7 +248,7 @@ roomRouter.get('/:id/state', authMiddleware, async (req, res) => {
             where: { roomId: room.id, round: room.round, status: 'active' }
         });
         // 计算净额
-        const { computeBalances } = await import('../ledger/cardLedger');
+        const { computeBalances } = await Promise.resolve().then(() => __importStar(require('../ledger/cardLedger')));
         const claimsAsLedger = claims.map((c) => ({
             fromOpenId: c.fromOpenId,
             toOpenId: c.toOpenId,

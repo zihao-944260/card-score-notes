@@ -6,9 +6,11 @@ import { ErrorCode } from '@/constants/error-code'
 import { useCardStore } from '@/stores/card'
 import { logger } from '@/utils/logger'
 
-/** 后端基础 URL（.env 注入或开发期占位） */
+/** 后端基础 URL：开发预览走局域网，正式构建走 HTTPS 域名。 */
 // 手机预览时 localhost 指向手机本身；电脑和手机需连同一 Wi-Fi。
-const BASE_URL = 'http://192.168.1.17:3000/api'
+const BASE_URL = import.meta.env.PROD
+  ? 'https://api.card-score-notes.ccwu.cc/api'
+  : 'http://192.168.1.17:3000/api'
 
 const TIMEOUT = 15000
 

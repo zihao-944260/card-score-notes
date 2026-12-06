@@ -2,13 +2,13 @@
 # 构建：docker build -t card-score-notes-server .
 # 运行：docker run -p 3000:3000 -e DATABASE_URL=... card-score-notes-server
 
-FROM node:22-slim
+FROM node:22-bookworm
 
 WORKDIR /app
 
 # 复制依赖清单先装（利用 Docker 缓存）
 COPY package*.json ./
-RUN npm install --production
+RUN npm ci
 
 # 复制源码
 COPY dist/ dist/

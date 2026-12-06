@@ -483,7 +483,7 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     // 手机预览时 localhost 指向手机本身；需与 REST 地址使用电脑局域网 IP。
     // #ifdef MP-WEIXIN
     const isDev = process.env.NODE_ENV === 'development'
-    return isDev ? 'ws://192.168.1.17:3000' : 'wss://your-domain.com'
+    return isDev ? 'ws://192.168.1.17:3000' : 'wss://api.card-score-notes.ccwu.cc'
     // #endif
   }
 

@@ -1,16 +1,19 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.qrcodeRouter = void 0;
 /**
  * 二维码路由（§6.4）
  * POST /rooms/:id/qrcode — 房间成员按需获取共享小程序码
  */
-import { Router } from 'express';
-import { authMiddleware, getOpenId } from '../auth/middleware';
-import { getPrisma } from '../db/prisma';
-import { getQrcode } from '../wechat/wxacode';
-export const qrcodeRouter = Router();
-qrcodeRouter.post('/:id/qrcode', authMiddleware, async (req, res) => {
-    const openId = getOpenId(req);
+const express_1 = require("express");
+const middleware_1 = require("../auth/middleware");
+const prisma_1 = require("../db/prisma");
+const wxacode_1 = require("../wechat/wxacode");
+exports.qrcodeRouter = (0, express_1.Router)();
+exports.qrcodeRouter.post('/:id/qrcode', middleware_1.authMiddleware, async (req, res) => {
+    const openId = (0, middleware_1.getOpenId)(req);
     const { id: roomId } = req.params;
-    const prisma = getPrisma();
+    const prisma = (0, prisma_1.getPrisma)();
     try {
         const room = await prisma.cardRoom.findUnique({ where: { id: roomId } });
         if (!room) {
@@ -29,7 +32,7 @@ qrcodeRouter.post('/:id/qrcode', authMiddleware, async (req, res) => {
             return;
         }
         const requestBaseUrl = `${req.protocol}://${req.get('host')}`;
-        const result = await getQrcode(room.id, room.code, requestBaseUrl);
+        const result = await (0, wxacode_1.getQrcode)(room.id, room.code, requestBaseUrl);
         res.json({
             code: 0,
             data: {

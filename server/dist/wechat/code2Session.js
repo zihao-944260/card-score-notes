@@ -1,11 +1,14 @@
+"use strict";
 /**
  * 微信 code2Session 适配（§6.4）
  * wx.login code → 服务端换 openid
  * appid/secret 从 .env 读，不硬编码
  */
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.code2Session = code2Session;
 const WX_APPID = process.env.WX_APPID || '';
 const WX_SECRET = process.env.WX_SECRET || '';
-export async function code2Session(code) {
+async function code2Session(code) {
     const url = `https://api.weixin.qq.com/sns/jscode2session?appid=${encodeURIComponent(WX_APPID)}&secret=${encodeURIComponent(WX_SECRET)}&js_code=${encodeURIComponent(code)}&grant_type=authorization_code`;
     const resp = await fetch(url);
     const data = (await resp.json());

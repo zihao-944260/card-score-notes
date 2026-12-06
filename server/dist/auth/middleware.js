@@ -1,22 +1,31 @@
-import jwt from 'jsonwebtoken';
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.getOpenId = getOpenId;
+exports.signJwt = signJwt;
+exports.verifyJwt = verifyJwt;
+exports.authMiddleware = authMiddleware;
+const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 /** 从 AuthRequest 取 openId（类型安全） */
-export function getOpenId(req) {
+function getOpenId(req) {
     return req.openId;
 }
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-in-production';
-export function signJwt(openId) {
-    return jwt.sign({ openId }, JWT_SECRET, { expiresIn: '7d' });
+function signJwt(openId) {
+    return jsonwebtoken_1.default.sign({ openId }, JWT_SECRET, { expiresIn: '7d' });
 }
-export function verifyJwt(token) {
+function verifyJwt(token) {
     try {
-        return jwt.verify(token, JWT_SECRET);
+        return jsonwebtoken_1.default.verify(token, JWT_SECRET);
     }
     catch {
         return null;
     }
 }
 /** JWT 鉴权中间件 */
-export function authMiddleware(req, res, next) {
+function authMiddleware(req, res, next) {
     const header = req.headers.authorization || '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : '';
     if (!token) {

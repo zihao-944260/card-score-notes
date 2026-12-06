@@ -77,10 +77,3 @@ CREATE TABLE `CardSettlement` (
 
 -- AddForeignKey
 ALTER TABLE `CardMember` ADD CONSTRAINT `CardMember_roomId_fkey` FOREIGN KEY (`roomId`) REFERENCES `CardRoom`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE `CardClaim` ADD CONSTRAINT `CardClaim_roomId_fkey` FOREIGN KEY (`roomId`) REFERENCES `CardRoom`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE `CardSettlement` ADD CONSTRAINT `CardSettlement_roomId_fkey` FOREIGN KEY (`roomId`) REFERENCES `CardRoom`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
-

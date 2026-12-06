@@ -1,22 +1,25 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.statsRouter = void 0;
 /**
  * 战绩路由（§6.2）
  * GET /stats/me — 我的战绩（总局数/胜率/累计积分/局列表）
  * GET /stats/me/rooms — 我的房间列表
  */
-import { Router } from 'express';
-import { authMiddleware, getOpenId } from '../auth/middleware';
-import { getPrisma } from '../db/prisma';
-import { computeBalances } from '../ledger/cardLedger';
-import { broadcastToRoom } from '../ws/roomChannel';
-export const statsRouter = Router();
+const express_1 = require("express");
+const middleware_1 = require("../auth/middleware");
+const prisma_1 = require("../db/prisma");
+const cardLedger_1 = require("../ledger/cardLedger");
+const roomChannel_1 = require("../ws/roomChannel");
+exports.statsRouter = (0, express_1.Router)();
 const PAGE_SIZE = 10;
 function requestedPage(value) {
     const page = Number.parseInt(String(value ?? '1'), 10);
     return Number.isFinite(page) && page > 0 ? page : 1;
 }
 // POST /stats/me/profile
-statsRouter.post('/me/profile', authMiddleware, async (req, res) => {
-    const openId = getOpenId(req);
+exports.statsRouter.post('/me/profile', middleware_1.authMiddleware, async (req, res) => {
+    const openId = (0, middleware_1.getOpenId)(req);
     const nickName = typeof req.body?.nickName === 'string' ? req.body.nickName.trim() : '';
     const avatarUrl = typeof req.body?.avatarUrl === 'string' ? req.body.avatarUrl : '';
     if (!nickName || nickName.length > 12 || (avatarUrl && !/^https?:\/\//.test(avatarUrl))) {
@@ -24,14 +27,14 @@ statsRouter.post('/me/profile', authMiddleware, async (req, res) => {
         return;
     }
     try {
-        const prisma = getPrisma();
+        const prisma = (0, prisma_1.getPrisma)();
         const memberships = await prisma.cardMember.findMany({ where: { openId }, select: { roomId: true } });
         await prisma.cardMember.updateMany({
             where: { openId },
             data: { nickName, avatarUrl }
         });
         for (const { roomId } of memberships) {
-            broadcastToRoom(roomId, 'member.updated', { openId, nickName, avatarUrl });
+            (0, roomChannel_1.broadcastToRoom)(roomId, 'member.updated', { openId, nickName, avatarUrl });
         }
         res.json({ code: 0, data: { nickName, avatarUrl }, serverTime: Date.now() });
     }
@@ -41,9 +44,9 @@ statsRouter.post('/me/profile', authMiddleware, async (req, res) => {
     }
 });
 // GET /stats/me
-statsRouter.post('/me', authMiddleware, async (req, res) => {
-    const openId = getOpenId(req);
-    const prisma = getPrisma();
+exports.statsRouter.post('/me', middleware_1.authMiddleware, async (req, res) => {
+    const openId = (0, middleware_1.getOpenId)(req);
+    const prisma = (0, prisma_1.getPrisma)();
     const page = requestedPage(req.body?.page);
     const offset = (page - 1) * PAGE_SIZE;
     try {
@@ -121,9 +124,9 @@ statsRouter.post('/me', authMiddleware, async (req, res) => {
     }
 });
 // GET /stats/me/rooms
-statsRouter.post('/me/rooms', authMiddleware, async (req, res) => {
-    const openId = getOpenId(req);
-    const prisma = getPrisma();
+exports.statsRouter.post('/me/rooms', middleware_1.authMiddleware, async (req, res) => {
+    const openId = (0, middleware_1.getOpenId)(req);
+    const prisma = (0, prisma_1.getPrisma)();
     const activeOnly = req.body?.status === 'active';
     const page = requestedPage(req.body?.page);
     const offset = (page - 1) * PAGE_SIZE;
@@ -197,7 +200,7 @@ statsRouter.post('/me/rooms', authMiddleware, async (req, res) => {
                             amountCent: claim.amountCent,
                             status: claim.status
                         }));
-                        myNetCent = computeBalances(roomClaims).find((balance) => balance.openId === openId)?.netCent ?? 0;
+                        myNetCent = (0, cardLedger_1.computeBalances)(roomClaims).find((balance) => balance.openId === openId)?.netCent ?? 0;
                     }
                     else {
                         const rawBalances = latestSettlementByRoom.get(r.id)?.balances;

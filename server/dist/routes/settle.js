@@ -1,19 +1,22 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.settleRouter = void 0;
 /**
  * 结算路由（§6.2）
  * POST /rooms/:id/settle — 结算（仅房主，Σnet==0 校验 → 贪心 plan + matrix）
  */
-import { Router } from 'express';
-import { authMiddleware, getOpenId } from '../auth/middleware';
-import { getPrisma } from '../db/prisma';
-import { computeBalances, minimizeTransfers, validateZeroSum } from '../ledger/cardLedger';
-import { broadcastToRoom } from '../ws/roomChannel';
-import { deleteRoomQrcode } from '../wechat/wxacode';
-export const settleRouter = Router();
+const express_1 = require("express");
+const middleware_1 = require("../auth/middleware");
+const prisma_1 = require("../db/prisma");
+const cardLedger_1 = require("../ledger/cardLedger");
+const roomChannel_1 = require("../ws/roomChannel");
+const wxacode_1 = require("../wechat/wxacode");
+exports.settleRouter = (0, express_1.Router)();
 // GET /:id/settlements — 本房间历史结算列表（局明细只读）
-settleRouter.get('/:id/settlements', authMiddleware, async (req, res) => {
-    const openId = getOpenId(req);
+exports.settleRouter.get('/:id/settlements', middleware_1.authMiddleware, async (req, res) => {
+    const openId = (0, middleware_1.getOpenId)(req);
     const { id: roomId } = req.params;
-    const prisma = getPrisma();
+    const prisma = (0, prisma_1.getPrisma)();
     try {
         const member = await prisma.cardMember.findUnique({
             where: { roomId_openId: { roomId, openId } }
@@ -42,10 +45,10 @@ settleRouter.get('/:id/settlements', authMiddleware, async (req, res) => {
     }
 });
 // POST /rooms/:id/settle
-settleRouter.post('/:id/settle', authMiddleware, async (req, res) => {
-    const openId = getOpenId(req);
+exports.settleRouter.post('/:id/settle', middleware_1.authMiddleware, async (req, res) => {
+    const openId = (0, middleware_1.getOpenId)(req);
     const { id: roomId } = req.params;
-    const prisma = getPrisma();
+    const prisma = (0, prisma_1.getPrisma)();
     try {
         const room = await prisma.cardRoom.findUnique({ where: { id: roomId } });
         if (!room) {
@@ -72,14 +75,14 @@ settleRouter.post('/:id/settle', authMiddleware, async (req, res) => {
             amountCent: c.amountCent,
             status: c.status
         }));
-        const balances = computeBalances(claimsAsLedger);
+        const balances = (0, cardLedger_1.computeBalances)(claimsAsLedger);
         // 零和校验（§2.4 第 3 条）
-        if (!validateZeroSum(balances)) {
+        if (!(0, cardLedger_1.validateZeroSum)(balances)) {
             res.status(500).json({ code: 500, data: null, message: '账本净额不为零，拒绝结算', serverTime: Date.now() });
             return;
         }
         // 贪心最少转账
-        const plan = minimizeTransfers(balances);
+        const plan = (0, cardLedger_1.minimizeTransfers)(balances);
         // P1 #2：matrix 与 plan 同源，避免多债权人时被反复累加 |bi| 导致 over-count。
         // 每笔转账（from 付 to）净额即该笔实付额，与最少转账方案严格一致。
         const matrix = plan.map((t) => ({
@@ -112,13 +115,13 @@ settleRouter.post('/:id/settle', authMiddleware, async (req, res) => {
         });
         // 结算后二维码立即失效并删除；房间已归档，之后需要重新生成也不会允许进房。
         try {
-            deleteRoomQrcode(roomId);
+            (0, wxacode_1.deleteRoomQrcode)(roomId);
         }
         catch (err) {
             console.error('[qrcode] 结算后删除失败:', err);
         }
         // WS 广播（终态：客户端据此把房间切到"已结束"态）
-        broadcastToRoom(roomId, 'round.settled', {
+        (0, roomChannel_1.broadcastToRoom)(roomId, 'round.settled', {
             settlementId: settlement.id,
             round: room.round,
             balances,

@@ -1,9 +1,16 @@
+"use strict";
 /**
  * 打牌记账 · 账本纯函数（前后端同源，§7）
  *
  * 该文件是**唯一**的账本算法源。前端预览结算必须 import 同一份编译产物，禁止前端重写。
  * 金额全程整数分（cent），零浮点；方向由 from→to 表达；每条流水零和。
  */
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.computeBalances = computeBalances;
+exports.validateZeroSum = validateZeroSum;
+exports.minimizeTransfers = minimizeTransfers;
+exports.splitScores = splitScores;
+exports.roundScoresToCents = roundScoresToCents;
 // ─── 工具 ────────────────────────────────────────────────────────────
 /**
  * 纯字典序比较（codepoint 比较，不用 localeCompare）。
@@ -25,7 +32,7 @@ function cmpCodepoint(a, b) {
  * 只统计 status === 'active' 的流水（reversed 的已被冲销，不算）。
  * 返回数组按 openId 字典序升序（确定性）。
  */
-export function computeBalances(claims) {
+function computeBalances(claims) {
     const map = new Map();
     for (const c of claims) {
         if (c.status !== 'active')
@@ -47,7 +54,7 @@ export function computeBalances(claims) {
  *
  * 返回 true 表示 Σ net === 0（合法），false 表示账本被写坏。
  */
-export function validateZeroSum(balances) {
+function validateZeroSum(balances) {
     let sum = 0;
     for (const b of balances)
         sum += b.netCent;
@@ -66,7 +73,7 @@ export function validateZeroSum(balances) {
  * tie-break 一律 openId 字典序 → 同账本在任何端任何时刻算出完全相同的方案。
  * 不保证全局最少笔数（子集和 NP-hard），v1 标注"贪心近似"。
  */
-export function minimizeTransfers(balances) {
+function minimizeTransfers(balances) {
     // 分离债权人 / 债务人（浅拷贝，不改原始数据）
     const creditors = [];
     const debtors = [];
@@ -120,7 +127,7 @@ export function minimizeTransfers(balances) {
  * 注意：分数模式下，score 是带符号整数（正 = 赢，负 = 输，0 = 平），
  * 零和不变量：Σ score × unitCent === 0（前提 Σ score === 0）。
  */
-export function splitScores(scores, unitCent) {
+function splitScores(scores, unitCent) {
     // 分数 → 整数分（四舍五入 + 余数补平）
     const centMap = roundScoresToCents(scores, unitCent);
     // 构建虚拟流水：每个正 net 的人"被欠"，每个负 net 的人"欠人"
@@ -142,7 +149,7 @@ export function splitScores(scores, unitCent) {
  * 前提：unitCent 为整数（分），score 为整数（分数）。
  * 若 unitCent = 0，直接返回 { [openId]: score }（分数模式退化为直接金额）。
  */
-export function roundScoresToCents(scores, unitCent) {
+function roundScoresToCents(scores, unitCent) {
     const keys = Object.keys(scores);
     if (keys.length === 0)
         return {};

@@ -1,7 +1,15 @@
-import WebSocket from 'ws';
-import { verifyJwt } from '../auth/middleware';
-import { getPrisma } from '../db/prisma';
-import { computeBalances } from '../ledger/cardLedger';
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.init = init;
+exports.broadcastToRoom = broadcastToRoom;
+exports.closeAll = closeAll;
+const ws_1 = __importDefault(require("ws"));
+const middleware_1 = require("../auth/middleware");
+const prisma_1 = require("../db/prisma");
+const cardLedger_1 = require("../ledger/cardLedger");
 /** 房间频道客户端注册表：roomId → Set<ws> */
 const roomClients = new Map();
 /** ws → 该 ws 订阅的 roomId */
@@ -14,7 +22,7 @@ const HEARTBEAT_INTERVAL = 25000;
 const REAP_AFTER = HEARTBEAT_INTERVAL * 3;
 let heartbeatTimer = null;
 /** 初始化 WS 服务端（在 index.ts 中调用） */
-export function init(wss) {
+function init(wss) {
     wss.on('connection', async (ws, req) => {
         const url = new URL(req.url || '/', 'http://localhost');
         const token = url.searchParams.get('token') || '';
@@ -24,13 +32,13 @@ export function init(wss) {
             return;
         }
         // JWT 验证
-        const payload = verifyJwt(token);
+        const payload = (0, middleware_1.verifyJwt)(token);
         if (!payload) {
             ws.close(4001, 'invalid token');
             return;
         }
         // 成员校验
-        const prisma = getPrisma();
+        const prisma = (0, prisma_1.getPrisma)();
         const member = await prisma.cardMember.findUnique({
             where: { roomId_openId: { roomId, openId: payload.openId } }
         });
@@ -60,7 +68,7 @@ export function init(wss) {
                     amountCent: c.amountCent,
                     status: c.status
                 }));
-                const balances = computeBalances(claimsAsLedger);
+                const balances = (0, cardLedger_1.computeBalances)(claimsAsLedger);
                 ws.send(JSON.stringify({
                     event: 'room.state',
                     payload: {
@@ -127,7 +135,7 @@ export function init(wss) {
         for (const [clientId, clients] of roomClients) {
             for (const client of clients) {
                 const seen = lastAppPing.get(client) ?? 0;
-                if (client.readyState === WebSocket.OPEN && now - seen > REAP_AFTER) {
+                if (client.readyState === ws_1.default.OPEN && now - seen > REAP_AFTER) {
                     client.terminate();
                     clients.delete(client);
                     lastAppPing.delete(client);
@@ -142,19 +150,19 @@ export function init(wss) {
  * 广播事件到指定房间的所有在线客户端（§6.3 服务端→客户端事件）
  * 在 REST 路由写库后调用
  */
-export function broadcastToRoom(roomId, event, payload) {
+function broadcastToRoom(roomId, event, payload) {
     const clients = roomClients.get(roomId);
     if (!clients)
         return;
     const msg = JSON.stringify({ event, payload, serverTime: Date.now() });
     for (const client of clients) {
-        if (client.readyState === WebSocket.OPEN) {
+        if (client.readyState === ws_1.default.OPEN) {
             client.send(msg);
         }
     }
 }
 /** 关闭所有连接（优雅停机） */
-export function closeAll() {
+function closeAll() {
     if (heartbeatTimer)
         clearInterval(heartbeatTimer);
     for (const [, clients] of roomClients) {

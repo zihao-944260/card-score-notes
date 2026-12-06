@@ -1,10 +1,19 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.getQrcode = getQrcode;
+exports.deleteRoomQrcode = deleteRoomQrcode;
+exports.deleteAllQrcodes = deleteAllQrcodes;
+exports.scheduleDailyQrcodeCleanup = scheduleDailyQrcodeCleanup;
 /**
  * 微信 wxacode.getUnlimited 适配（§6.4）
  * 生成小程序码（scene=4位房号）；一个房间固定一个文件，成员共享
  * access_token 缓存 + 自动刷新
  */
-import fs from 'fs';
-import path from 'path';
+const fs_1 = __importDefault(require("fs"));
+const path_1 = __importDefault(require("path"));
 const WX_APPID = process.env.WX_APPID || '';
 const WX_SECRET = process.env.WX_SECRET || '';
 // access_token 缓存
@@ -31,20 +40,20 @@ async function getAccessToken() {
 const QR_CODE_TTL_MS = 24 * 3600 * 1000;
 const qrGenerationPromises = new Map();
 function qrcodeDir() {
-    return path.join(process.cwd(), 'public', 'qrcodes');
+    return path_1.default.join(process.cwd(), 'public', 'qrcodes');
 }
 function qrcodePath(roomId) {
-    return path.join(qrcodeDir(), `room-${roomId}.png`);
+    return path_1.default.join(qrcodeDir(), `room-${roomId}.png`);
 }
 function ensureQrcodeDir() {
     const dir = qrcodeDir();
-    if (!fs.existsSync(dir))
-        fs.mkdirSync(dir, { recursive: true });
+    if (!fs_1.default.existsSync(dir))
+        fs_1.default.mkdirSync(dir, { recursive: true });
     return dir;
 }
 function resultForFile(roomId, requestBaseUrl) {
     const filePath = qrcodePath(roomId);
-    const stat = fs.statSync(filePath);
+    const stat = fs_1.default.statSync(filePath);
     const baseUrl = (process.env.BASE_URL || requestBaseUrl).replace(/\/$/, '');
     return {
         imageUrl: `${baseUrl}/public/qrcodes/room-${roomId}.png`,
@@ -57,9 +66,9 @@ function resultForFile(roomId, requestBaseUrl) {
  * @param scene 4 位房号
  * @returns 图片访问地址 + 过期时间
  */
-export async function getQrcode(roomId, scene, requestBaseUrl) {
+async function getQrcode(roomId, scene, requestBaseUrl) {
     ensureQrcodeDir();
-    if (fs.existsSync(qrcodePath(roomId)))
+    if (fs_1.default.existsSync(qrcodePath(roomId)))
         return resultForFile(roomId, requestBaseUrl);
     const existingGeneration = qrGenerationPromises.get(roomId);
     if (existingGeneration)
@@ -107,7 +116,7 @@ async function generateQrcode(roomId, scene, requestBaseUrl) {
     ensureQrcodeDir();
     const fileName = `room-${roomId}.png`;
     const filePath = qrcodePath(roomId);
-    fs.writeFileSync(filePath, buf);
+    fs_1.default.writeFileSync(filePath, buf);
     const baseUrl = (process.env.BASE_URL || requestBaseUrl).replace(/\/$/, '');
     const expiresAt = new Date(Date.now() + QR_CODE_TTL_MS).toISOString();
     return {
@@ -115,21 +124,21 @@ async function generateQrcode(roomId, scene, requestBaseUrl) {
         expiresAt
     };
 }
-export function deleteRoomQrcode(roomId) {
+function deleteRoomQrcode(roomId) {
     const filePath = qrcodePath(roomId);
-    if (fs.existsSync(filePath))
-        fs.unlinkSync(filePath);
+    if (fs_1.default.existsSync(filePath))
+        fs_1.default.unlinkSync(filePath);
 }
-export function deleteAllQrcodes() {
+function deleteAllQrcodes() {
     const dir = qrcodeDir();
-    if (!fs.existsSync(dir))
+    if (!fs_1.default.existsSync(dir))
         return;
-    for (const name of fs.readdirSync(dir)) {
+    for (const name of fs_1.default.readdirSync(dir)) {
         if (name.endsWith('.png'))
-            fs.unlinkSync(path.join(dir, name));
+            fs_1.default.unlinkSync(path_1.default.join(dir, name));
     }
 }
-export function scheduleDailyQrcodeCleanup() {
+function scheduleDailyQrcodeCleanup() {
     const now = new Date();
     const nextMidnight = new Date(now);
     nextMidnight.setHours(24, 0, 0, 0);
