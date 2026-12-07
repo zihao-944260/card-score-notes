@@ -1,0 +1,8 @@
+.settlement-scene { position: fixed; left: 0; top: 0; z-index: 1000; overflow: hidden; }
+.stage { position: absolute; transform-origin: 0 0; overflow: visible; }
+.background { position: absolute; left: 0; top: 0; z-index: 0; }
+.motion { position: absolute; opacity: 0; transform-origin: 50% 50%; overflow: visible; }
+.sprite { position: absolute; max-width: none; }
+.heading { position: absolute; z-index: 4; transform-origin: 50% 50%; overflow: visible; }
+.score { display: flex; flex-direction: row; align-items: center; justify-content: center; width: 100%; height: 100%; font-weight: 800; font-style: italic; line-height: 1; }
+.score-unit { font-size: 12px; font-weight: 500; margin-left: 5px; }

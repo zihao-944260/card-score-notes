@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import { createSettlementIntroGate } from '@/utils/settlementIntro'
 
 export interface RoomState {
   roomId: string
@@ -58,6 +59,8 @@ export const DEFAULT_SETTINGS: RoomSettings = {
 export const useCardStore = defineStore('card', () => {
   const currentRoom = ref<RoomState | null>(null)
   const settlement = ref<SettlementItem | null>(null)
+  // Session-only grants: revisiting a history URL or reopening the app must not replay.
+  const settlementIntroGate = createSettlementIntroGate()
   // P0 #1：openId 冷启动从 storage 惰性恢复（与 token 同处），保证 to==我 判断在清内存场景仍成立
   const authOpenId = ref(uni.getStorageSync('card_openid') || '')
   const authToken = ref('')
@@ -122,9 +125,19 @@ export const useCardStore = defineStore('card', () => {
     unreadTransferCount.value = 0
   }
 
+  function prepareSettlementIntro(roomId: string, settlementId: string): boolean {
+    return settlementIntroGate.prepare({ roomId, settlementId, openId: authOpenId.value })
+  }
+
+  function consumeSettlementIntro(roomId: string, settlementId: string): boolean {
+    return settlementIntroGate.consume({ roomId, settlementId, openId: authOpenId.value })
+  }
+
   return {
     currentRoom,
     settlement,
+    prepareSettlementIntro,
+    consumeSettlementIntro,
     authOpenId,
     settings,
     lastKnownVersion,

@@ -14,7 +14,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "commit": "node scripts/commit.cjs",
-    "prepare": "husky"
+    "prepare": "husky",
+    "test:settlement": "node --test tests/settlement-*.test.cjs"
   },
   "dependencies": {
     "@dcloudio/uni-app": "3.0.0-5030420261029002",

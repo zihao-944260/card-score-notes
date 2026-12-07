@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { onHide } from '@dcloudio/uni-app'
+import type { SettlementOutcome } from '@/utils/settlementIntro'
 import { useThemeVars } from '@/composables/useThemeVars'
 import { useSafeInset } from '@/composables/useSafeInset'
 import { injectFakeUser } from '@/api/card'
@@ -14,6 +16,9 @@ const roomCode = ref('')
 const nickname = ref('')
 const submitting = ref(false)
 const lastResult = ref('')
+const previewOutcome = ref<SettlementOutcome | null>(null)
+function closePreview(): void { previewOutcome.value = null }
+onHide(closePreview)
 
 async function onInject(): Promise<void> {
   const code = roomCode.value.trim()
@@ -45,6 +50,13 @@ async function onInject(): Promise<void> {
     <BaseNavbar title="开发快乐区" show-back />
     <scroll-view class="debugger-scroll" scroll-y :show-scrollbar="false">
       <view class="debugger-content">
+        <view class="tool-card">
+          <text class="tool-card__title">结算动画预览</text>
+          <text class="hint">仅预览效果，不创建结算或修改房间积分。</text>
+          <BaseButton @tap="previewOutcome = 'win'">播放胜利动画（+128）</BaseButton>
+          <view style="height: 20rpx" />
+          <BaseButton @tap="previewOutcome = 'lose'">播放失败动画（−64）</BaseButton>
+        </view>
         <view class="intro">
           <text class="eyebrow">DEVELOPER TOOLS</text>
           <text class="title">房间调试工具</text>
@@ -82,6 +94,7 @@ async function onInject(): Promise<void> {
         </view>
       </view>
     </scroll-view>
+    <settlement-animation v-if="previewOutcome" :outcome="previewOutcome" :score="previewOutcome === 'win' ? '+128' : '-64'" @finish="closePreview" />
   </view>
 </template>
 

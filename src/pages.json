@@ -11,7 +11,10 @@
       "path": "pages/debugger/index",
       "style": {
         "navigationStyle": "custom",
-        "navigationBarTitleText": "开发快乐区"
+        "navigationBarTitleText": "开发快乐区",
+        "usingComponents": {
+          "settlement-animation": "/wxcomponents/settlement-animation/index"
+        }
       }
     },
     {
@@ -46,7 +49,10 @@
       "path": "pages/settle/index",
       "style": {
         "navigationStyle": "custom",
-        "navigationBarTitleText": "结算"
+        "navigationBarTitleText": "结算",
+        "usingComponents": {
+          "settlement-animation": "/wxcomponents/settlement-animation/index"
+        }
       }
     },
     {

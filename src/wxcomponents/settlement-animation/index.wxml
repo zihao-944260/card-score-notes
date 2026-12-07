@@ -1,0 +1,15 @@
+<template name="motion-item">
+  <view class="motion {{item.id}}" style="{{item.style}}">
+    <image wx:if="{{item.kind === 'image'}}" class="sprite" style="{{item.imageStyle}}" src="{{item.src}}" mode="scaleToFill" data-asset="{{item.id}}" bindload="onImageLoad" binderror="onImageError" />
+    <view wx:elif="{{item.kind === 'score'}}" class="score" style="{{scoreStyle}}"><text>{{score}}</text><text class="score-unit">分</text></view>
+  </view>
+</template>
+<view class="settlement-scene" style="{{sceneStyle}}" catchtouchmove="swallow" catchtap="swallow">
+  <image class="background" style="{{backgroundStyle}}" src="{{backgroundSrc}}" mode="aspectFill" data-asset="background" bindload="onImageLoad" binderror="onImageError" />
+  <view class="stage" style="{{stageStyle}}opacity:{{visible ? 1 : 0}};">
+    <block wx:for="{{stageItems}}" wx:key="id"><template is="motion-item" data="{{item, score, scoreStyle}}" /></block>
+    <view class="heading" style="{{headingStyle}}">
+      <block wx:for="{{headingItems}}" wx:key="id"><template is="motion-item" data="{{item, score, scoreStyle}}" /></block>
+    </view>
+  </view>
+</view>
