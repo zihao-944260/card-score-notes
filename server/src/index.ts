@@ -28,6 +28,7 @@ const PORT = parseInt(process.env.PORT || '3000', 10)
 
 const app = express()
 app.use(cors())
+app.use('/api/feedback', feedbackRouter)
 app.use(express.json())
 app.use('/public', express.static(path.join(process.cwd(), 'public')))
 
@@ -38,7 +39,6 @@ app.use('/api/rooms', claimRouter)
 app.use('/api/rooms', settleRouter)
 app.use('/api/rooms', qrcodeRouter)
 app.use('/api/stats', statsRouter)
-app.use('/api/feedback', feedbackRouter)
 app.use('/api/debugger', debuggerRouter)
 
 // 健康检查

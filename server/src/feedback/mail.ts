@@ -38,12 +38,23 @@ export function startFeedbackMail(): () => void {
       if (!claimed.count) return
       const where = { id: item.id, attempts }
       try {
+        const images = await getPrisma().feedbackImage.findMany({
+          where: { feedbackId: item.id },
+          orderBy: { position: 'asc' },
+        })
         await transport.sendMail({
           from: SMTP_FROM,
           to: FEEDBACK_MAIL_TO,
-          subject: '打牌记账 · 新的意见反馈',
+          subject: ['打牌记账', item.category, item.title || '新的意见反馈']
+            .filter(Boolean)
+            .join(' · '),
           messageId: `<feedback-${item.id}@card-score-notes.local>`,
           text: item.content,
+          attachments: images.map((image) => ({
+            filename: `反馈图片-${image.position + 1}.${image.format}`,
+            contentType: `image/${image.format}`,
+            content: image.data,
+          })),
         })
       } catch {
         const backoff = Math.min(3600000, 60000 * 2 ** Math.min(6, attempts - 1))

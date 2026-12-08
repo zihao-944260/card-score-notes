@@ -44,12 +44,23 @@ function startFeedbackMail() {
                 return;
             const where = { id: item.id, attempts };
             try {
+                const images = await (0, prisma_1.getPrisma)().feedbackImage.findMany({
+                    where: { feedbackId: item.id },
+                    orderBy: { position: 'asc' },
+                });
                 await transport.sendMail({
                     from: SMTP_FROM,
                     to: FEEDBACK_MAIL_TO,
-                    subject: '打牌记账 · 新的意见反馈',
+                    subject: ['打牌记账', item.category, item.title || '新的意见反馈']
+                        .filter(Boolean)
+                        .join(' · '),
                     messageId: `<feedback-${item.id}@card-score-notes.local>`,
                     text: item.content,
+                    attachments: images.map((image) => ({
+                        filename: `反馈图片-${image.position + 1}.${image.format}`,
+                        contentType: `image/${image.format}`,
+                        content: image.data,
+                    })),
                 });
             }
             catch {

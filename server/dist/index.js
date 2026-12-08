@@ -29,6 +29,7 @@ const wxacode_1 = require("./wechat/wxacode");
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const app = (0, express_1.default)();
 app.use((0, cors_1.default)());
+app.use('/api/feedback', feedback_1.feedbackRouter);
 app.use(express_1.default.json());
 app.use('/public', express_1.default.static(path_1.default.join(process.cwd(), 'public')));
 // REST 路由（§6.2）
@@ -38,7 +39,6 @@ app.use('/api/rooms', claims_1.claimRouter);
 app.use('/api/rooms', settle_1.settleRouter);
 app.use('/api/rooms', qrcode_1.qrcodeRouter);
 app.use('/api/stats', stats_1.statsRouter);
-app.use('/api/feedback', feedback_1.feedbackRouter);
 app.use('/api/debugger', debugger_1.debuggerRouter);
 // 健康检查
 app.get('/api/health', (_req, res) => {
