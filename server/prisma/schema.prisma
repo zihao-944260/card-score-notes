@@ -94,3 +94,19 @@ model CardSettlement {
   @@unique([roomId, round])
   @@index([roomId])
 }
+
+model Feedback {
+  id            String    @id @default(uuid())
+  openId        String
+  clientToken   String    @db.VarChar(64)
+  content       String    @db.Text
+  createdAt     DateTime  @default(now())
+  minuteBucket  Int
+  nextAttemptAt DateTime  @default(now())
+  attempts      Int       @default(0)
+  notifiedAt    DateTime?
+
+  @@unique([openId, clientToken])
+  @@unique([openId, minuteBucket])
+  @@index([notifiedAt, nextAttemptAt])
+}

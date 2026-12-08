@@ -32,6 +32,13 @@
       }
     },
     {
+      "path": "pages/feedback/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "意见反馈"
+      }
+    },
+    {
       "path": "pages/about/index",
       "style": {
         "navigationStyle": "custom",

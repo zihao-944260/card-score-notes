@@ -17,6 +17,8 @@ import { claimRouter } from './routes/claims'
 import { settleRouter } from './routes/settle'
 import { statsRouter } from './routes/stats'
 import { qrcodeRouter } from './routes/qrcode'
+import { feedbackRouter } from './routes/feedback'
+import { startFeedbackMail } from './feedback/mail'
 import { debuggerRouter } from './routes/debugger'
 import { init as initRoomChannel, closeAll as closeAllRoomChannel } from './ws/roomChannel'
 import { disconnectPrisma } from './db/prisma'
@@ -36,6 +38,7 @@ app.use('/api/rooms', claimRouter)
 app.use('/api/rooms', settleRouter)
 app.use('/api/rooms', qrcodeRouter)
 app.use('/api/stats', statsRouter)
+app.use('/api/feedback', feedbackRouter)
 app.use('/api/debugger', debuggerRouter)
 
 // 健康检查
@@ -54,6 +57,7 @@ const server = http.createServer(app)
 const wss = new WebSocketServer({ server, path: '/ws' })
 initRoomChannel(wss)
 scheduleDailyQrcodeCleanup()
+const stopFeedbackMail = startFeedbackMail()
 
 server.listen(PORT, () => {
   console.log(`[card-score-notes] listening on :${PORT}`)
@@ -62,6 +66,7 @@ server.listen(PORT, () => {
 // 优雅停机（SIGTERM/SIGINT）
 function shutdown(signal: string): void {
   console.log(`[card-score-notes] ${signal} received, shutting down...`)
+  stopFeedbackMail()
   closeAllRoomChannel()
   server.close(() => {
     void disconnectPrisma().finally(() => {

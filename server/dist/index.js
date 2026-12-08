@@ -20,6 +20,8 @@ const claims_1 = require("./routes/claims");
 const settle_1 = require("./routes/settle");
 const stats_1 = require("./routes/stats");
 const qrcode_1 = require("./routes/qrcode");
+const feedback_1 = require("./routes/feedback");
+const mail_1 = require("./feedback/mail");
 const debugger_1 = require("./routes/debugger");
 const roomChannel_1 = require("./ws/roomChannel");
 const prisma_1 = require("./db/prisma");
@@ -36,6 +38,7 @@ app.use('/api/rooms', claims_1.claimRouter);
 app.use('/api/rooms', settle_1.settleRouter);
 app.use('/api/rooms', qrcode_1.qrcodeRouter);
 app.use('/api/stats', stats_1.statsRouter);
+app.use('/api/feedback', feedback_1.feedbackRouter);
 app.use('/api/debugger', debugger_1.debuggerRouter);
 // 健康检查
 app.get('/api/health', (_req, res) => {
@@ -50,12 +53,14 @@ const server = http_1.default.createServer(app);
 const wss = new ws_1.WebSocketServer({ server, path: '/ws' });
 (0, roomChannel_1.init)(wss);
 (0, wxacode_1.scheduleDailyQrcodeCleanup)();
+const stopFeedbackMail = (0, mail_1.startFeedbackMail)();
 server.listen(PORT, () => {
     console.log(`[card-score-notes] listening on :${PORT}`);
 });
 // 优雅停机（SIGTERM/SIGINT）
 function shutdown(signal) {
     console.log(`[card-score-notes] ${signal} received, shutting down...`);
+    stopFeedbackMail();
     (0, roomChannel_1.closeAll)();
     server.close(() => {
         void (0, prisma_1.disconnectPrisma)().finally(() => {
