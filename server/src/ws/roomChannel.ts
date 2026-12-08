@@ -64,7 +64,8 @@ export function init(wss: WebSocketServer): void {
       const room = await prisma.cardRoom.findUnique({ where: { id: roomId } })
       if (room) {
         const claims = await prisma.cardClaim.findMany({
-          where: { roomId, round: room.round, status: 'active' },
+          where: { roomId, round: room.round, status: { in: ['active', 'reversed'] } },
+          orderBy: { seq: 'desc' },
         })
         const members = await prisma.cardMember.findMany({ where: { roomId } })
         const claimsAsLedger: Claim[] = claims.map((c) => ({
@@ -96,7 +97,8 @@ export function init(wss: WebSocketServer): void {
                 seatNo: m.seatNo,
               })),
               balances,
-              lastClaimSeq: claims.length > 0 ? claims[claims.length - 1].seq : 0,
+              lastClaimSeq: claims.length > 0 ? claims[0].seq : 0,
+              claims: { items: claims, total: claims.length },
             },
           }),
         )

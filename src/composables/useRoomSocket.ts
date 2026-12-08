@@ -186,6 +186,7 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     const state = payload as unknown as import('@/stores/card').RoomState
     card.currentRoom = state
     card.lastKnownVersion = state.stateVersion
+    options.onClaimCreated?.(state.claims)
 
     // 离线/断线错过补提示（§8.4）：检查是否有未读的转送
     checkUnreadTransfers()

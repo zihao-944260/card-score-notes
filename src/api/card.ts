@@ -161,11 +161,24 @@ export interface ListClaimsRes {
   total: number
 }
 
-export function listClaims(roomId: string, page = 1, pageSize = 20): Promise<ListClaimsRes> {
+export type ClaimFilter =
+  { scope: 'all' } | { scope: 'related' } | { scope: 'peer'; peerOpenId: string }
+
+export function listClaims(
+  roomId: string,
+  page = 1,
+  pageSize = 20,
+  filter: ClaimFilter = { scope: 'all' },
+): Promise<ListClaimsRes> {
   return get<ListClaimsRes>(
     `/rooms/${roomId}/claims`,
     {},
-    { page: String(page), pageSize: String(pageSize) },
+    {
+      page: String(page),
+      pageSize: String(pageSize),
+      scope: filter.scope,
+      ...(filter.scope === 'peer' ? { peerOpenId: filter.peerOpenId } : {}),
+    },
   )
 }
 

@@ -24,7 +24,6 @@ async function buildClaimSnapshot(roomId: string, round: number) {
     prisma.cardClaim.findMany({
       where: { roomId, round, status: { in: ['active', 'reversed'] } },
       orderBy: { seq: 'desc' },
-      take: 50,
     }),
   ])
   if (!room) throw new Error('房间不存在')
@@ -295,6 +294,8 @@ claimRouter.get('/:id/claims', authMiddleware, async (req, res) => {
   const { id: roomId } = req.params
   const page = parseInt(req.query.page as string, 10) || 1
   const pageSize = parseInt(req.query.pageSize as string, 10) || 20
+  const scope = (req.query.scope as string) || 'all'
+  const peerOpenId = (req.query.peerOpenId as string) || ''
   const prisma = getPrisma()
 
   try {
@@ -309,13 +310,60 @@ claimRouter.get('/:id/claims', authMiddleware, async (req, res) => {
       return
     }
 
+    if (!['all', 'related', 'peer'].includes(scope)) {
+      res
+        .status(400)
+        .json({ code: 6005, data: null, message: '无效的流水筛选条件', serverTime: Date.now() })
+      return
+    }
+
+    if (scope === 'peer') {
+      if (!peerOpenId || peerOpenId === openId) {
+        res
+          .status(400)
+          .json({ code: 6005, data: null, message: '请选择其他房间成员', serverTime: Date.now() })
+        return
+      }
+      const peer = await prisma.cardMember.findUnique({
+        where: { roomId_openId: { roomId, openId: peerOpenId } },
+      })
+      if (!peer) {
+        res
+          .status(400)
+          .json({
+            code: 6006,
+            data: null,
+            message: '筛选用户不是本房间成员',
+            serverTime: Date.now(),
+          })
+        return
+      }
+    }
+
     const room = await prisma.cardRoom.findUnique({ where: { id: roomId } })
     const round = room?.round ?? 1
+    const participantWhere =
+      scope === 'related'
+        ? { OR: [{ fromOpenId: openId }, { toOpenId: openId }] }
+        : scope === 'peer'
+          ? {
+              OR: [
+                { fromOpenId: openId, toOpenId: peerOpenId },
+                { fromOpenId: peerOpenId, toOpenId: openId },
+              ],
+            }
+          : {}
+    const where = {
+      roomId,
+      round,
+      status: { in: ['active', 'reversed'] },
+      ...participantWhere,
+    }
     const total = await prisma.cardClaim.count({
-      where: { roomId, round, status: { in: ['active', 'reversed'] } },
+      where,
     })
     const items = await prisma.cardClaim.findMany({
-      where: { roomId, round, status: { in: ['active', 'reversed'] } },
+      where,
       orderBy: { seq: 'desc' },
       skip: (page - 1) * pageSize,
       take: pageSize,

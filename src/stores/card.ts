@@ -22,6 +22,19 @@ export interface RoomState {
   }>
   balances: Array<{ openId: string; netCent: number }>
   lastClaimSeq: number
+  claims?: {
+    items: Array<{
+      id: string
+      seq: number
+      fromOpenId: string
+      toOpenId: string
+      amountCent: number
+      note?: string | null
+      status: string
+      createdAt: string
+    }>
+    total: number
+  }
 }
 
 export interface SettlementItem {

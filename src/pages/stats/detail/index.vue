@@ -12,11 +12,13 @@ import {
   getRoomState,
   listSettlements,
   listClaims,
+  type ClaimFilter,
   type RoomSettlement,
   type ListClaimsRes,
 } from '@/api/card'
 import { formatScore, formatDateTime } from '@/utils/format'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
+import ClaimFilterSelect from '@/components/card/ClaimFilterSelect/index.vue'
 
 const { vars } = useThemeVars()
 const { topInset } = useSafeInset()
@@ -29,6 +31,7 @@ const members = ref<import('@/api/card').RoomStateRes['members']>([])
 const settlements = ref<RoomSettlement[]>([])
 const loading = ref(false)
 const claims = ref<ListClaimsRes['items']>([])
+const claimFilter = ref<ClaimFilter>({ scope: 'all' })
 const settlement = computed(() => settlements.value[0] ?? null)
 const myNetCent = computed(
   () =>
@@ -74,7 +77,7 @@ async function load(): Promise<void> {
     const [state, sets, claimRes] = await Promise.all([
       getRoomState(roomId.value).catch(() => null),
       listSettlements(roomId.value).catch(() => [] as RoomSettlement[]),
-      listClaims(roomId.value, 1, 100).catch(() => ({ items: [], total: 0 })),
+      listClaims(roomId.value, 1, 100, claimFilter.value).catch(() => ({ items: [], total: 0 })),
     ])
     members.value = state?.members ?? []
     card.currentRoom = state
@@ -85,6 +88,15 @@ async function load(): Promise<void> {
   } finally {
     loading.value = false
   }
+}
+
+async function onClaimFilterChange(filter: ClaimFilter): Promise<void> {
+  claimFilter.value = filter
+  const claimRes = await listClaims(roomId.value, 1, 100, claimFilter.value).catch(() => ({
+    items: [],
+    total: 0,
+  }))
+  claims.value = claimRes.items
 }
 
 function goBack(): void {
@@ -163,10 +175,17 @@ onLoad(async (query) => {
             </view>
           </view>
 
-          <view class="detail-card card">
+          <view class="detail-card detail-card--claims card">
             <view class="detail-card-head"
-              ><text>流水明细</text><text>共 {{ settlement.claimCount }} 笔 · 含时间</text></view
+              ><text>流水明细</text
+              ><text>{{ claims.length }} / {{ settlement.claimCount }} 笔 · 含时间</text></view
             >
+            <ClaimFilterSelect
+              :filter="claimFilter"
+              :members="members"
+              :my-open-id="card.authOpenId"
+              @change="onClaimFilterChange"
+            />
             <view v-if="claims.length === 0" class="detail-empty-inline">暂无流水明细</view>
             <view
               v-for="c in claims"
@@ -474,6 +493,11 @@ onLoad(async (query) => {
   border-radius: 32rpx;
   overflow: hidden;
 }
+.detail-card--claims {
+  position: relative;
+  z-index: 100000;
+  overflow: visible;
+}
 .detail-card-head {
   display: flex;
   align-items: baseline;
@@ -565,6 +589,8 @@ onLoad(async (query) => {
 }
 .history-claim {
   display: flex;
+  position: relative;
+  z-index: 0;
   align-items: center;
   gap: 18rpx;
   padding: 20rpx 28rpx;
