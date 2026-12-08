@@ -57,6 +57,20 @@ feedbackRouter.post('/', authMiddleware, json({ limit: '9mb' }), async (req, res
   const openId = getOpenId(req)
   const feedback = getPrisma().feedback
   try {
+    const startOfToday = new Date()
+    startOfToday.setHours(0, 0, 0, 0)
+    const submittedToday = await feedback.count({
+      where: { openId, createdAt: { gte: startOfToday } },
+    })
+    if (submittedToday >= 1) {
+      res.status(429).json({
+        code: 429,
+        message: '每天只能提交一篇意见反馈，请明天再试',
+        data: null,
+        serverTime: Date.now(),
+      })
+      return
+    }
     try {
       await feedback.create({
         data: {

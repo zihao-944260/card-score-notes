@@ -26,9 +26,7 @@ exports.feedbackRouter.post('/', middleware_1.authMiddleware, (0, express_1.json
     const legacy = title === undefined && category === undefined && req.body.images === undefined;
     if (!legacy &&
         (typeof title !== 'string' || !title.trim() || title.length > 80 || /[\r\n]/.test(title))) {
-        res
-            .status(400)
-            .json({
+        res.status(400).json({
             code: 400,
             message: '请用 1 至 80 字写一句话标题',
             data: null,
@@ -55,6 +53,20 @@ exports.feedbackRouter.post('/', middleware_1.authMiddleware, (0, express_1.json
     const openId = (0, middleware_1.getOpenId)(req);
     const feedback = (0, prisma_1.getPrisma)().feedback;
     try {
+        const startOfToday = new Date();
+        startOfToday.setHours(0, 0, 0, 0);
+        const submittedToday = await feedback.count({
+            where: { openId, createdAt: { gte: startOfToday } },
+        });
+        if (submittedToday >= 1) {
+            res.status(429).json({
+                code: 429,
+                message: '每天只能提交一篇意见反馈，请明天再试',
+                data: null,
+                serverTime: Date.now(),
+            });
+            return;
+        }
         try {
             await feedback.create({
                 data: {

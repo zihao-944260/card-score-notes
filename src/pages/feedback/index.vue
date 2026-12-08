@@ -81,7 +81,7 @@ async function submit() {
   try {
     if (!(await ensureAuth())) throw new Error('请先登录后重试')
     const images = await Promise.all(photos.value.map(readPhoto))
-    await post('/feedback', { ...fields, images, clientToken }, { silent: true, timeout: 60000 })
+    await post('/feedback', { ...fields, images, clientToken }, { timeout: 60000 })
     submitted.value = true
   } catch (err) {
     error.value = err instanceof Error ? err.message : '提交失败，请稍后重试'
