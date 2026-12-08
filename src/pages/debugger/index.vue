@@ -17,7 +17,9 @@ const nickname = ref('')
 const submitting = ref(false)
 const lastResult = ref('')
 const previewOutcome = ref<SettlementOutcome | null>(null)
-function closePreview(): void { previewOutcome.value = null }
+function closePreview(): void {
+  previewOutcome.value = null
+}
 onHide(closePreview)
 
 async function onInject(): Promise<void> {
@@ -50,13 +52,6 @@ async function onInject(): Promise<void> {
     <BaseNavbar title="开发快乐区" show-back />
     <scroll-view class="debugger-scroll" scroll-y :show-scrollbar="false">
       <view class="debugger-content">
-        <view class="tool-card">
-          <text class="tool-card__title">结算动画预览</text>
-          <text class="hint">仅预览效果，不创建结算或修改房间积分。</text>
-          <BaseButton @tap="previewOutcome = 'win'">播放胜利动画（+128）</BaseButton>
-          <view style="height: 20rpx" />
-          <BaseButton @tap="previewOutcome = 'lose'">播放失败动画（−64）</BaseButton>
-        </view>
         <view class="intro">
           <text class="eyebrow">DEVELOPER TOOLS</text>
           <text class="title">房间调试工具</text>
@@ -92,9 +87,30 @@ async function onInject(): Promise<void> {
           }}</BaseButton>
           <text v-if="lastResult" class="result">{{ lastResult }}</text>
         </view>
+
+        <view class="intro animation-intro">
+          <text class="title">动画结算预览</text>
+          <text class="desc">预览结算成功或失败时的动画效果，不会创建结算或修改房间积分。</text>
+        </view>
+
+        <view class="tool-card">
+          <view class="tool-card__header">
+            <text class="tool-card__title">播放动画</text>
+            <text class="tool-card__tag">仅开发环境</text>
+          </view>
+          <text class="hint">选择一种结算结果，查看对应的动画表现。</text>
+          <BaseButton @tap="previewOutcome = 'win'">播放胜利动画（+128）</BaseButton>
+          <view style="height: 20rpx" />
+          <BaseButton @tap="previewOutcome = 'lose'">播放失败动画（−64）</BaseButton>
+        </view>
       </view>
     </scroll-view>
-    <settlement-animation v-if="previewOutcome" :outcome="previewOutcome" :score="previewOutcome === 'win' ? '+128' : '-64'" @finish="closePreview" />
+    <settlement-animation
+      v-if="previewOutcome"
+      :outcome="previewOutcome"
+      :score="previewOutcome === 'win' ? '+128' : '-64'"
+      @finish="closePreview"
+    />
   </view>
 </template>
 
@@ -122,6 +138,9 @@ async function onInject(): Promise<void> {
   gap: 12rpx;
   margin-bottom: 32rpx;
 }
+.animation-intro {
+  margin-top: 48rpx;
+}
 .eyebrow {
   color: $color-primary;
   font-size: 20rpx;
@@ -144,6 +163,9 @@ async function onInject(): Promise<void> {
   background: $color-bg-card;
   border-radius: $radius-card;
   box-shadow: $shadow-card;
+}
+.tool-card + .tool-card {
+  margin-top: 32rpx;
 }
 .tool-card__header {
   display: flex;
