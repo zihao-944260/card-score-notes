@@ -33,6 +33,8 @@ export interface UseRoomSocketOptions {
 export interface RoomClaimsSnapshot {
   items: Array<{
     id: string
+    type: string
+    potHandId?: string | null
     seq: number
     fromOpenId: string
     toOpenId: string
@@ -160,6 +162,9 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
           card.currentRoom.conversionRateLocked = msg.payload.conversionRateLocked === true
           card.lastKnownVersion = Number(msg.payload.stateVersion) || card.lastKnownVersion
         }
+        break
+      case 'room.pot.updated':
+        void syncState(true).then(() => options.onClaimCreated?.())
         break
       case 'claim.withdrawn':
         handleClaimCreated(msg.payload, false)

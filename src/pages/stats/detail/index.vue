@@ -192,7 +192,8 @@ onLoad(async (query) => {
               :key="c.id"
               :class="['history-claim', { 'history-claim--withdrawn': c.status === 'reversed' }]"
             >
-              <view class="claim-pair">
+              <view v-if="c.type === 'pot_out'" class="claim-pot-mark">池</view>
+              <view v-else class="claim-pair">
                 <view
                   :class="[
                     'detail-claim-avatar-wrap',
@@ -249,10 +250,11 @@ onLoad(async (query) => {
               </view>
               <view class="claim-copy"
                 ><text class="claim-names"
-                  ><text class="bold">{{ nameOf(c.fromOpenId) }}</text> 给
-                  <text class="bold">{{ nameOf(c.toOpenId) }}</text><text v-if="c.note">
-                    · {{ c.note }}</text
-                  ></text
+                  ><text class="bold">{{ nameOf(c.toOpenId) }}</text
+                  ><template v-if="c.type === 'pot_out'"> 领取</template
+                  ><template v-else>
+                    给 <text class="bold">{{ nameOf(c.toOpenId) }}</text></template
+                  ><text v-if="c.note"> · {{ c.note }}</text></text
                 ><text class="claim-time">{{ formatDateTime(c.createdAt) }}</text></view
               ><view class="claim-amount"
                 ><text :class="{ 'claim-amount--withdrawn': c.status === 'reversed' }">{{
@@ -602,6 +604,18 @@ onLoad(async (query) => {
 .claim-pair {
   display: flex;
   align-items: center;
+}
+.claim-pot-mark {
+  width: 52rpx;
+  height: 52rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #e9f7f0;
+  color: #20875b;
+  font-size: 22rpx;
+  font-weight: 700;
 }
 .detail-claim-avatar-wrap {
   position: relative;

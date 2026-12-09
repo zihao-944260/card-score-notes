@@ -12,6 +12,10 @@ export interface RoomState {
   ownerOpenId: string
   conversionRate: number
   conversionRateLocked: boolean
+  potEnabled: boolean
+  potStakeCent: number
+  currentPot: import('@/api/card').PotHand | null
+  lastPot: import('@/api/card').PotHand | null
   members: Array<{
     openId: string
     nickName: string
@@ -25,6 +29,8 @@ export interface RoomState {
   claims?: {
     items: Array<{
       id: string
+      type: string
+      potHandId?: string | null
       seq: number
       fromOpenId: string
       toOpenId: string

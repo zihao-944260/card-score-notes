@@ -50,6 +50,16 @@ async function buildClaimSnapshot(roomId: string, round: number) {
       ownerOpenId: room.ownerOpenId,
       conversionRate: room.conversionRate,
       conversionRateLocked: room.conversionRateLocked,
+      potEnabled: room.potEnabled,
+      potStakeCent: room.potStakeCent,
+      currentPot: await prisma.cardPotHand.findFirst({
+        where: { roomId, roomRound: room.round, status: 'open' },
+        orderBy: { handNo: 'desc' },
+      }),
+      lastPot: await prisma.cardPotHand.findFirst({
+        where: { roomId, roomRound: room.round, status: 'claimed' },
+        orderBy: { handNo: 'desc' },
+      }),
       members: members.map((item) => ({
         openId: item.openId,
         nickName: item.nickName,
@@ -225,6 +235,12 @@ claimRouter.post('/:id/claims/:claimId/withdraw', authMiddleware, async (req, re
         .json({ code: 6001, data: null, message: '流水不存在', serverTime: Date.now() })
       return
     }
+    if (claim.type.startsWith('pot_')) {
+      res
+        .status(400)
+        .json({ code: 6011, data: null, message: '底池领取不可撤销', serverTime: Date.now() })
+      return
+    }
     if (room.status === 'archived') {
       res
         .status(400)
@@ -328,14 +344,12 @@ claimRouter.get('/:id/claims', authMiddleware, async (req, res) => {
         where: { roomId_openId: { roomId, openId: peerOpenId } },
       })
       if (!peer) {
-        res
-          .status(400)
-          .json({
-            code: 6006,
-            data: null,
-            message: '筛选用户不是本房间成员',
-            serverTime: Date.now(),
-          })
+        res.status(400).json({
+          code: 6006,
+          data: null,
+          message: '筛选用户不是本房间成员',
+          serverTime: Date.now(),
+        })
         return
       }
     }
@@ -359,15 +373,43 @@ claimRouter.get('/:id/claims', authMiddleware, async (req, res) => {
       status: { in: ['active', 'reversed'] },
       ...participantWhere,
     }
-    const total = await prisma.cardClaim.count({
-      where,
+    const [ordinaryTotal, ordinaryItems, potItems] = await Promise.all([
+      prisma.cardClaim.count({ where: { ...where, type: { notIn: ['pot_in', 'pot_out'] } } }),
+      prisma.cardClaim.findMany({
+        where: { ...where, type: { notIn: ['pot_in', 'pot_out'] } },
+        orderBy: { seq: 'desc' },
+      }),
+      prisma.cardClaim.findMany({
+        where: { roomId, round, status: 'active', type: 'pot_out' },
+        orderBy: { seq: 'desc' },
+      }),
+    ])
+    const potHands = await prisma.cardPotHand.findMany({
+      where: {
+        id: { in: potItems.map((item) => item.potHandId).filter((id): id is string => !!id) },
+      },
     })
-    const items = await prisma.cardClaim.findMany({
-      where,
-      orderBy: { seq: 'desc' },
-      skip: (page - 1) * pageSize,
-      take: pageSize,
+    const potHandById = new Map(potHands.map((hand) => [hand.id, hand]))
+    const visiblePotItems = potItems.filter((item) => {
+      const hand = item.potHandId ? potHandById.get(item.potHandId) : undefined
+      const participants = (hand?.participants ?? []) as Array<{ openId: string }>
+      if (scope === 'related')
+        return participants.some((participant) => participant.openId === openId)
+      if (scope === 'peer') {
+        return (
+          participants.some((participant) => participant.openId === openId) &&
+          participants.some((participant) => participant.openId === peerOpenId)
+        )
+      }
+      return true
     })
+    const items = [
+      ...ordinaryItems,
+      ...visiblePotItems.map((item) => ({ ...item, fromOpenId: item.toOpenId })),
+    ]
+      .sort((a, b) => b.seq - a.seq)
+      .slice((page - 1) * pageSize, page * pageSize)
+    const total = ordinaryTotal + visiblePotItems.length
 
     res.json({
       code: 0,

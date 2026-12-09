@@ -92,6 +92,10 @@ export interface RoomStateRes {
   ownerOpenId: string
   conversionRate: number
   conversionRateLocked: boolean
+  potEnabled: boolean
+  potStakeCent: number
+  currentPot: PotHand | null
+  lastPot: PotHand | null
   members: Array<{
     openId: string
     nickName: string
@@ -101,6 +105,41 @@ export interface RoomStateRes {
   }>
   balances: Array<{ openId: string; netCent: number }>
   lastClaimSeq: number
+}
+
+export interface PotHand {
+  id: string
+  roomId: string
+  roomRound: number
+  handNo: number
+  stakeCent: number
+  totalCent: number
+  participants: Array<{ openId: string; nickName: string; avatarUrl?: string | null }>
+  status: 'open' | 'claimed'
+  winnerOpenId?: string | null
+  claimantOpenId?: string | null
+  createdAt: string
+  claimedAt?: string | null
+}
+
+export function updatePotSettings(roomId: string, enabled: boolean, stakeCent: number) {
+  return post<{ enabled: boolean; stakeCent: number; stateVersion: number }>(
+    `/rooms/${roomId}/pot-settings`,
+    { enabled, stakeCent },
+  )
+}
+
+export function startPotHand(roomId: string) {
+  return post<{ hand: PotHand; stateVersion: number }>(`/rooms/${roomId}/pot/start`)
+}
+
+export function claimPot(roomId: string, handId: string) {
+  return post<{
+    handId: string
+    winnerOpenId: string
+    claimantOpenId: string
+    stateVersion: number
+  }>(`/rooms/${roomId}/pot/claim`, { handId })
 }
 
 export function setRoomConversionRate(
@@ -150,6 +189,8 @@ export function withdrawClaim(roomId: string, claimId: string): Promise<Withdraw
 export interface ListClaimsRes {
   items: Array<{
     id: string
+    type: string
+    potHandId?: string | null
     seq: number
     fromOpenId: string
     toOpenId: string

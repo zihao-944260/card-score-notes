@@ -15,6 +15,7 @@ import { authRouter } from './routes/auth'
 import { roomRouter } from './routes/rooms'
 import { claimRouter } from './routes/claims'
 import { settleRouter } from './routes/settle'
+import { potRouter } from './routes/pot'
 import { statsRouter } from './routes/stats'
 import { qrcodeRouter } from './routes/qrcode'
 import { debuggerRouter } from './routes/debugger'
@@ -34,6 +35,7 @@ app.use('/api/auth', authRouter)
 app.use('/api/rooms', roomRouter)
 app.use('/api/rooms', claimRouter)
 app.use('/api/rooms', settleRouter)
+app.use('/api/rooms', potRouter)
 app.use('/api/rooms', qrcodeRouter)
 app.use('/api/stats', statsRouter)
 app.use('/api/debugger', debuggerRouter)

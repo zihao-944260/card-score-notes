@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * 房间主界面：成员头像环 + 实时净额榜 + 本局流水 + 结算按钮（房主）
+ * 房间主界面：成员头像环 + 可选底池 + 本局流水 + 结算按钮（房主）
  * useRoomSocket 驱动 card.currentRoom / balances，claim.created 自动刷新
  */
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { onLoad, onUnload, onShow, onHide } from '@dcloudio/uni-app'
 import { useThemeVars } from '@/composables/useThemeVars'
 import { useSafeInset } from '@/composables/useSafeInset'
@@ -16,6 +16,7 @@ import {
   getQrcode,
   settle,
   withdrawClaim,
+  claimPot,
   type ClaimFilter,
   type ListClaimsRes,
 } from '@/api/card'
@@ -23,13 +24,13 @@ import MemberRing from '@/components/card/MemberRing/index.vue'
 import ClaimSheet from '@/components/card/ClaimSheet/index.vue'
 import ProfileEditSheet from '@/components/card/ProfileEditSheet/index.vue'
 import RoomSettingsSheet from '@/components/card/RoomSettingsSheet/index.vue'
-import BalanceBoard from '@/components/card/BalanceBoard/index.vue'
 import BaseToast from '@/components/base/BaseToast/index.vue'
 import BasePopup from '@/components/base/BasePopup/index.vue'
 import { formatDateTime, formatScore } from '@/utils/format'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 import BaseIcon from '@/components/base/BaseIcon/index.vue'
 import ClaimFilterSelect from '@/components/card/ClaimFilterSelect/index.vue'
+import PotChips3D from '@/components/card/PotChips3D/index.vue'
 
 const { vars } = useThemeVars()
 const { topInset } = useSafeInset()
@@ -51,19 +52,18 @@ const qrFailed = ref(false)
 const settling = ref(false)
 const settleNavigated = ref(false)
 let roomVisible = true
+const potSceneActive = ref(true)
 const conversionPromptVisible = ref(false)
 const nowMs = ref(Date.now())
 const withdrawingClaimId = ref('')
+const potConfirmVisible = ref(false)
+const potBusy = ref(false)
 const claimFilter = ref<ClaimFilter>({ scope: 'all' })
 let withdrawTimer: ReturnType<typeof setInterval> | null = null
 
 const roomSocket = useRoomSocket(roomId, {
   autoConnect: false,
-  onClaimCreated: (snapshot) => {
-    if (snapshot) {
-      claims.value = snapshot.items.map((item) => ({ ...item, note: item.note ?? undefined }))
-      return
-    }
+  onClaimCreated: () => {
     void loadClaims()
   },
   onRoundSettled: () => {
@@ -79,7 +79,20 @@ const myOpenId = computed(() => card.authOpenId)
 /** 结算 = 终态：房间归档后整场结束 */
 const isArchived = computed(() => room.value?.status === 'archived')
 const members = computed(() => room.value?.members ?? [])
+const potMemberIds = computed(() => members.value.map((member) => member.openId))
 const balances = computed(() => room.value?.balances ?? [])
+watch(
+  () => room.value?.currentPot?.id,
+  () => {
+    potConfirmVisible.value = false
+  },
+)
+const currentWinnerName = computed(
+  () =>
+    members.value.find((p) => p.openId === myOpenId.value)?.nickName ||
+    room.value?.currentPot?.participants.find((p) => p.openId === myOpenId.value)?.nickName ||
+    '我',
+)
 
 function avatarFor(openId: string): string {
   const member = members.value.find((item) => item.openId === openId)
@@ -90,6 +103,28 @@ function isFakeMember(openId: string): boolean {
   return members.value.find((member) => member.openId === openId)?.role === 'fake'
 }
 
+function memberName(openId?: string | null): string {
+  return (
+    members.value.find((member) => member.openId === openId)?.nickName ||
+    room.value?.lastPot?.participants.find((member) => member.openId === openId)?.nickName ||
+    '—'
+  )
+}
+
+const lastWinnerAvatar = computed(() => {
+  const hand = room.value?.lastPot
+  if (!hand?.winnerOpenId) return ''
+  return (
+    avatarFor(hand.winnerOpenId) ||
+    hand.participants.find((p) => p.openId === hand.winnerOpenId)?.avatarUrl ||
+    ''
+  )
+})
+
+function potScore(score: number): string {
+  return String(Math.abs(score))
+}
+
 function withdrawRemainingSeconds(claim: ListClaimsRes['items'][number]): number {
   const deadline = new Date(claim.createdAt).getTime() + 15_000
   return Math.max(0, Math.ceil((deadline - nowMs.value) / 1000))
@@ -97,6 +132,7 @@ function withdrawRemainingSeconds(claim: ListClaimsRes['items'][number]): number
 
 function canWithdraw(claim: ListClaimsRes['items'][number]): boolean {
   return (
+    claim.type !== 'pot' &&
     claim.status === 'active' &&
     claim.fromOpenId === myOpenId.value &&
     !isArchived.value &&
@@ -104,54 +140,86 @@ function canWithdraw(claim: ListClaimsRes['items'][number]): boolean {
   )
 }
 
-const filteredClaims = computed(() => claims.value.filter((claim) => matchesClaimFilter(claim)))
-
-function matchesClaimFilter(claim: ListClaimsRes['items'][number]): boolean {
-  if (claimFilter.value.scope === 'all') return true
-  if (claimFilter.value.scope === 'related') {
-    return claim.fromOpenId === myOpenId.value || claim.toOpenId === myOpenId.value
-  }
-  return (
-    (claim.fromOpenId === myOpenId.value && claim.toOpenId === claimFilter.value.peerOpenId) ||
-    (claim.fromOpenId === claimFilter.value.peerOpenId && claim.toOpenId === myOpenId.value)
-  )
-}
-
-const claimLines = computed(() =>
-  filteredClaims.value.map((c) => {
-    const fromMember = members.value.find((m) => m.openId === c.fromOpenId)
-    const toMember = members.value.find((m) => m.openId === c.toOpenId)
-    const fromName = fromMember?.nickName || '我'
-    const toName = toMember?.nickName || '?'
-    const dir =
-      c.fromOpenId === myOpenId.value ? 'out' : c.toOpenId === myOpenId.value ? 'in' : 'other'
-    return {
-      ...c,
-      fromName,
-      toName,
-      fromAvatar: avatarFor(c.fromOpenId),
-      toAvatar: avatarFor(c.toOpenId),
-      dir,
-    }
-  }),
+watch(
+  claimFilter,
+  () => {
+    void loadClaims()
+  },
+  { deep: true },
 )
+let claimsRequest = 0
+
+const claimLines = computed(() => {
+  const ordinary = claims.value.filter((claim) => !claim.type.startsWith('pot_'))
+  const potClaims = claims.value
+    .filter((claim) => claim.type === 'pot_out')
+    .map((claim) => ({ ...claim, fromOpenId: claim.toOpenId, type: 'pot' }))
+  return [...ordinary, ...potClaims]
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .map((c) => {
+      const fromMember = members.value.find((m) => m.openId === c.fromOpenId)
+      const toMember = members.value.find((m) => m.openId === c.toOpenId)
+      const fromName = fromMember?.nickName || '我'
+      const toName = toMember?.nickName || '?'
+      const dir =
+        c.fromOpenId === myOpenId.value ? 'out' : c.toOpenId === myOpenId.value ? 'in' : 'other'
+      return {
+        ...c,
+        fromName,
+        toName,
+        fromAvatar: avatarFor(c.fromOpenId),
+        toAvatar: avatarFor(c.toOpenId),
+        dir,
+      }
+    })
+})
 
 async function loadClaims(): Promise<void> {
   if (!roomId.value) return
+  const request = ++claimsRequest
   claimsLoading.value = true
   try {
-    const res = await listClaims(roomId.value, 1, 50)
-    claims.value = res.items
+    const res = await listClaims(roomId.value, 1, 50, claimFilter.value)
+    if (request === claimsRequest) claims.value = res.items
   } catch {
     // toast 已处理
   } finally {
-    claimsLoading.value = false
+    if (request === claimsRequest) claimsLoading.value = false
   }
+}
+
+function openPotConfirm(): void {
+  const hand = room.value?.currentPot
+  if (!hand || potBusy.value || isArchived.value) return
+  potConfirmVisible.value = true
+}
+
+async function confirmPotClaim(): Promise<void> {
+  const hand = room.value?.currentPot
+  if (!hand || !myOpenId.value || !roomId.value || potBusy.value) return
+  potBusy.value = true
+  try {
+    await claimPot(roomId.value, hand.id)
+    potConfirmVisible.value = false
+    await Promise.all([refreshRoomState(), loadClaims()])
+  } catch {
+    potConfirmVisible.value = false
+    await Promise.all([refreshRoomState(), loadClaims()])
+  } finally {
+    potBusy.value = false
+  }
+}
+
+function onPotSettingsChanged(enabled: boolean, stakeCent: number): void {
+  if (!card.currentRoom) return
+  card.currentRoom.potEnabled = enabled
+  card.currentRoom.potStakeCent = stakeCent
+  void Promise.all([refreshRoomState(), loadClaims()])
 }
 
 async function initRoom(): Promise<void> {
   await ensureAuth()
-  await refreshRoomState()
+  await Promise.all([refreshRoomState(), loadClaims()])
   roomSocket.connect()
 }
 
@@ -269,6 +337,10 @@ function openConversionSettings(): void {
   settingsVisible.value = true
 }
 
+function openRoomSettings(): void {
+  settingsVisible.value = true
+}
+
 function settleWithoutConversion(): void {
   conversionPromptVisible.value = false
   void settleRoom()
@@ -301,14 +373,17 @@ onLoad((query) => {
 onShow(() => {
   roomVisible = true
   settleNavigated.value = false
+  potSceneActive.value = true
 })
 
 onHide(() => {
   roomVisible = false
+  potSceneActive.value = false
 })
 
 onUnload(() => {
   roomSocket.dispose()
+  potSceneActive.value = false
   if (withdrawTimer) clearInterval(withdrawTimer)
 })
 </script>
@@ -326,7 +401,7 @@ onUnload(() => {
       }}</text>
       <view class="room-meta-grow" />
       <view v-if="!isArchived" class="qr-open" @tap="openQr"><BaseIcon name="qrcode" /></view>
-      <view class="room-settings-open" @tap="settingsVisible = true"
+      <view class="room-settings-open" @tap.stop="openRoomSettings"
         ><BaseIcon name="settings" tone="primary"
       /></view>
     </view>
@@ -353,18 +428,97 @@ onUnload(() => {
           <view v-else class="room-empty">加载中…</view>
         </view>
 
-        <view class="board-card card">
-          <view class="card-cap"
-            ><text class="card-title">实时净额</text><text class="card-hint">本局</text></view
+        <view v-if="room?.potEnabled" class="pot-card card">
+          <view class="pot-card__head">
+            <text class="card-title">本把奖池</text>
+            <text class="pot-card__round">{{
+              room.currentPot
+                ? `第 ${room.currentPot.handNo} 把 · 进行中`
+                : room.lastPot
+                  ? `第 ${room.lastPot.handNo} 把已领取`
+                  : '底池已开启'
+            }}</text>
+          </view>
+          <view class="pot-card__summary">
+            <view
+              ><text class="pot-card__label">当前底池</text
+              ><text class="pot-card__total"
+                >{{ potScore(room.currentPot?.totalCent ?? 0)
+                }}<text class="pot-card__unit">分</text></text
+              ></view
+            >
+            <text class="pot-card__stake"
+              >每人本把投入<text class="pot-card__stake-value"
+                >{{ potScore(room.currentPot?.stakeCent ?? room.potStakeCent) }} 分<text
+                  v-if="room.currentPot"
+                >
+                  × {{ room.currentPot.participants.length }} 人</text
+                ></text
+              ></text
+            >
+          </view>
+          <view class="pot-table">
+            <view class="pot-table__background">
+              <image
+                class="pot-table__felt"
+                src="/static/textures/pot-felt.jpg"
+                mode="aspectFill"
+              />
+            </view>
+            <view class="pot-table__line" />
+            <view class="pot-table__inner">
+              <PotChips3D
+                :member-ids="potMemberIds"
+                :seed="room.currentPot?.id ?? 'idle'"
+                :stake="room.currentPot?.stakeCent ?? room.potStakeCent"
+                :active="potSceneActive"
+              />
+            </view>
+            <text class="pot-table__caption">共享奖池</text>
+          </view>
+          <view v-if="room.lastPot" class="pot-card__last">
+            <image
+              v-if="lastWinnerAvatar"
+              class="pot-card__last-avatar"
+              :src="lastWinnerAvatar"
+              mode="aspectFill"
+            />
+            <view v-else class="pot-card__last-avatar pot-card__last-avatar--fallback">{{
+              memberName(room.lastPot.winnerOpenId).slice(0, 1)
+            }}</view>
+            <text class="pot-card__last-copy"
+              >上一把赢家：<text class="pot-card__last-name">{{
+                memberName(room.lastPot.winnerOpenId)
+              }}</text
+              >　领取人：<text class="pot-card__last-name">{{
+                memberName(room.lastPot.claimantOpenId)
+              }}</text>
+              · {{ potScore(room.lastPot.totalCent) }} 分</text
+            >
+          </view>
+          <view
+            v-if="room.currentPot"
+            class="pot-button"
+            :class="{ 'pot-button--busy': potBusy || isArchived }"
+            @tap="openPotConfirm"
+            >{{
+              potBusy ? '处理中…' : `领取底池 · ${potScore(room.currentPot.totalCent)} 分`
+            }}</view
           >
-          <BalanceBoard :members="members" :balances="balances" :my-open-id="myOpenId" />
+          <text class="pot-card__tip">{{
+            room.currentPot
+              ? '领取后自动扣注开始下一把；结束本局将退回未领取底注'
+              : isArchived
+                ? '本局已结束，未领取底注已退回'
+                : '底池开启后自动扣除底注'
+          }}</text>
         </view>
 
         <view class="claims-card card">
           <view class="card-cap"
             ><text class="card-title">本局流水</text
             ><text class="card-hint">{{
-              claimsLoading ? '加载中…' : `${filteredClaims.length} / ${claims.length} 笔`
+              claimsLoading ? '加载中…' : `${claimLines.length} 笔记录`
             }}</text></view
           >
           <ClaimFilterSelect
@@ -381,7 +535,10 @@ onUnload(() => {
             :key="c.id"
             :class="['claim-row', { 'claim-row--withdrawn': c.status === 'reversed' }]"
           >
-            <view class="claim-pair">
+            <view v-if="c.type === 'pot'" class="claim-pair claim-pair--pot">
+              <view class="claim-pot-icon">池</view>
+            </view>
+            <view v-else class="claim-pair">
               <view
                 :class="[
                   'claim-avatar-wrap',
@@ -429,7 +586,9 @@ onUnload(() => {
               </view>
             </view>
             <view class="claim-copy"
-              ><text class="claim-line"
+              ><text v-if="c.type === 'pot'" class="claim-line"
+                ><text class="bold">{{ c.toName }}</text> 领取{{ c.note || '底池' }}</text
+              ><text v-else class="claim-line"
                 ><text class="bold">{{ c.fromName }}</text> 给
                 <text class="bold">{{ c.toName }}</text><text v-if="c.note">
                   · {{ c.note }}</text
@@ -478,13 +637,38 @@ onUnload(() => {
     />
 
     <RoomSettingsSheet
+      id="room-settings-component"
       :visible="settingsVisible"
       :room-id="roomId"
       :can-edit-conversion-rate="room?.ownerOpenId === myOpenId && !isArchived"
       :conversion-rate="room?.conversionRate ?? 1"
       :conversion-rate-locked="room?.conversionRateLocked ?? false"
+      :pot-enabled="room?.potEnabled ?? false"
+      :pot-stake-cent="room?.potStakeCent ?? 1"
+      :can-edit-pot-settings="room?.ownerOpenId === myOpenId && !isArchived"
+      :pot-locked="!!room?.currentPot"
       @close="settingsVisible = false"
+      @pot-change="onPotSettingsChanged"
     />
+
+    <BasePopup :visible="potConfirmVisible" position="center" @close="potConfirmVisible = false">
+      <view class="pot-confirm">
+        <text class="pot-confirm__title">确认领取底池？</text>
+        <text class="pot-confirm__description"
+          >将
+          {{ potScore(room?.currentPot?.totalCent ?? 0) }}
+          分记入你名下。领取后不可撤销，并自动扣除每位在场玩家的底注，开始下一把。</text
+        >
+        <text class="pot-confirm__label">本把赢家</text>
+        <view class="pot-confirm__winner">{{ currentWinnerName }}</view>
+        <view class="pot-confirm__actions"
+          ><view class="pot-confirm__cancel" @tap="potConfirmVisible = false">再想想</view
+          ><view class="pot-confirm__submit" @tap="confirmPotClaim">{{
+            potBusy ? '提交中…' : '确认领取'
+          }}</view></view
+        >
+      </view>
+    </BasePopup>
 
     <BasePopup
       :visible="conversionPromptVisible"
@@ -852,13 +1036,223 @@ onUnload(() => {
   padding-bottom: calc(128rpx + env(safe-area-inset-bottom));
 }
 .ring-card,
-.board-card,
 .claims-card {
   overflow: hidden;
   margin-bottom: 24rpx;
   border-radius: 32rpx;
   background: #fff;
   box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+}
+.pot-card {
+  margin-bottom: 24rpx;
+  padding: 28rpx;
+  border-radius: 32rpx;
+  background: linear-gradient(145deg, #fff, #f8faf9);
+  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+}
+.pot-card__head,
+.pot-card__summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.pot-card__round {
+  padding: 8rpx 14rpx;
+  border-radius: 999rpx;
+  background: #e9f7f0;
+  color: #20875b;
+  font-size: 20rpx;
+}
+.pot-card__summary {
+  align-items: flex-end;
+  margin: 16rpx 4rpx 20rpx;
+}
+.pot-card__label {
+  display: block;
+  color: #8a8f99;
+  font-size: 21rpx;
+}
+.pot-card__total {
+  display: block;
+  color: #173b2d;
+  font-size: 56rpx;
+  font-weight: 800;
+  line-height: 1.15;
+}
+.pot-card__unit {
+  margin-left: 8rpx;
+  color: #52586a;
+  font-size: 26rpx;
+  font-weight: 500;
+}
+.pot-card__stake {
+  color: #8a8f99;
+  text-align: right;
+  font-size: 21rpx;
+  line-height: 1.6;
+}
+.pot-card__stake-value {
+  display: block;
+  color: #1a1d24;
+  font-size: 25rpx;
+}
+.pot-table {
+  height: 360rpx;
+  position: relative;
+  overflow: hidden;
+  border-radius: 42rpx;
+  background-color: #d7b879;
+  box-shadow: 0 12rpx 28rpx rgba(18, 59, 43, 0.16);
+}
+.pot-table__background {
+  position: absolute;
+  top: 12rpx;
+  left: 12rpx;
+  right: 12rpx;
+  bottom: 12rpx;
+  border: 6rpx solid #f1ddae;
+  border-radius: 30rpx;
+  background-color: #126144;
+  overflow: hidden;
+}
+.pot-table__felt {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pot-table__line {
+  position: absolute;
+  top: 30rpx;
+  left: 30rpx;
+  right: 30rpx;
+  bottom: 30rpx;
+  border: 2rpx solid rgba(255, 255, 255, 0.22);
+  border-radius: 50%;
+}
+.pot-table__inner {
+  position: absolute;
+  top: 18rpx;
+  left: 18rpx;
+  right: 18rpx;
+  height: 324rpx;
+  box-sizing: border-box;
+}
+.pot-table__caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 16rpx;
+  text-align: center;
+  color: #e4f5eb;
+  font-size: 20rpx;
+  letter-spacing: 3rpx;
+}
+.pot-card__last {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 22rpx 4rpx 0;
+  color: #52586a;
+  font-size: 24rpx;
+}
+.pot-card__last-avatar {
+  flex-shrink: 0;
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: 50%;
+}
+.pot-card__last-avatar--fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #eaf1fe;
+  color: #2b6de8;
+}
+.pot-card__last-copy {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.pot-card__last-name {
+  color: #1a1d24;
+  font-weight: 700;
+}
+.pot-button {
+  height: 88rpx;
+  margin-top: 22rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999rpx;
+  background: #2b6de8;
+  color: #fff;
+  font-size: 29rpx;
+  font-weight: 700;
+  box-shadow: 0 10rpx 22rpx rgba(43, 109, 232, 0.22);
+}
+.pot-button--busy {
+  opacity: 0.55;
+}
+.pot-card__tip {
+  display: block;
+  margin-top: 14rpx;
+  text-align: center;
+  color: #8a8f99;
+  font-size: 20rpx;
+  line-height: 1.5;
+}
+.pot-confirm {
+  padding: 34rpx 32rpx 26rpx;
+}
+.pot-confirm__title {
+  display: block;
+  text-align: center;
+  color: #1a1d24;
+  font-size: 34rpx;
+  font-weight: 700;
+}
+.pot-confirm__description {
+  display: block;
+  margin: 20rpx 0 24rpx;
+  color: #52586a;
+  text-align: center;
+  font-size: 25rpx;
+  line-height: 1.6;
+}
+.pot-confirm__label {
+  display: block;
+  margin-bottom: 10rpx;
+  color: #8a8f99;
+  font-size: 22rpx;
+}
+.pot-confirm__winner {
+  padding: 22rpx 24rpx;
+  border-radius: 20rpx;
+  background: #f2f3f5;
+  color: #1a1d24;
+  font-size: 28rpx;
+}
+.pot-confirm__actions {
+  display: flex;
+  gap: 18rpx;
+  margin-top: 26rpx;
+}
+.pot-confirm__cancel,
+.pot-confirm__submit {
+  flex: 1;
+  padding: 22rpx;
+  border-radius: 999rpx;
+  text-align: center;
+  font-size: 27rpx;
+  font-weight: 600;
+}
+.pot-confirm__cancel {
+  color: #52586a;
+  background: #f2f3f5;
+}
+.pot-confirm__submit {
+  color: #fff;
+  background: #2b6de8;
 }
 .card-cap {
   display: flex;
@@ -886,19 +1280,6 @@ onUnload(() => {
   font-size: 24rpx;
   color: #8a8f99;
 }
-.board-card :deep(.balance-board__row:last-child) {
-  border-bottom: none;
-}
-.board-card :deep(.balance-board__name) {
-  flex: 1;
-  max-width: none;
-  font-size: 28rpx;
-  color: #1a1d24;
-}
-.board-card :deep(.balance-board__net) {
-  font-size: 32rpx;
-  font-variant-numeric: tabular-nums;
-}
 .claims-card {
   overflow: visible;
   position: relative;
@@ -921,6 +1302,18 @@ onUnload(() => {
   flex: none;
   display: flex;
   align-items: center;
+}
+.claim-pot-icon {
+  width: 56rpx;
+  height: 56rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #e9f7f0;
+  color: #20875b;
+  font-size: 24rpx;
+  font-weight: 700;
 }
 .claim-avatar-wrap {
   position: relative;

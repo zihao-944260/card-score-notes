@@ -8,6 +8,7 @@ import { getPrisma } from '../db/prisma'
 import { computeBalances, minimizeTransfers, validateZeroSum } from '../ledger/cardLedger'
 import { broadcastToRoom } from '../ws/roomChannel'
 import { deleteRoomQrcode } from '../wechat/wxacode'
+import { withRoomTransaction } from '../services/roomTransaction'
 
 export const settleRouter = Router()
 
@@ -59,92 +60,116 @@ settleRouter.get('/:id/settlements', authMiddleware, async (req, res) => {
 settleRouter.post('/:id/settle', authMiddleware, async (req, res) => {
   const openId = getOpenId(req)
   const { id: roomId } = req.params
-  const prisma = getPrisma()
 
   try {
-    const room = await prisma.cardRoom.findUnique({ where: { id: roomId } })
-    if (!room) {
-      res
-        .status(404)
-        .json({ code: 6001, data: null, message: '房间不存在', serverTime: Date.now() })
-      return
-    }
+    const result = await withRoomTransaction(roomId, async (prisma) => {
+      const room = await prisma.cardRoom.findUnique({ where: { id: roomId } })
+      if (!room) {
+        res
+          .status(404)
+          .json({ code: 6001, data: null, message: '房间不存在', serverTime: Date.now() })
+        return
+      }
 
-    // 仅房主可结算（§12 权限矩阵）
-    if (room.ownerOpenId !== openId) {
-      res
-        .status(403)
-        .json({ code: 6004, data: null, message: '仅房主可结算', serverTime: Date.now() })
-      return
-    }
+      // 仅房主可结算（§12 权限矩阵）
+      if (room.ownerOpenId !== openId) {
+        res
+          .status(403)
+          .json({ code: 6004, data: null, message: '仅房主可结算', serverTime: Date.now() })
+        return
+      }
 
-    if (room.status === 'archived') {
-      res
-        .status(400)
-        .json({ code: 6008, data: null, message: '房间已归档', serverTime: Date.now() })
-      return
-    }
+      if (room.status === 'archived') {
+        res
+          .status(400)
+          .json({ code: 6008, data: null, message: '房间已归档', serverTime: Date.now() })
+        return
+      }
 
-    // 拉当前轮次的所有 active 流水
-    const claims = await prisma.cardClaim.findMany({
-      where: { roomId, round: room.round, status: 'active' },
-    })
-
-    // 计算净额
-    const claimsAsLedger: import('../ledger/cardLedger').Claim[] = claims.map((c) => ({
-      fromOpenId: c.fromOpenId,
-      toOpenId: c.toOpenId,
-      amountCent: c.amountCent,
-      status: c.status as 'active' | 'reversed',
-    }))
-    const balances = computeBalances(claimsAsLedger)
-
-    // 零和校验（§2.4 第 3 条）
-    if (!validateZeroSum(balances)) {
-      res.status(500).json({
-        code: 500,
-        data: null,
-        message: '账本净额不为零，拒绝结算',
-        serverTime: Date.now(),
+      const openPot = await prisma.cardPotHand.findFirst({
+        where: { roomId, roomRound: room.round, status: 'open' },
       })
-      return
-    }
+      if (openPot) {
+        // 自动续把后始终存在当前底池；结束时仅退还这把尚未领取的投入。
+        await prisma.cardClaim.updateMany({
+          where: { roomId, potHandId: openPot.id, type: 'pot_in', status: 'active' },
+          data: { status: 'reversed' },
+        })
+        await prisma.cardPotHand.update({
+          where: { id: openPot.id },
+          data: { status: 'cancelled' },
+        })
+      }
 
-    // 贪心最少转账
-    const plan = minimizeTransfers(balances)
+      // 拉当前轮次的所有 active 流水
+      const claims = await prisma.cardClaim.findMany({
+        where: { roomId, round: room.round, status: 'active' },
+      })
 
-    // P1 #2：matrix 与 plan 同源，避免多债权人时被反复累加 |bi| 导致 over-count。
-    // 每笔转账（from 付 to）净额即该笔实付额，与最少转账方案严格一致。
-    const matrix: Array<{ from: string; to: string; netCent: number }> = plan.map((t) => ({
-      from: t.from,
-      to: t.to,
-      netCent: t.amountCent,
-    }))
+      // 计算净额
+      const claimsAsLedger: import('../ledger/cardLedger').Claim[] = claims.map((c) => ({
+        fromOpenId: c.fromOpenId,
+        toOpenId: c.toOpenId,
+        amountCent: c.amountCent,
+        status: c.status as 'active' | 'reversed',
+      }))
+      const allBalances = computeBalances(claimsAsLedger)
 
-    // 落 card_settlements
-    const settlement = await prisma.cardSettlement.create({
-      data: {
-        roomId,
-        round: room.round,
-        creatorOpenId: openId,
-        balances: JSON.stringify(balances),
-        plan: JSON.stringify(plan),
-        matrix: JSON.stringify(matrix),
-        claimCount: claims.length,
-        paidMarks: JSON.stringify([]),
-      },
+      // 零和校验（§2.4 第 3 条）
+      if (!validateZeroSum(allBalances)) {
+        res.status(500).json({
+          code: 500,
+          data: null,
+          message: '账本净额不为零，拒绝结算',
+          serverTime: Date.now(),
+        })
+        return
+      }
+
+      const balances = allBalances.filter((balance) => !balance.openId.startsWith('pot:'))
+
+      if (!validateZeroSum(balances)) throw new Error('底池账本未结清')
+
+      // 贪心最少转账
+      const plan = minimizeTransfers(balances)
+
+      // P1 #2：matrix 与 plan 同源，避免多债权人时被反复累加 |bi| 导致 over-count。
+      // 每笔转账（from 付 to）净额即该笔实付额，与最少转账方案严格一致。
+      const matrix: Array<{ from: string; to: string; netCent: number }> = plan.map((t) => ({
+        from: t.from,
+        to: t.to,
+        netCent: t.amountCent,
+      }))
+
+      // 落 card_settlements
+      const settlement = await prisma.cardSettlement.create({
+        data: {
+          roomId,
+          round: room.round,
+          creatorOpenId: openId,
+          balances: JSON.stringify(balances),
+          plan: JSON.stringify(plan),
+          matrix: JSON.stringify(matrix),
+          claimCount: claims.filter((claim) => claim.type !== 'pot_in').length,
+          paidMarks: JSON.stringify([]),
+        },
+      })
+
+      // 结算 = 终态（需求变更 2026-12-05）：结算即整场结束。
+      // 不再 round+1 开下一局，而是把房间归档为 archived，此后不可再记分 / 进房 / 再次结算。
+      await prisma.cardRoom.update({
+        where: { id: roomId },
+        data: {
+          status: 'archived',
+          archivedAt: new Date(),
+          stateVersion: { increment: 1 },
+        },
+      })
+
+      return { room, settlement, balances, plan, matrix }
     })
-
-    // 结算 = 终态（需求变更 2026-12-05）：结算即整场结束。
-    // 不再 round+1 开下一局，而是把房间归档为 archived，此后不可再记分 / 进房 / 再次结算。
-    await prisma.cardRoom.update({
-      where: { id: roomId },
-      data: {
-        status: 'archived',
-        archivedAt: new Date(),
-        stateVersion: { increment: 1 },
-      },
-    })
+    if (!result) return
+    const { room, settlement, balances, plan, matrix } = result
 
     // 结算后二维码立即失效并删除；房间已归档，之后需要重新生成也不会允许进房。
     try {

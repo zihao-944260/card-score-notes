@@ -7,6 +7,8 @@ import { randomUUID } from 'crypto'
 import { authMiddleware, getOpenId } from '../auth/middleware'
 import { getPrisma } from '../db/prisma'
 import { broadcastToRoom } from '../ws/roomChannel'
+import { withRoomTransaction } from '../services/roomTransaction'
+import { contributeToCurrentPot, PotError } from '../services/pot'
 
 export const debuggerRouter = Router()
 
@@ -58,28 +60,17 @@ debuggerRouter.post('/rooms/:code/fake-users', authMiddleware, async (req, res) 
         .json({ code: 6001, data: null, message: '房间不存在', serverTime: Date.now() })
       return
     }
-    if (room.ownerOpenId !== operatorOpenId) {
-      res
-        .status(403)
-        .json({ code: 6004, data: null, message: '仅房主可注入假用户', serverTime: Date.now() })
-      return
-    }
-    if (room.status === 'archived') {
-      res
-        .status(400)
-        .json({ code: 6008, data: null, message: '房间已归档', serverTime: Date.now() })
-      return
-    }
-
-    const memberCount = await prisma.cardMember.count({ where: { roomId: room.id } })
-    if (memberCount >= room.memberLimit) {
-      res
-        .status(400)
-        .json({ code: 6002, data: null, message: '房间已满员', serverTime: Date.now() })
-      return
-    }
-
-    const member = await prisma.$transaction(async (tx) => {
+    const member = await withRoomTransaction(room.id, async (tx) => {
+      const current = await tx.cardRoom.findUniqueOrThrow({ where: { id: room.id } })
+      if (current.ownerOpenId !== operatorOpenId)
+        throw new PotError('仅房主可注入假用户', 403, 6004)
+      if (current.status !== 'active') throw new PotError('房间已归档', 400, 6008)
+      const memberCount = await tx.cardMember.count({ where: { roomId: room.id, leftAt: null } })
+      if (memberCount >= current.memberLimit) throw new PotError('房间已满员', 400, 6002)
+      const lastSeat = await tx.cardMember.aggregate({
+        where: { roomId: room.id },
+        _max: { seatNo: true },
+      })
       const created = await tx.cardMember.create({
         data: {
           roomId: room.id,
@@ -87,14 +78,15 @@ debuggerRouter.post('/rooms/:code/fake-users', authMiddleware, async (req, res) 
           nickName,
           avatarUrl,
           role: 'fake',
-          seatNo: memberCount + 1,
+          seatNo: (lastSeat._max.seatNo ?? 0) + 1,
         },
       })
+      const contributed = await contributeToCurrentPot(tx, current, created)
       const updatedRoom = await tx.cardRoom.update({
         where: { id: room.id },
         data: { stateVersion: { increment: 1 } },
       })
-      return { created, stateVersion: updatedRoom.stateVersion }
+      return { created, contributed, stateVersion: updatedRoom.stateVersion }
     })
 
     broadcastToRoom(room.id, 'member.joined', {
@@ -104,6 +96,8 @@ debuggerRouter.post('/rooms/:code/fake-users', authMiddleware, async (req, res) 
       seatNo: member.created.seatNo,
       stateVersion: member.stateVersion,
     })
+    if (member.contributed)
+      broadcastToRoom(room.id, 'room.pot.updated', { stateVersion: member.stateVersion })
     res.json({
       code: 0,
       data: {
@@ -117,7 +111,13 @@ debuggerRouter.post('/rooms/:code/fake-users', authMiddleware, async (req, res) 
       },
       serverTime: Date.now(),
     })
-  } catch {
+  } catch (error) {
+    if (error instanceof PotError) {
+      res
+        .status(error.status)
+        .json({ code: error.code, data: null, message: error.message, serverTime: Date.now() })
+      return
+    }
     res
       .status(500)
       .json({ code: 500, data: null, message: '注入假用户失败', serverTime: Date.now() })

@@ -11,25 +11,28 @@ datasource db {
 
 // ─── 房间 ───────────────────────────────────────────────────
 model CardRoom {
-  id           String   @id @default(uuid())
-  code         String   @unique @db.VarChar(4) // 4 位房号
-  ownerOpenId  String
-  title        String   @default("") @db.VarChar(20)
-  unitCent     Int      @default(0) // 0=直接金额
-  conversionRate       Int      @default(1)
-  conversionRateLocked  Boolean  @default(false)
-  status       String   @default("active") @db.VarChar(16) // active / archived
-  round        Int      @default(1)
-  memberLimit  Int      @default(12)
-  version      Int      @default(0) // 乐观锁
-  stateVersion Int      @default(0) // 账本变化+1（WS/对账用）
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-  archivedAt   DateTime?
+  id                   String    @id @default(uuid())
+  code                 String    @unique @db.VarChar(4) // 4 位房号
+  ownerOpenId          String
+  title                String    @default("") @db.VarChar(20)
+  unitCent             Int       @default(0) // 0=直接金额
+  conversionRate       Int       @default(1)
+  conversionRateLocked Boolean   @default(false)
+  potEnabled           Boolean   @default(false)
+  potStakeCent         Int       @default(1)
+  status               String    @default("active") @db.VarChar(16) // active / archived
+  round                Int       @default(1)
+  memberLimit          Int       @default(12)
+  version              Int       @default(0) // 乐观锁
+  stateVersion         Int       @default(0) // 账本变化+1（WS/对账用）
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  archivedAt           DateTime?
 
   members     CardMember[]
   claims      CardClaim[]
   settlements CardSettlement[]
+  potHands    CardPotHand[]
 
   @@index([ownerOpenId, status])
 }
@@ -38,13 +41,13 @@ model CardRoom {
 model CardMember {
   roomId     String
   openId     String
-  nickName   String  @default("") @db.VarChar(30)
-  avatarUrl  String? @db.VarChar(512)
-  role       String  @default("member") @db.VarChar(16) // owner / member
-  seatNo     Int     @default(0)
-  joinedAt   DateTime @default(now())
+  nickName   String    @default("") @db.VarChar(30)
+  avatarUrl  String?   @db.VarChar(512)
+  role       String    @default("member") @db.VarChar(16) // owner / member
+  seatNo     Int       @default(0)
+  joinedAt   DateTime  @default(now())
   leftAt     DateTime?
-  lastSeenAt DateTime @default(now())
+  lastSeenAt DateTime  @default(now())
 
   room CardRoom @relation(fields: [roomId], references: [id])
 
@@ -65,6 +68,7 @@ model CardClaim {
   creatorOpenId String // == fromOpenId（仅本人支出）
   clientToken   String // 幂等唯一
   reversalOf    String? // 可选，仅 UI 展示
+  potHandId     String?
   note          String?  @db.VarChar(30)
   status        String   @default("active") @db.VarChar(16) // active / reversed
   createdAt     DateTime @default(now())
@@ -76,18 +80,38 @@ model CardClaim {
   @@index([roomId, round, seq])
 }
 
+// 每一把底池；参与者与金额在开把时快照，领取后不可撤销。
+model CardPotHand {
+  id             String    @id @default(uuid())
+  roomId         String
+  roomRound      Int
+  handNo         Int
+  stakeCent      Int
+  totalCent      Int
+  participants   Json
+  status         String    @default("open") @db.VarChar(16) // open / claimed / cancelled（结算退回未领取底注）
+  winnerOpenId   String?
+  claimantOpenId String?
+  createdAt      DateTime  @default(now())
+  claimedAt      DateTime?
+  room           CardRoom  @relation(fields: [roomId], references: [id])
+
+  @@unique([roomId, roomRound, handNo])
+  @@index([roomId, roomRound, status])
+}
+
 // ─── 结算 ───────────────────────────────────────────────────
 model CardSettlement {
-  id              String   @id @default(uuid())
-  roomId          String
-  round           Int
-  creatorOpenId   String // 房主
-  balances        Json // { openId, netCent }[]
-  plan            Json // { from, to, amountCent }[] 贪心最少笔
-  matrix          Json // 全两两净额（仅非0）
-  claimCount      Int      @default(0)
-  paidMarks       Json? // 已付勾选
-  createdAt       DateTime @default(now())
+  id            String   @id @default(uuid())
+  roomId        String
+  round         Int
+  creatorOpenId String // 房主
+  balances      Json // { openId, netCent }[]
+  plan          Json // { from, to, amountCent }[] 贪心最少笔
+  matrix        Json // 全两两净额（仅非0）
+  claimCount    Int      @default(0)
+  paidMarks     Json? // 已付勾选
+  createdAt     DateTime @default(now())
 
   room CardRoom @relation(fields: [roomId], references: [id])
 

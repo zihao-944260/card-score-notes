@@ -17,7 +17,7 @@
       "minified": true
     },
     "usingComponents": true,
-    "nativeTags": ["list-item", "grid-item"],
+    "nativeTags": ["list-item", "grid-item", "draggable-sheet"],
     "renderer": "skyline",
     "componentFramework": "glass-easel",
     "lazyCodeLoading": "requiredComponents",
