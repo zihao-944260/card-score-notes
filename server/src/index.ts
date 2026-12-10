@@ -19,6 +19,7 @@ import { potRouter } from './routes/pot'
 import { statsRouter } from './routes/stats'
 import { qrcodeRouter } from './routes/qrcode'
 import { debuggerRouter } from './routes/debugger'
+import { adminRouter } from './admin'
 import { init as initRoomChannel, closeAll as closeAllRoomChannel } from './ws/roomChannel'
 import { disconnectPrisma } from './db/prisma'
 import { scheduleDailyQrcodeCleanup } from './wechat/wxacode'
@@ -26,6 +27,8 @@ import { scheduleDailyQrcodeCleanup } from './wechat/wxacode'
 const PORT = parseInt(process.env.PORT || '3000', 10)
 
 const app = express()
+// 生产走 nginx 反代（docs/spikes/wss-whitelist.md），不信任代理头时后台登录日志只能记到 127.0.0.1
+app.set('trust proxy', 1)
 app.use(cors())
 app.use(express.json())
 app.use('/public', express.static(path.join(process.cwd(), 'public')))
@@ -39,6 +42,8 @@ app.use('/api/rooms', potRouter)
 app.use('/api/rooms', qrcodeRouter)
 app.use('/api/stats', statsRouter)
 app.use('/api/debugger', debuggerRouter)
+// 后台管理系统（docs/后台管理系统技术方案.md §5）：独立密钥 + 独立中间件，与 /api/auth 体系无交集
+app.use('/api/admin', adminRouter)
 
 // 健康检查
 app.get('/api/health', (_req, res) => {

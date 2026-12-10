@@ -1,0 +1,82 @@
+/* 全局样式：只做骨架与共用原子类，页面样式写在各自 scoped 里（技术方案 §6.1） */
+
+:root {
+  --admin-bg: #f5f7fa;
+  --admin-border: #e4e7ed;
+  --admin-muted: #909399;
+  --admin-ink: #303133;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--admin-bg);
+  color: var(--admin-ink);
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial,
+    sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* ID / openId / clientToken 用等宽，便于逐字比对 */
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  letter-spacing: 0.2px;
+}
+
+.muted {
+  color: var(--admin-muted);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* §6.4：净额只统计 active，撤回行必须一眼可辨 */
+.row-reversed {
+  color: var(--admin-muted);
+}
+
+.row-reversed .cell {
+  text-decoration: line-through;
+}
+
+.pos {
+  color: #67c23a;
+}
+
+.neg {
+  color: #f56c6c;
+}
+
+/* Element Plus 微调：表头底色与分页间距 */
+.el-table th.el-table__cell {
+  background: #fafafa;
+  font-weight: 600;
+}
+
+.el-table__row {
+  cursor: default;
+}
+
+.admin-table__pagination {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
