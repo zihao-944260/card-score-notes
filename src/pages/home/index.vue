@@ -42,6 +42,8 @@ const card = useCardStore()
 const codeInput = ref('')
 const busy = ref(false)
 const roomsLoaded = ref(false)
+const refreshing = ref(false)
+let roomsLoadPromise: Promise<void> | null = null
 const joinVisible = ref(false)
 const joinInputFocused = ref(false)
 const keyboardHeight = ref(0)
@@ -208,12 +210,34 @@ function handleShareEntry(query?: Record<string, string | undefined>): void {
 }
 
 async function loadMyRooms(): Promise<void> {
+  if (roomsLoadPromise) return roomsLoadPromise
+  const task = fetchMyRooms()
+  roomsLoadPromise = task
+  try {
+    await task
+  } finally {
+    if (roomsLoadPromise === task) roomsLoadPromise = null
+  }
+}
+
+async function fetchMyRooms(): Promise<void> {
   if (!(await ensureAuth())) return
   try {
     myRooms.value = (await getMyActiveRooms()).items
     roomsLoaded.value = true
   } catch {
     // ignore
+  }
+}
+
+async function refreshRooms(): Promise<void> {
+  if (refreshing.value) return
+  refreshing.value = true
+  try {
+    if (roomsLoadPromise) await roomsLoadPromise
+    await loadMyRooms()
+  } finally {
+    refreshing.value = false
   }
 }
 
@@ -231,7 +255,14 @@ onShow(async () => {
   <view class="home-page" :style="rootStyle">
     <BaseNavbar title="打牌记账" />
 
-    <scroll-view class="home-scroll" scroll-y :show-scrollbar="false">
+    <scroll-view
+      class="home-scroll"
+      scroll-y
+      :show-scrollbar="false"
+      refresher-enabled
+      :refresher-triggered="refreshing"
+      @refresherrefresh="refreshRooms"
+    >
       <view class="home-content">
         <view class="home-fixed">
           <view class="hero">

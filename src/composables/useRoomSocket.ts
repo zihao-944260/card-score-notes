@@ -14,6 +14,7 @@ import { useCardStore } from '@/stores/card'
 import { getRoomState } from '@/api/card'
 import { ErrorCode } from '@/constants/error-code'
 import { logger } from '@/utils/logger'
+import { usesLocalApi } from '@/utils/runtimeEnvironment'
 
 /** 心跳间隔 25s（§6.3） */
 const HEARTBEAT_MS = 25_000
@@ -487,8 +488,7 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
   function getWsBase(): string {
     // 手机预览时 localhost 指向手机本身；需与 REST 地址使用电脑局域网 IP。
     // #ifdef MP-WEIXIN
-    const isDev = process.env.NODE_ENV === 'development'
-    return isDev ? 'ws://192.168.1.17:3000' : 'wss://api.card-score-notes.ccwu.cc'
+    return usesLocalApi() ? 'ws://192.168.1.17:3000' : 'wss://api.card-score-notes.ccwu.cc'
     // #endif
   }
 

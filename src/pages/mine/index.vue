@@ -38,9 +38,22 @@ const roomsPage = ref(0)
 const roomsTotal = ref(0)
 const roomsHasMore = ref(true)
 const roomsLoading = ref(false)
+const refreshing = ref(false)
+let loadPromise: Promise<void> | null = null
 
 async function loadRooms(reset = true): Promise<void> {
-  if (roomsLoading.value || (!reset && !roomsHasMore.value)) return
+  if (loadPromise) return loadPromise
+  if (!reset && !roomsHasMore.value) return
+  const task = fetchRooms(reset)
+  loadPromise = task
+  try {
+    await task
+  } finally {
+    if (loadPromise === task) loadPromise = null
+  }
+}
+
+async function fetchRooms(reset: boolean): Promise<void> {
   if (!(await ensureAuth())) return
   const profile = readLocalProfile(card.authOpenId)
   displayName.value = profile.nickName
@@ -58,6 +71,17 @@ async function loadRooms(reset = true): Promise<void> {
     // ignore
   } finally {
     roomsLoading.value = false
+  }
+}
+
+async function refreshRooms(): Promise<void> {
+  if (refreshing.value) return
+  refreshing.value = true
+  try {
+    if (loadPromise) await loadPromise
+    await loadRooms(true)
+  } finally {
+    refreshing.value = false
   }
 }
 
@@ -98,6 +122,9 @@ onShow(async () => {
       scroll-y
       :show-scrollbar="false"
       lower-threshold="120"
+      refresher-enabled
+      :refresher-triggered="refreshing"
+      @refresherrefresh="refreshRooms"
       @scrolltolower="loadRooms(false)"
     >
       <view class="mine-content">

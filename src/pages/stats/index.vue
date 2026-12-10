@@ -20,6 +20,8 @@ const { topInset } = useSafeInset()
 const rootStyle = computed(() => `${vars.value}; padding-top: calc(${topInset.value} + 44px);`)
 const tabbar = useTabBarStore()
 const loading = ref(false)
+const refreshing = ref(false)
+let loadPromise: Promise<void> | null = null
 const hasMore = ref(true)
 const page = ref(0)
 const totalRecords = ref(0)
@@ -30,7 +32,18 @@ const totalNetLabel = ref('¥0')
 const rooms = ref<import('@/api/card').MyStatsRes['rooms']>([])
 
 async function load(reset = true): Promise<void> {
-  if (loading.value || (!reset && !hasMore.value)) return
+  if (loadPromise) return loadPromise
+  if (!reset && !hasMore.value) return
+  const task = fetchStats(reset)
+  loadPromise = task
+  try {
+    await task
+  } finally {
+    if (loadPromise === task) loadPromise = null
+  }
+}
+
+async function fetchStats(reset: boolean): Promise<void> {
   if (!(await ensureAuth())) return
   loading.value = true
   try {
@@ -51,6 +64,17 @@ async function load(reset = true): Promise<void> {
     // toast 已处理
   } finally {
     loading.value = false
+  }
+}
+
+async function refreshStats(): Promise<void> {
+  if (refreshing.value) return
+  refreshing.value = true
+  try {
+    if (loadPromise) await loadPromise
+    await load(true)
+  } finally {
+    refreshing.value = false
   }
 }
 
@@ -109,6 +133,9 @@ onShow(() => {
         scroll-y
         :show-scrollbar="false"
         lower-threshold="100"
+        refresher-enabled
+        :refresher-triggered="refreshing"
+        @refresherrefresh="refreshStats"
         @scrolltolower="load(false)"
       >
         <view class="games-list">

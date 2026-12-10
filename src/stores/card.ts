@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { createSettlementIntroGate } from '@/utils/settlementIntro'
+import { usesLocalApi } from '@/utils/runtimeEnvironment'
 
 export interface RoomState {
   roomId: string
@@ -128,15 +129,36 @@ export const useCardStore = defineStore('card', () => {
   }
 
   function setToken(token: string): void {
+    if (!token) {
+      clearAuth()
+      return
+    }
     authToken.value = token
     uni.setStorageSync('card_token', token)
+    uni.setStorageSync('card_api_target', usesLocalApi() ? 'local' : 'online')
   }
 
   function getToken(): string {
+    const expectedTarget = usesLocalApi() ? 'local' : 'online'
+    if (uni.getStorageSync('card_api_target') !== expectedTarget) {
+      clearAuth()
+      return ''
+    }
     if (!authToken.value) {
       authToken.value = uni.getStorageSync('card_token') || ''
     }
     return authToken.value
+  }
+
+  function clearAuth(): void {
+    authToken.value = ''
+    authOpenId.value = ''
+    currentRoom.value = null
+    settlement.value = null
+    lastKnownVersion.value = 0
+    uni.removeStorageSync('card_token')
+    uni.removeStorageSync('card_openid')
+    uni.removeStorageSync('card_api_target')
   }
 
   /** 重置未读转送（进房时清） */
