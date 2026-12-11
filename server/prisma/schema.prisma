@@ -118,3 +118,32 @@ model CardSettlement {
   @@unique([roomId, round])
   @@index([roomId])
 }
+
+model Feedback {
+  id            String    @id @default(uuid())
+  openId        String
+  clientToken   String    @db.VarChar(64)
+  title         String?   @db.VarChar(80)
+  category      String?   @db.VarChar(16)
+  images        FeedbackImage[]
+  content       String    @db.Text
+  createdAt     DateTime  @default(now())
+  minuteBucket  Int
+  nextAttemptAt DateTime  @default(now())
+  attempts      Int       @default(0)
+  notifiedAt    DateTime?
+
+  @@unique([openId, clientToken])
+  @@unique([openId, minuteBucket])
+  @@index([notifiedAt, nextAttemptAt])
+}
+
+model FeedbackImage {
+  feedbackId String
+  position   Int
+  format     String @db.VarChar(8)
+  data       Bytes  @db.MediumBlob
+  feedback   Feedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+
+  @@id([feedbackId, position])
+}

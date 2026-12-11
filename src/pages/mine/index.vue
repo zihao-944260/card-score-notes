@@ -99,8 +99,8 @@ function openRoom(room: (typeof myRooms.value)[number]): void {
   uni.navigateTo({ url })
 }
 
-function showNotReady(): void {
-  uni.showToast({ title: '暂未开通', icon: 'none' })
+function openFeedback(): void {
+  uni.navigateTo({ url: '/pages/feedback/index' })
 }
 
 function openAbout(): void {
@@ -164,7 +164,7 @@ onShow(async () => {
             ><text class="settings-value">提醒 · 语音 · 震动</text
             ><BaseIcon class="chevron" name="chevron-right" tone="muted"
           /></view>
-          <view class="settings-row" @tap="showNotReady"
+          <view class="settings-row" @tap="openFeedback"
             ><view class="settings-icon green"><BaseIcon name="feedback" tone="green" /></view
             ><text class="settings-label">意见反馈</text><text class="settings-value"></text
             ><BaseIcon class="chevron" name="chevron-right" tone="muted"

@@ -20,6 +20,8 @@ const claims_1 = require("./routes/claims");
 const settle_1 = require("./routes/settle");
 const stats_1 = require("./routes/stats");
 const qrcode_1 = require("./routes/qrcode");
+const feedback_1 = require("./routes/feedback");
+const mail_1 = require("./feedback/mail");
 const debugger_1 = require("./routes/debugger");
 const roomChannel_1 = require("./ws/roomChannel");
 const prisma_1 = require("./db/prisma");
@@ -27,6 +29,7 @@ const wxacode_1 = require("./wechat/wxacode");
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const app = (0, express_1.default)();
 app.use((0, cors_1.default)());
+app.use('/api/feedback', feedback_1.feedbackRouter);
 app.use(express_1.default.json());
 app.use('/public', express_1.default.static(path_1.default.join(process.cwd(), 'public')));
 // REST 路由（§6.2）
@@ -50,12 +53,14 @@ const server = http_1.default.createServer(app);
 const wss = new ws_1.WebSocketServer({ server, path: '/ws' });
 (0, roomChannel_1.init)(wss);
 (0, wxacode_1.scheduleDailyQrcodeCleanup)();
+const stopFeedbackMail = (0, mail_1.startFeedbackMail)();
 server.listen(PORT, () => {
     console.log(`[card-score-notes] listening on :${PORT}`);
 });
 // 优雅停机（SIGTERM/SIGINT）
 function shutdown(signal) {
     console.log(`[card-score-notes] ${signal} received, shutting down...`);
+    stopFeedbackMail();
     (0, roomChannel_1.closeAll)();
     server.close(() => {
         void (0, prisma_1.disconnectPrisma)().finally(() => {

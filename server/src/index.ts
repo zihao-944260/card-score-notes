@@ -18,6 +18,8 @@ import { settleRouter } from './routes/settle'
 import { potRouter } from './routes/pot'
 import { statsRouter } from './routes/stats'
 import { qrcodeRouter } from './routes/qrcode'
+import { feedbackRouter } from './routes/feedback'
+import { startFeedbackMail } from './feedback/mail'
 import { debuggerRouter } from './routes/debugger'
 import { init as initRoomChannel, closeAll as closeAllRoomChannel } from './ws/roomChannel'
 import { disconnectPrisma } from './db/prisma'
@@ -27,6 +29,7 @@ const PORT = parseInt(process.env.PORT || '3000', 10)
 
 const app = express()
 app.use(cors())
+app.use('/api/feedback', feedbackRouter)
 app.use(express.json())
 app.use('/public', express.static(path.join(process.cwd(), 'public')))
 
@@ -56,6 +59,7 @@ const server = http.createServer(app)
 const wss = new WebSocketServer({ server, path: '/ws' })
 initRoomChannel(wss)
 scheduleDailyQrcodeCleanup()
+const stopFeedbackMail = startFeedbackMail()
 
 server.listen(PORT, () => {
   console.log(`[card-score-notes] listening on :${PORT}`)
@@ -64,6 +68,7 @@ server.listen(PORT, () => {
 // 优雅停机（SIGTERM/SIGINT）
 function shutdown(signal: string): void {
   console.log(`[card-score-notes] ${signal} received, shutting down...`)
+  stopFeedbackMail()
   closeAllRoomChannel()
   server.close(() => {
     void disconnectPrisma().finally(() => {
