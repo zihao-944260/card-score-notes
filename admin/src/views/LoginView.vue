@@ -3,12 +3,16 @@
  * 登录页（技术方案 §6.4）
  * 失败原因直接展示服务端 message：7001 用户名或密码错误 / 7002 锁定 / 503 未配置密钥，
  * 这几种情况运营需要区分对待，不能统一糊成"登录失败"。
+ *
+ * 背景用参考实现 AsciiSharks（字符鲨鱼与鱼群海洋，纯 Canvas、内嵌字体、无远程资源），
+ * 原样引用 ./components/AsciiSharks/AsciiSharks.vue，仅关掉输入组作为纯背景。
  */
-import { reactive, ref } from 'vue'
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, type FormInstance } from 'element-plus'
 import { ApiError } from '@/api/http'
 import { useAdminStore } from '@/stores/admin'
+import AsciiSharks from '@/components/AsciiSharks/AsciiSharks.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -17,6 +21,14 @@ const store = useAdminStore()
 const formRef = ref<FormInstance>()
 const submitting = ref(false)
 const form = reactive({ username: '', password: '' })
+
+// 海洋背景铺满整个登录页视口
+const oceanHeight = ref(typeof window !== 'undefined' ? window.innerHeight : 880)
+function syncOceanHeight() {
+  oceanHeight.value = window.innerHeight
+}
+onMounted(() => window.addEventListener('resize', syncOceanHeight))
+onBeforeUnmount(() => window.removeEventListener('resize', syncOceanHeight))
 
 async function submit() {
   const valid = await formRef.value?.validate().catch(() => false)
@@ -38,6 +50,10 @@ async function submit() {
 
 <template>
   <div class="login">
+    <div class="login__ocean">
+      <AsciiSharks :options="{ theme: 'light', showComposer: false, height: oceanHeight }" />
+    </div>
+
     <div class="login__panel">
       <h1 class="login__title">打牌记账 · 后台管理</h1>
       <p class="login__sub">查看用户、房间与流水数据（只读）</p>
@@ -85,25 +101,41 @@ async function submit() {
 
 <style scoped>
 .login {
+  position: relative;
+  min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 100%;
-  background: linear-gradient(180deg, #f6f8fb, #eef1f6);
+  overflow: hidden;
+  background: #fff;
+}
+
+/* 海洋背景铺满整页，登录卡浮在其上 */
+.login__ocean {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
 }
 
 .login__panel {
-  width: 380px;
+  position: relative;
+  z-index: 1;
+  width: 400px;
+  max-width: calc(100% - 48px);
   padding: 32px 28px 24px;
-  background: #fff;
+  background: rgba(237, 238, 232, 0.72);
   border: 1px solid var(--admin-border);
-  border-radius: 12px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.06);
+  border-radius: 14px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 14px 44px rgba(19, 22, 18, 0.12);
 }
 
 .login__title {
   margin: 0;
   font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.5px;
 }
 
 .login__sub {
