@@ -9,7 +9,6 @@ import 'element-plus/theme-chalk/dark/css-vars.css'
 import App from './App.vue'
 import GlassButton from './components/GlassButton.vue'
 import GlassInput from './components/GlassInput.vue'
-import GlassSelect from './components/GlassSelect.vue'
 import { router } from './router'
 import { setAuthTokenGetter, setUnauthorizedHandler } from './api/http'
 import { useAdminStore } from './stores/admin'
@@ -24,7 +23,6 @@ useThemeStore()
 app.use(ElementPlus, { locale: zhCn })
 app.component('GlassButton', GlassButton)
 app.component('GlassInput', GlassInput)
-app.component('GlassSelect', GlassSelect)
 for (const [name, component] of Object.entries(ElementPlusIcons)) {
   app.component(name, component)
 }

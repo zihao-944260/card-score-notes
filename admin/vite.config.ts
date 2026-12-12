@@ -12,6 +12,7 @@ export default defineConfig(({ mode }) => {
   const target = env.VITE_DEV_PROXY_TARGET || 'http://127.0.0.1:3000'
   return {
     plugins: [vue()],
+    esbuild: { jsx: 'automatic' },
     resolve: {
       alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
     },

@@ -7,9 +7,6 @@ export function useGlassControl(
   selector?: string,
   options: {
     filled?: () => boolean
-    menu?: () => HTMLElement | null
-    expanded?: () => boolean
-    instant?: () => boolean
   } = {},
 ) {
   const element = ref<{ $el?: HTMLElement } | HTMLElement | null>(null)

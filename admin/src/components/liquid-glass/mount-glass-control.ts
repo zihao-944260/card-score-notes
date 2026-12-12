@@ -4,7 +4,6 @@
 import { drawAround, drawDom } from './dom-snapshot'
 import {
   DESIGN_HEIGHT,
-  GOOEY,
   SPRINGS,
   getGlassEngine,
   stepSpring,
@@ -14,16 +13,13 @@ import {
   type Spring,
 } from './engine'
 
-export type ControlKind = 'button' | 'input' | 'select'
+export type ControlKind = 'button' | 'input'
 export function mountGlassControl(
   host: HTMLElement,
   canvas: HTMLCanvasElement,
   kind: ControlKind,
   options: {
     filled?: () => boolean
-    menu?: () => HTMLElement | null
-    expanded?: () => boolean
-    instant?: () => boolean
   } = {},
 ) {
   const engine = getGlassEngine()
@@ -39,11 +35,6 @@ export function mountGlassControl(
   const press: Spring = { x: 0, v: 0 }
   const scale: Spring = { x: 1, v: 0 }
   const drop: Spring = { x: 0, v: 0 }
-  const popup: Spring = { x: 0, v: 0 }
-  const bridge: Spring = { x: 0, v: 0 }
-  const recoil: Spring = { x: 0, v: 0 }
-  let wasJoined = false
-  let snapped = false
   let hovered = false
   let pressed = false
   let visible = true
@@ -83,34 +74,15 @@ export function mountGlassControl(
     ctx,
     visible: true,
     dirty: true,
-    button: isButton || kind === 'select',
-    pull: isButton || kind === 'select',
+    button: isButton,
+    pull: isButton,
     grow: 1,
     step: (dt, reduced) => {
-      const expanded = !!options.expanded?.()
       const out = !!options.filled?.()
-      const revealItems = () => {
-        if (kind !== 'select') return
-        const menu = options.menu?.()
-        const count = menu?.querySelectorAll('[role="option"]').length ?? 0
-        const reveal = expanded
-          ? Math.max(0, popup.x - GOOEY.itemsAt) * (1 / Math.max(0.001, 1 - GOOEY.itemsAt))
-          : 0
-        menu?.style.setProperty(
-          '--glass-items',
-          String(reveal * (count * GOOEY.itemsGap + GOOEY.itemsFade)),
-        )
-        menu?.style.setProperty('--glass-gap', String(GOOEY.itemsGap))
-        menu?.style.setProperty('--glass-fade', String(GOOEY.itemsFade))
-      }
-      if (reduced || options.instant?.()) {
+      if (reduced) {
         hoverX.x = hoverY.x = press.x = drop.x = 0
-        popup.x = expanded ? 1 : 0
-        bridge.x = 0
-        recoil.x = 0
         scale.x = 1
         view.grow = 1
-        revealItems()
         return false
       }
       const moving = [
@@ -124,35 +96,11 @@ export function mountGlassControl(
           dt,
         ),
         stepSpring(drop, out ? 1 : 0, out ? SPRINGS.dropletOut : SPRINGS.dropletIn, dt),
-        stepSpring(
-          popup,
-          expanded ? 1 : 0,
-          expanded
-            ? { omega: GOOEY.openSpeed, zeta: GOOEY.openDamping }
-            : { omega: GOOEY.closeSpeed, zeta: 0.7 },
-          dt,
-        ),
-        stepSpring(
-          bridge,
-          expanded && popup.x < GOOEY.detachAt ? 1 : expanded ? 0 : popup.x > 0.004 ? 1 : 0,
-          expanded && popup.x >= GOOEY.detachAt
-            ? { omega: GOOEY.snapSpeed, zeta: 1 }
-            : { omega: 28, zeta: 1 },
-          dt,
-        ),
-        stepSpring(
-          recoil,
-          0,
-          { omega: GOOEY.recoilSpeed / Math.sqrt(GOOEY.weight), zeta: 0.999 },
-          dt,
-        ),
       ].some(Boolean)
-      revealItems()
       view.grow = scale.x
       return moving
     },
     lens: (): GlassLens | null => {
-      const expanded = !!options.expanded?.()
       const w = host.offsetWidth
       const h = host.offsetHeight
       if (w < 2 || h < 2) return null
@@ -167,12 +115,8 @@ export function mountGlassControl(
       const out = isInput ? Math.max(0, Math.min(1.06, drop.x)) : 0
       const pull = h * 1.25 * out
       const hy = h / 2 + grow * hoverY.x
-      const menu = options.menu?.()
-      const menuRect = menu?.getBoundingClientRect()
-      const menuHeight = menuRect?.height ?? 0
-      const menuGap = menuRect ? Math.max(0, menuRect.top - rect.bottom) : 10
-      const bottom = isInput ? 140 : Math.max(56, menuHeight + menuGap + pad)
-      const body: GlassLens = {
+      const bottom = isInput ? 140 : 56
+      return {
         left: -pad - host.clientLeft,
         top: -pad - host.clientTop,
         width: w + pad * 2 + (isInput ? h * 0.3 : 0),
@@ -290,46 +234,6 @@ export function mountGlassControl(
         screenY: rect.top + rect.height / 2,
         scale: rect.width / w,
       }
-      if (menuRect && popup.x > 0.001) {
-        const t = Math.max(0, Math.min(1, popup.x))
-        const smooth = (v: number) => {
-          const q = Math.max(0, Math.min(1, v))
-          return q * q * (3 - 2 * q)
-        }
-        const edge = h
-        const panelNear = menuRect.top - rect.top
-        const panelFar = menuRect.bottom - rect.top
-        const near = edge - 6 + (panelNear - GOOEY.neckPull * bridge.x - edge + 6) * smooth(t / 0.3)
-        const far = edge - 1 + (panelFar - edge + 1) * popup.x
-        const blobHy = Math.max((far - near) / 2, 0.5)
-        const joined =
-          GOOEY.neckSoftness * bridge.x * smooth((far - edge) / 90) > 2 * Math.max(near - h, 0)
-        if (wasJoined && !joined && expanded && !snapped) {
-          snapped = true
-          recoil.v += GOOEY.kick / GOOEY.weight
-        }
-        if (!expanded) snapped = false
-        wasJoined = joined
-        body.blob = {
-          x: (menuRect.left - rect.left + menuRect.width / 2 - w / 2) * t,
-          y: (near + far) / 2 - h / 2 + recoil.x * GOOEY.panelJolt,
-          hx: w * 0.3 + (menuRect.width / 2 - w * 0.3) * t,
-          hy: blobHy,
-          r: Math.min(24 * (1 + 0.8 * bridge.x), blobHy),
-          k: Math.max(0.05, GOOEY.neckSoftness * bridge.x * smooth((far - edge) / 90)),
-          neck: { x: 0, w: Math.max(w * (0.2 + 0.4 * Math.min(1, bridge.x)), h * GOOEY.smallNeck) },
-          material: {
-            frost: 0.6,
-            blur: 10.25,
-            saturation: 1.5,
-            bendCurve: 12,
-            bendDepth: 0.7,
-            borderAlpha: dark ? 0.79 : 0.08,
-            borderWidth: 0.3,
-          },
-        }
-      }
-      return body
     },
     drawn: () => {
       host.dataset.glassReady = ''
