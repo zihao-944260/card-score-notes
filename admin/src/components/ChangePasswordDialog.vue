@@ -96,7 +96,7 @@ async function submit() {
 <style scoped>
 .tip {
   margin: 0;
-  color: var(--admin-muted);
+  color: var(--shell-muted);
   font-size: 12px;
 }
 </style>

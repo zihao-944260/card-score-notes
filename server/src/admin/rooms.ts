@@ -145,11 +145,20 @@ adminRoomsRouter.get('/rooms', async (req: Request, res: Response) => {
 
     const roomIds = rows.map((row) => row.id)
     const ownerIds = Array.from(new Set(rows.map((row) => row.ownerOpenId)))
-    const [memberCounts, claimCounts, ownerNicks] = await Promise.all([
+    const [memberCounts, claimCounts, ownerNicks, roomOwnerMembers] = await Promise.all([
       countByRoomIds(prisma, 'CardMember', roomIds),
       countByRoomIds(prisma, 'CardClaim', roomIds),
       nickNamesByOpenIds(prisma, ownerIds),
+      prisma.cardMember.findMany({
+        where: { roomId: { in: roomIds }, openId: { in: ownerIds } },
+        select: { roomId: true, openId: true, nickName: true },
+      }),
     ])
+    const roomOwnerNicks = new Map(
+      roomOwnerMembers
+        .filter((member) => member.nickName)
+        .map((member) => [`${member.roomId}:${member.openId}`, member.nickName]),
+    )
 
     adminOk(res, {
       list: rows.map((row) =>
@@ -157,7 +166,7 @@ adminRoomsRouter.get('/rooms', async (req: Request, res: Response) => {
           row,
           memberCounts[row.id] ?? 0,
           claimCounts[row.id] ?? 0,
-          ownerNicks[row.ownerOpenId] ?? '',
+          roomOwnerNicks.get(`${row.id}:${row.ownerOpenId}`) || ownerNicks[row.ownerOpenId] || '',
         ),
       ),
       total,
@@ -204,9 +213,15 @@ adminRoomsRouter.get('/rooms/:id', async (req: Request, res: Response) => {
       room.ownerOpenId,
       ...members.map((member) => member.openId),
       ...balances.map((entry) => entry.openId),
+      ...potHands.map((hand) => hand.claimantOpenId).filter((id): id is string => Boolean(id)),
+      ...planEntries.map((entry) => entry.from),
       ...planEntries.map((entry) => entry.to),
     ])
     const nick = await nickNamesByOpenIds(prisma, Array.from(people))
+    // 房间详情以这间房的成员资料为准；跨房间取到的最近昵称可能与本房记录不同。
+    for (const member of members) {
+      if (member.nickName) nick[member.openId] = member.nickName
+    }
 
     const roomRow = mapRoom(room, memberCount, claimCount, nick[room.ownerOpenId] ?? '')
     const memberRows: AdminRoomMemberRow[] = members.map((member) => ({
@@ -229,6 +244,7 @@ adminRoomsRouter.get('/rooms/:id', async (req: Request, res: Response) => {
       status: hand.status === 'claimed' || hand.status === 'cancelled' ? hand.status : 'open',
       participantCount: Array.isArray(hand.participants) ? hand.participants.length : 0,
       claimantOpenId: hand.claimantOpenId,
+      claimantNickName: hand.claimantOpenId ? (nick[hand.claimantOpenId] ?? '') : '',
       createdAt: toIso(hand.createdAt) ?? '',
       claimedAt: toIso(hand.claimedAt),
     }))
@@ -248,7 +264,8 @@ adminRoomsRouter.get('/rooms/:id', async (req: Request, res: Response) => {
         plan: planEntries.map((entry) => ({
           from: entry.from,
           to: entry.to,
-          nickName: nick[entry.to] ?? '',
+          fromNickName: nick[entry.from] ?? '',
+          toNickName: nick[entry.to] ?? '',
           amountCent: entry.amountCent,
         })),
       }
@@ -321,6 +338,11 @@ adminRoomsRouter.get('/rooms/:id/claims', async (req: Request, res: Response) =>
     })
     const nick: Record<string, string> = {}
     for (const row of nickRows) if (!(row.openId in nick)) nick[row.openId] = row.nickName
+    const roomNickRows = await prisma.cardMember.findMany({
+      where: { roomId: id, openId: { in: people } },
+      select: { openId: true, nickName: true },
+    })
+    for (const row of roomNickRows) if (row.nickName) nick[row.openId] = row.nickName
 
     const list: AdminClaimRow[] = rows.map((row) => ({
       id: row.id,

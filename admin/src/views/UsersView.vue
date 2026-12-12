@@ -11,7 +11,7 @@ import SearchForm, { type SearchField } from '@/components/SearchForm/index.vue'
 import AdminTable from '@/components/AdminTable/index.vue'
 import type { TableColumn } from '@/components/AdminTable/types'
 import { adminApi } from '@/api/admin'
-import { DASH, shortenId } from '@/utils/format'
+import { DASH } from '@/utils/format'
 import type { AdminUserRow } from '@/types/admin-api'
 
 const router = useRouter()
@@ -46,7 +46,7 @@ const fields: SearchField[] = [
 
 const columns = computed<TableColumn<AdminUserRow>[]>(() => [
   { prop: 'nickName', label: '昵称', slot: 'nick', minWidth: 180 },
-  { prop: 'openId', label: 'openId', slot: 'openId', minWidth: 200 },
+  { prop: 'openId', label: 'openId', slot: 'openId', minWidth: 270 },
   { prop: 'roomCount', label: '参与房间', width: 100, align: 'right', sortable: 'custom' },
   { prop: 'ownedRoomCount', label: '房主房间', width: 100, align: 'right' },
   { prop: 'firstSeenAt', label: '首次出现', width: 160, sortable: 'custom' },
@@ -112,8 +112,8 @@ function onSearch(payload: Record<string, unknown>) {
         </div>
       </template>
       <template #column-openId="{ row }">
-        <span class="mono" title="点击复制" @click.stop="copyOpenId(row.openId)">
-          {{ shortenId(row.openId, 12) }}
+        <span class="mono open-id" title="点击复制 openId" @click.stop="copyOpenId(row.openId)">
+          {{ row.openId }}
         </span>
       </template>
       <template #column-flag="{ row }">
@@ -133,5 +133,8 @@ function onSearch(payload: Record<string, unknown>) {
 
 .mono {
   cursor: pointer;
+}
+.open-id {
+  overflow-wrap: anywhere;
 }
 </style>

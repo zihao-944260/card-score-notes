@@ -126,6 +126,8 @@ function onSearch(payload: Record<string, unknown>) {
   display: flex;
   flex-direction: column;
   line-height: 1.4;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .lock {

@@ -30,6 +30,22 @@ const loading = ref(true)
 const error = ref<string | null>(null)
 const claimFilters = ref<Record<string, unknown>>({ type: '', status: '' })
 
+// 旧版房间详情接口尚未返回转账双方及领取人昵称时，复用同一响应里的结算净额和成员资料。
+const roomNickNames = computed(() => {
+  const names: Record<string, string> = {}
+  for (const member of detail.value?.members ?? []) {
+    if (member.nickName) names[member.openId] = member.nickName
+  }
+  for (const balance of detail.value?.settlement?.balances ?? []) {
+    if (balance.nickName && !names[balance.openId]) names[balance.openId] = balance.nickName
+  }
+  return names
+})
+
+function personName(openId: string, supplied?: string): string {
+  return roomNickNames.value[openId] || supplied || DASH
+}
+
 async function load() {
   loading.value = true
   error.value = null
@@ -47,7 +63,8 @@ void load()
 const claimColumns = computed<TableColumn<AdminClaimRow>[]>(() => [
   { prop: 'seq', label: '序号', width: 80, align: 'right', sortable: 'custom' },
   { prop: 'type', label: '类型', width: 110, formatter: (row) => claimTypeLabel(row.type) },
-  { prop: 'fromNickName', label: '支出方', slot: 'party', minWidth: 170 },
+  { prop: 'fromNickName', label: '支出方', slot: 'from', minWidth: 220 },
+  { prop: 'toNickName', label: '收取方', slot: 'to', minWidth: 220 },
   { prop: 'amountCent', label: '积分', width: 100, align: 'right', sortable: 'custom' },
   { prop: 'status', label: '状态', width: 100, tagMap: CLAIM_STATUS_TAG },
   { prop: 'note', label: '备注', minWidth: 120 },
@@ -111,8 +128,8 @@ async function copy(text: string, label: string) {
           </el-tag>
         </el-descriptions-item>
         <el-descriptions-item label="房主">
-          {{ detail.room.ownerNickName || DASH }}
-          <span class="mono muted">{{ shortenId(detail.room.ownerOpenId, 10) }}</span>
+          {{ personName(detail.room.ownerOpenId, detail.room.ownerNickName) }}
+          <span class="mono muted open-id">{{ detail.room.ownerOpenId }}</span>
         </el-descriptions-item>
         <el-descriptions-item label="成员 / 流水">
           {{ detail.room.memberCount }} / {{ detail.room.claimCount }}
@@ -143,11 +160,14 @@ async function copy(text: string, label: string) {
       <el-table :data="detail.members" size="small" border>
         <el-table-column prop="seatNo" label="座位" width="70" align="center" />
         <el-table-column prop="nickName" label="昵称" min-width="140" />
-        <el-table-column label="openId" min-width="180">
+        <el-table-column label="openId" min-width="270">
           <template #default="{ row }">
-            <span class="mono" @click="copy(row.openId, 'openId ')">{{
-              shortenId(row.openId, 12)
-            }}</span>
+            <span
+              class="mono open-id copyable"
+              title="点击复制 openId"
+              @click="copy(row.openId, 'openId ')"
+              >{{ row.openId }}</span
+            >
           </template>
         </el-table-column>
         <el-table-column label="角色" width="90">
@@ -204,10 +224,17 @@ async function copy(text: string, label: string) {
         :row-class="claimRowClass"
         empty-text="这间房还没有流水"
       >
-        <template #column-party="{ row }">
-          <span>{{ row.fromNickName || DASH }}</span>
-          <span class="muted"> → </span>
-          <span>{{ row.toNickName || DASH }}</span>
+        <template #column-from="{ row }">
+          <div class="identity">
+            <span>{{ row.fromNickName || DASH }}</span>
+            <span class="mono muted">{{ row.fromOpenId }}</span>
+          </div>
+        </template>
+        <template #column-to="{ row }">
+          <div class="identity">
+            <span>{{ row.toNickName || DASH }}</span>
+            <span class="mono muted">{{ row.toOpenId }}</span>
+          </div>
         </template>
         <template #column-token="{ row }">
           <span class="mono" title="点击复制幂等键" @click="copy(row.clientToken, '幂等键 ')">
@@ -223,7 +250,14 @@ async function copy(text: string, label: string) {
           <div class="settle__col">
             <p class="settle__title">净额（{{ detail.settlement.claimCount }} 笔流水参与）</p>
             <el-table :data="detail.settlement.balances" size="small" border>
-              <el-table-column prop="nickName" label="成员" min-width="120" />
+              <el-table-column label="成员" min-width="220">
+                <template #default="{ row }">
+                  <div class="identity">
+                    <span>{{ personName(row.openId, row.nickName) }}</span>
+                    <span class="mono muted">{{ row.openId }}</span>
+                  </div>
+                </template>
+              </el-table-column>
               <el-table-column label="净额" width="110" align="right">
                 <template #default="{ row }">
                   <span :class="row.netCent > 0 ? 'pos' : row.netCent < 0 ? 'neg' : ''">
@@ -241,9 +275,19 @@ async function copy(text: string, label: string) {
               border
               empty-text="全员净额为 0，无需转账"
             >
-              <el-table-column label="付款 → 收款" min-width="160">
+              <el-table-column label="付款 → 收款" min-width="290">
                 <template #default="{ row }">
-                  {{ row.from }} → <span class="muted">{{ row.nickName || row.to }}</span>
+                  <div class="transfer">
+                    <div class="identity">
+                      <span>{{ personName(row.from, row.fromNickName) }}</span>
+                      <span class="mono muted">{{ row.from }}</span>
+                    </div>
+                    <span class="muted">→</span>
+                    <div class="identity">
+                      <span>{{ personName(row.to, row.toNickName) }}</span>
+                      <span class="mono muted">{{ row.to }}</span>
+                    </div>
+                  </div>
                 </template>
               </el-table-column>
               <el-table-column prop="amountCent" label="金额" width="110" align="right" />
@@ -267,11 +311,13 @@ async function copy(text: string, label: string) {
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="领取人" min-width="140">
+          <el-table-column label="领取人" min-width="220">
             <template #default="{ row }">
-              <span class="mono">{{
-                row.claimantOpenId ? shortenId(row.claimantOpenId, 10) : DASH
-              }}</span>
+              <div v-if="row.claimantOpenId" class="identity">
+                <span>{{ personName(row.claimantOpenId, row.claimantNickName) }}</span>
+                <span class="mono muted">{{ row.claimantOpenId }}</span>
+              </div>
+              <span v-else>{{ DASH }}</span>
             </template>
           </el-table-column>
           <el-table-column label="开把 / 领取" width="300">
@@ -290,17 +336,37 @@ async function copy(text: string, label: string) {
   margin-bottom: 8px;
 }
 
+.base :deep(.el-descriptions__cell) {
+  padding: 13px 12px;
+}
+.identity {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.45;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.open-id {
+  overflow-wrap: anywhere;
+}
+.copyable {
+  cursor: pointer;
+}
+.transfer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .section {
   margin: 20px 0 10px;
   font-size: 15px;
+  font-weight: 700;
+  color: var(--shell-ink);
 }
 
 .claim-filter {
   margin-bottom: 4px;
-}
-
-.mono {
-  cursor: pointer;
 }
 
 .settle {
@@ -312,12 +378,12 @@ async function copy(text: string, label: string) {
 .settle__title {
   margin: 0 0 8px;
   font-size: 13px;
-  color: var(--admin-muted);
+  color: var(--shell-muted);
 }
 
 .settle__meta {
   margin: 8px 0 0;
-  color: var(--admin-muted);
+  color: var(--shell-muted);
   font-size: 12px;
 }
 </style>

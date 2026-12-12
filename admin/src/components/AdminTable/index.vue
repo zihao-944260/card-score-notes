@@ -155,8 +155,6 @@ defineExpose({
       :height="height"
       :empty-text="emptyText"
       :row-class-name="rowClassName"
-      border
-      stripe
       @row-click="onRowClick"
       @sort-change="onSortChange"
     >

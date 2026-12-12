@@ -40,7 +40,7 @@ withDefaults(
 
 <style scoped>
 .page-container {
-  padding: 20px 24px 32px;
+  padding: 24px 28px 36px;
 }
 
 .page-container__head {
@@ -48,30 +48,58 @@ withDefaults(
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 14px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.page-container__head > div:first-child {
+  min-width: 0;
+}
+.page-container__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  flex-wrap: wrap;
+}
+.page-container__actions :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+.page-container__actions :deep(.el-button) {
+  white-space: nowrap;
 }
 
 .page-container__title {
   margin: 0;
-  font-size: 18px;
-  font-weight: 600;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  color: var(--shell-ink);
 }
 
 .page-container__desc {
-  margin: 4px 0 0;
-  color: var(--admin-muted);
+  margin: 6px 0 0;
+  color: var(--shell-muted);
   font-size: 13px;
 }
 
 .page-container__note {
-  margin-bottom: 12px;
+  margin-bottom: 14px;
+  border: none;
+  border-radius: 12px;
+  background: #ecede9;
+  color: var(--shell-ink-2);
+}
+
+.page-container__note :deep(.el-alert__title) {
+  color: var(--shell-ink-2);
 }
 
 .page-container__body {
-  border-radius: 8px;
+  border-radius: var(--shell-radius);
 }
 
 .page-container__card-body {
-  padding: 16px;
+  padding: 20px;
 }
 </style>

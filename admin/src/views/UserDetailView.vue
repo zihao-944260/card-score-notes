@@ -12,7 +12,7 @@ import AdminTable from '@/components/AdminTable/index.vue'
 import type { TableColumn } from '@/components/AdminTable/types'
 import { adminApi } from '@/api/admin'
 import { MEMBER_ROLE_TAG } from '@/utils/dict'
-import { DASH, formatDateTime, shortenId } from '@/utils/format'
+import { DASH, formatDateTime } from '@/utils/format'
 import type { AdminUserDetail, AdminUserRoomRow } from '@/types/admin-api'
 
 const route = useRoute()
@@ -111,8 +111,8 @@ function openRoom(row: AdminUserRoomRow) {
             <el-tag v-if="detail.suspicious" type="warning" size="small">疑似测试号</el-tag>
           </p>
           <p class="profile__meta mono">
-            {{ shortenId(detail.openId, 16) }} · 首次出现 {{ formatDateTime(detail.firstSeenAt) }} ·
-            最近活跃 {{ formatDateTime(detail.lastSeenAt) }}
+            {{ detail.openId }} · 首次出现 {{ formatDateTime(detail.firstSeenAt) }} · 最近活跃
+            {{ formatDateTime(detail.lastSeenAt) }}
           </p>
         </div>
       </div>
@@ -168,7 +168,7 @@ function openRoom(row: AdminUserRoomRow) {
   align-items: center;
   gap: 14px;
   padding-bottom: 14px;
-  border-bottom: 1px solid var(--admin-border);
+  border-bottom: 1px solid var(--shell-border-soft);
 }
 
 .profile__name {
@@ -182,8 +182,9 @@ function openRoom(row: AdminUserRoomRow) {
 
 .profile__meta {
   margin: 4px 0 0;
-  color: var(--admin-muted);
+  color: var(--shell-muted);
   font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .stats {
@@ -194,14 +195,14 @@ function openRoom(row: AdminUserRoomRow) {
 }
 
 .stat {
-  padding: 10px 12px;
-  background: #fafafa;
-  border-radius: 6px;
+  padding: 12px 14px;
+  background: #f6f7f4;
+  border-radius: 12px;
 }
 
 .stat span {
   display: block;
-  color: var(--admin-muted);
+  color: var(--shell-muted);
   font-size: 12px;
 }
 
@@ -217,7 +218,7 @@ function openRoom(row: AdminUserRoomRow) {
 .empty__hint {
   max-width: 520px;
   margin: 0 auto;
-  color: var(--admin-muted);
+  color: var(--shell-muted);
   font-size: 12px;
   line-height: 1.7;
 }

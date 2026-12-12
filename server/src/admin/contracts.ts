@@ -141,7 +141,13 @@ export interface AdminSettlementSummary {
   /** { openId, netCent }[] */
   balances: Array<{ openId: string; nickName: string; netCent: number }>
   /** 贪心转账方案 { from, to, amountCent }[] */
-  plan: Array<{ from: string; to: string; nickName: string; amountCent: number }>
+  plan: Array<{
+    from: string
+    to: string
+    fromNickName: string
+    toNickName: string
+    amountCent: number
+  }>
 }
 
 export interface AdminPotHandRow {
@@ -152,6 +158,7 @@ export interface AdminPotHandRow {
   status: 'open' | 'claimed' | 'cancelled'
   participantCount: number
   claimantOpenId: string | null
+  claimantNickName: string
   createdAt: string
   claimedAt: string | null
 }
