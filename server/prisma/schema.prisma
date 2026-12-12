@@ -118,3 +118,20 @@ model CardSettlement {
   @@unique([roomId, round])
   @@index([roomId])
 }
+
+// ─── 后台管理员（与小程序用户体系完全隔离）────────────────────
+// 用户身份在本库里只有 openId，没有 User 表；管理员是另一套账号，见 docs/后台管理系统技术方案.md §5.2
+model AdminUser {
+  id           String    @id @default(uuid())
+  username     String    @unique @db.VarChar(32)
+  passwordHash String    @db.VarChar(255) // scrypt$N$r$p$salt$hash
+  displayName  String    @db.VarChar(32)
+  enabled      Boolean   @default(true)
+  lastLoginAt  DateTime?
+  failedCount  Int       @default(0)
+  lockedUntil  DateTime?
+  // 改密时间：早于此刻签发的 token 一律作废
+  credentialsChangedAt DateTime @default(now())
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}

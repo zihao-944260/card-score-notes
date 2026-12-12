@@ -1,0 +1,41 @@
+{
+  "name": "card-score-notes-admin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "打牌记账 · 后台管理系统（Vue3 + TS + Vite + Element Plus）",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit -p tsconfig.json && vite build",
+    "preview": "vite preview",
+    "type-check": "vue-tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "format": "prettier --write ."
+  },
+  "dependencies": {
+    "@element-plus/icons-vue": "^2.3.1",
+    "@ui-sdk/core": "^0.1.0-beta.25",
+    "@ui-sdk/react": "^0.1.0-beta.25",
+    "axios": "^1.7.7",
+    "echarts": "^6.1.0",
+    "element-plus": "^2.8.4",
+    "pinia": "^2.1.7",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vue": "^3.4.21",
+    "vue-router": "^4.4.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.7.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-vue": "^5.1.4",
+    "typescript": "5.4.5",
+    "vite": "^5.4.8",
+    "vitest": "^2.1.2",
+    "vue-tsc": "2.0.19"
+  },
+  "engines": {
+    "node": ">=22.22.1"
+  }
+}

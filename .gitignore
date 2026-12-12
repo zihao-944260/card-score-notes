@@ -2,6 +2,9 @@
 .env
 .env.*
 !.env.example
+# 后台工程的环境文件只含接口路径、不含密钥，需要入库
+!admin/.env.development
+!admin/.env.production
 
 # ── 依赖 ──
 node_modules/

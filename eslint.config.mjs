@@ -12,6 +12,9 @@ export default [
       '.husky/_/**',
       '.image-originals/**',
       'design/**',
+      // LeiBox「昼夜光带切换」的 vendored 引擎（MIT 上游原文，7.9k 行）：
+      // 保持与上游一字一致，不按本仓库规则改写；自研的 GlassThemeToggle.vue 仍受检
+      'admin/src/components/liquid-glass/*.ts',
     ],
   },
   js.configs.recommended,
@@ -39,6 +42,14 @@ export default [
     files: ['**/*.vue'],
     languageOptions: { parserOptions: { parser: ts.parser, extraFileExtensions: ['.vue'] } },
     rules: { 'vue/multi-word-component-names': 'off', 'no-irregular-whitespace': 'off' },
+  },
+  // 后台工程是浏览器应用：给 admin/src 注入 browser 全局；
+  // TS/Vue 里由 TS 负责未定义标识符检查，关掉 no-undef（JS 保留 no-undef）
+  { files: ['admin/**/*.{js,cjs,mjs}'], languageOptions: { globals: { ...globals.browser } } },
+  {
+    files: ['admin/**/*.{ts,vue}'],
+    languageOptions: { globals: { ...globals.browser } },
+    rules: { 'no-undef': 'off' },
   },
   {
     files: ['**/*.{ts,vue}'],

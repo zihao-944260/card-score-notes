@@ -1,0 +1,640 @@
+/* 全局样式：只做骨架与共用原子类，页面样式写在各自 scoped 里（技术方案 §6.1） */
+/* 视觉规范 2026-12：浅灰底 + 白色大圆角卡片 + 墨黑选中态 + 荧光绿点缀。
+   登录页不参与新规范：文件末尾的 .login 作用域把 Element Plus 变量还原为默认值。 */
+
+/* 明暗主题 2026-12：顶栏「昼夜光带切换」（LeiBox liquid-glass-theme-toggle 移植版）切 html.dark。
+   规则——组件样式里不再写字面色值，一律取 --shell-*；Element Plus 的 token 也从 --shell-* 派生，
+   所以 html.dark 只需要重定义下面这一张调色板，全站（含 EP 组件）跟着换。
+   登录页不参与换肤：下面两个浅色块同时挂在 .login 上，切到暗色时登录页仍锁浅色调色板
+   （它本身是白底海景，若只靠末尾 .login 块还原 EP 变量，--shell-ink 会跟着反相，按钮就变奶油色了）。 */
+:root,
+.login {
+  /* ---------- 调色板：浅色 ---------- */
+  --shell-bg: #f4f5f2;
+  --shell-card: #ffffff;
+  --shell-border: #e7e9e4;
+  --shell-border-soft: #f0f1ed;
+  --shell-border-hover: #b9beb6;
+  --shell-ink: #16181d;
+  --shell-ink-2: #3f4449;
+  --shell-ink-hover: #2c3036;
+  --shell-on-ink: #ffffff;
+  --shell-muted: #8f959b;
+  --shell-nav-text: #5c6167;
+  --shell-accent: #c0f04c;
+  --shell-accent-strong: #9fd421;
+  --shell-accent-soft: #f4fbdd;
+  --shell-success: #16a34a;
+  --shell-danger: #e5484d;
+  --shell-danger-soft: #fdecec;
+  --shell-live: #34c759;
+  --shell-live-ring: rgba(52, 199, 89, 0.18);
+  --shell-fill: #eef0ec;
+  --shell-field: #f2f3f0;
+  --shell-field-hover: #ecede9;
+  --shell-field-focus: #ffffff;
+  --shell-fill-soft: #f6f7f4;
+  --shell-note-bg: #ecede9;
+  --shell-avatar-bg: #e3e5e0;
+  --shell-hover: rgba(22, 24, 29, 0.05);
+  --shell-row-hover: #f8f9f6;
+  --shell-focus-ring: rgba(159, 212, 33, 0.35);
+  --shell-radius: 16px;
+  --shell-shadow: 0 1px 2px rgba(22, 24, 29, 0.04), 0 10px 28px rgba(22, 24, 29, 0.05);
+  --shell-card-hover-shadow: 0 4px 20px rgba(22, 24, 29, 0.09);
+  --shell-chart-line: #16181d;
+  --shell-chart-area: rgba(22, 24, 29, 0.06);
+
+  /* ---------- 旧变量仅登录页继续使用，保持登录视觉不变 ---------- */
+  --admin-bg: #f5f7fa;
+  --admin-border: #e4e7ed;
+  --admin-muted: #909399;
+  --admin-ink: #303133;
+}
+
+/* 主色是墨黑（暗色下反成近白），色阶不能靠 var 派生，单独列两套；登录页同样锁浅色 */
+:root,
+.login {
+  --el-color-primary: #16181d;
+  --el-color-primary-light-3: #4b4f55;
+  --el-color-primary-light-5: #75797e;
+  --el-color-primary-light-7: #a5a8ab;
+  --el-color-primary-light-8: #c9cbcc;
+  --el-color-primary-light-9: #ececec;
+  --el-color-primary-dark-2: #000000;
+}
+
+html.dark {
+  /* ---------- 调色板：暗色（同一套语义，深浅互换，荧光绿保留） ---------- */
+  --shell-bg: #131519;
+  --shell-card: #1c1f25;
+  --shell-border: #2c3138;
+  --shell-border-soft: #24272e;
+  --shell-border-hover: #4b525b;
+  --shell-ink: #edeee9;
+  --shell-ink-2: #c5cacf;
+  --shell-ink-hover: #ffffff;
+  --shell-on-ink: #16181d;
+  --shell-muted: #858b93;
+  --shell-nav-text: #a6acb4;
+  --shell-accent: #c0f04c;
+  --shell-accent-strong: #a9dd38;
+  --shell-accent-soft: #232c15;
+  --shell-success: #4ade80;
+  --shell-danger: #ff6b73;
+  --shell-danger-soft: #351b1e;
+  --shell-live: #38d97f;
+  --shell-live-ring: rgba(56, 217, 127, 0.2);
+  --shell-fill: #262a31;
+  --shell-field: #23262c;
+  --shell-field-hover: #2b2f37;
+  --shell-field-focus: #1c1f25;
+  --shell-fill-soft: #202329;
+  --shell-note-bg: #23262c;
+  --shell-avatar-bg: #2f343c;
+  --shell-hover: rgba(237, 238, 233, 0.07);
+  --shell-row-hover: #22262d;
+  --shell-focus-ring: rgba(192, 240, 76, 0.28);
+  --shell-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 30px rgba(0, 0, 0, 0.5);
+  --shell-card-hover-shadow: 0 4px 22px rgba(0, 0, 0, 0.55);
+  --shell-chart-line: #edeee9;
+  --shell-chart-area: rgba(237, 238, 233, 0.1);
+
+  /* 覆盖 Element Plus 自带的暗色主色（蓝）→ 跟随反相后的墨色 */
+  --el-color-primary: #edeee9;
+  --el-color-primary-light-3: #b9beb6;
+  --el-color-primary-light-5: #858b93;
+  --el-color-primary-light-7: #4b525b;
+  --el-color-primary-light-8: #3a3f46;
+  --el-color-primary-light-9: #262a31;
+  --el-color-primary-dark-2: #ffffff;
+}
+
+/* ---------- Element Plus 对齐：底色/边框/文字/填充全部派生自 --shell-* ----------
+   必须同时挂 html.dark:root：EP 的 theme-chalk/dark/css-vars.css 用 html.dark（0,1,1）声明它自己那套
+   暗色值，比只写 :root（0,1,0）更具体。不重述的话，dialog / message-box 这类我没单独写样式的组件
+   会退回 EP 默认的 #141414，而不是调色板里的 --shell-card，弹窗和卡片就会出现色差。
+   html.dark:root 是 (0,2,1)，与 css 引入顺序无关地压过 EP。 */
+:root,
+.login,
+html.dark:root {
+  --el-color-success: var(--shell-success);
+  --el-color-danger: var(--shell-danger);
+  --el-color-error: var(--shell-danger);
+  --el-border-radius-base: 10px;
+  --el-border-radius-small: 6px;
+  --el-border-color: var(--shell-border);
+  --el-border-color-light: var(--shell-border);
+  --el-border-color-lighter: var(--shell-border-soft);
+  --el-border-color-extra-light: var(--shell-border-soft);
+  --el-border-color-hover: var(--shell-border-hover);
+  --el-text-color-primary: var(--shell-ink);
+  --el-text-color-regular: var(--shell-ink-2);
+  --el-text-color-secondary: var(--shell-muted);
+  --el-text-color-placeholder: var(--shell-muted);
+  --el-fill-color: var(--shell-fill);
+  --el-fill-color-light: var(--shell-field);
+  --el-fill-color-lighter: var(--shell-fill-soft);
+  --el-fill-color-extra-light: var(--shell-fill-soft);
+  --el-fill-color-blank: var(--shell-card);
+  --el-bg-color: var(--shell-card);
+  --el-bg-color-page: var(--shell-bg);
+  --el-bg-color-overlay: var(--shell-card);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--shell-bg);
+  color: var(--shell-ink-2);
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial,
+    sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* ID / openId / clientToken 用等宽，便于逐字比对 */
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  letter-spacing: 0.2px;
+}
+
+.muted {
+  color: var(--shell-muted);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* §6.4：净额只统计 active，撤回行必须一眼可辨 */
+.row-reversed {
+  color: var(--shell-muted);
+}
+
+.row-reversed .cell {
+  text-decoration: line-through;
+}
+
+.pos {
+  color: var(--shell-success);
+}
+
+.neg {
+  color: var(--shell-danger);
+}
+
+/* ---------- Element Plus 组件对齐新规范 ---------- */
+
+/* 按钮：胶囊形；主按钮墨黑、次按钮白底细边 */
+.el-button {
+  border-radius: 999px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    box-shadow 0.18s ease,
+    transform 0.18s ease;
+}
+
+.layout .el-button:not(.is-disabled):active {
+  transform: scale(0.97);
+}
+.layout .el-button:not(.is-disabled):focus-visible {
+  box-shadow: 0 0 0 3px var(--shell-focus-ring);
+}
+.layout .el-table__row {
+  transition: background-color 0.18s ease;
+}
+.layout .el-card {
+  transition:
+    box-shadow 0.2s ease,
+    background-color 0.2s ease;
+}
+.layout .el-card:hover {
+  box-shadow: var(--shell-card-hover-shadow);
+}
+@media (prefers-reduced-motion: reduce) {
+  .layout *,
+  .layout *::before,
+  .layout *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+.el-button--primary:not(.is-plain):not(.is-link):not(.is-text) {
+  background: var(--shell-ink);
+  border-color: var(--shell-ink);
+  color: var(--shell-on-ink);
+}
+
+.el-button--primary:not(.is-plain):not(.is-link):not(.is-text):hover,
+.el-button--primary:not(.is-plain):not(.is-link):not(.is-text):focus {
+  background: var(--shell-ink-hover);
+  border-color: var(--shell-ink-hover);
+  color: var(--shell-on-ink);
+}
+
+.layout .el-button--primary.is-plain {
+  background: var(--shell-card);
+  border-color: var(--shell-border);
+  color: var(--shell-ink);
+}
+.layout .el-button--primary.is-plain:hover,
+.layout .el-button--primary.is-plain:focus {
+  background: var(--shell-ink);
+  border-color: var(--shell-ink);
+  color: var(--shell-on-ink);
+}
+
+.el-button--default {
+  background: var(--shell-card);
+  border-color: var(--shell-border);
+  color: var(--shell-ink-2);
+}
+
+.el-button--default:hover,
+.el-button--default:focus {
+  background: var(--shell-card);
+  border-color: var(--shell-border-hover);
+  color: var(--shell-ink);
+}
+
+/* LeiBox controls: the original WebGL engine paints the glass and pointer light. */
+.glass-control {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid rgba(22, 24, 29, 0.13);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.6);
+  backdrop-filter: blur(3px) saturate(1.5);
+  -webkit-backdrop-filter: blur(3px) saturate(1.5);
+  box-shadow:
+    0 3px 12px rgba(22, 24, 29, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+.glass-control__canvas {
+  position: absolute;
+  z-index: -1;
+  width: 0;
+  height: 0;
+  max-width: none;
+  pointer-events: none;
+}
+.glass-control[data-glass-ready] {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: transparent;
+}
+.glass-control.el-button--primary:not(.is-plain):not(.is-link):not(.is-text),
+.glass-control.el-button--primary:not(.is-plain):not(.is-link):not(.is-text):hover {
+  background: transparent;
+  color: var(--shell-ink);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.layout .glass-button:not(.is-disabled):active {
+  transform: none;
+}
+html.dark .glass-control {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(40, 40, 40, 0.62);
+}
+html.dark .glass-control[data-glass-ready] {
+  background: transparent;
+}
+
+/* 输入类：浅灰底无边框，聚焦变卡片底 + 墨黑描边 */
+.el-input__wrapper,
+.el-textarea__inner,
+.el-select__wrapper {
+  border-radius: 10px;
+  background: var(--shell-field);
+  box-shadow: none;
+}
+
+.el-input__wrapper:hover,
+.el-textarea__inner:hover,
+.el-select__wrapper:hover {
+  background: var(--shell-field-hover);
+  box-shadow: none;
+}
+
+.el-input__wrapper.is-focus,
+.el-textarea__inner:focus,
+.el-select__wrapper.is-focused {
+  background: var(--shell-field-focus);
+  box-shadow: 0 0 0 1.5px var(--shell-ink) inset;
+}
+
+/* 卡片：大圆角、无边框、轻投影 */
+.el-card {
+  border: none;
+  border-radius: var(--shell-radius);
+  box-shadow: var(--shell-shadow);
+}
+
+/* 表格：去边框去底色，表头弱化 */
+.el-table {
+  --el-table-border-color: var(--shell-border-soft);
+  --el-table-header-bg-color: transparent;
+  --el-table-tr-bg-color: transparent;
+  --el-table-bg-color: transparent;
+  --el-table-row-hover-bg-color: var(--shell-row-hover);
+  --el-table-header-text-color: var(--shell-muted);
+  --el-table-text-color: var(--shell-ink-2);
+  background: transparent;
+}
+
+.el-table th.el-table__cell {
+  font-size: 12px;
+  font-weight: 500;
+  padding: 10px 0;
+}
+
+.el-table td.el-table__cell {
+  padding: 13px 0;
+}
+
+.el-table__inner-wrapper::before {
+  display: none;
+}
+
+.el-table__row {
+  cursor: default;
+}
+
+/* 标签：胶囊、去边框 */
+.el-tag {
+  border: none;
+  border-radius: 999px;
+  font-weight: 500;
+}
+
+/* 分页：激活页墨黑 */
+.el-pager li,
+.el-pagination button {
+  border-radius: 8px;
+  background: transparent;
+}
+
+.el-pager li.is-active {
+  background: var(--shell-ink);
+  color: var(--shell-on-ink);
+}
+
+.el-pagination.is-background .el-pager li:not(.is-active):hover {
+  background: var(--shell-fill);
+}
+
+/* 弹层圆角 */
+.el-dialog,
+.el-message-box,
+.el-select-dropdown,
+.el-dropdown-menu,
+.el-picker-panel,
+.el-popper {
+  border-radius: 12px;
+}
+
+/* 描述列表弱化标签 */
+.el-descriptions__label {
+  color: var(--shell-muted);
+  font-weight: 500;
+}
+
+/* 选项卡激活态墨黑 */
+.el-tabs__item.is-active {
+  color: var(--shell-ink);
+}
+
+.el-tabs__active-bar {
+  background-color: var(--shell-ink);
+}
+
+.admin-table__pagination {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+/* ---------- 登录页还原：不参与新规范，也不跟昼夜开关走 ---------- */
+.login {
+  color-scheme: light;
+  --el-color-primary: #409eff;
+  --el-color-primary-light-3: #79bbff;
+  --el-color-primary-light-5: #a0cfff;
+  --el-color-primary-light-7: #c6e2ff;
+  --el-color-primary-light-8: #d9ecff;
+  --el-color-primary-light-9: #ecf5ff;
+  --el-color-primary-dark-2: #337ecc;
+  --el-border-radius-base: 4px;
+  --el-border-radius-small: 2px;
+  --el-border-color: #dcdfe6;
+  --el-border-color-light: #e4e7ed;
+  --el-border-color-lighter: #ebeef5;
+  --el-border-color-extra-light: #f2f6fc;
+  --el-border-color-hover: #c0c4cc;
+  --el-text-color-primary: #303133;
+  --el-text-color-regular: #606266;
+  --el-text-color-secondary: #909399;
+  --el-text-color-placeholder: #a8abb2;
+  --el-fill-color: #f0f2f5;
+  --el-fill-color-light: #f5f7fa;
+  --el-fill-color-blank: #ffffff;
+  --el-bg-color: #ffffff;
+  --el-bg-color-page: #ffffff;
+  --el-bg-color-overlay: #ffffff;
+}
+
+.login .el-button {
+  border-radius: 4px;
+  font-weight: 400;
+}
+
+.login .el-button--primary {
+  background: #409eff;
+  border-color: #409eff;
+  color: #fff;
+}
+
+.login .el-button--primary:hover,
+.login .el-button--primary:focus {
+  background: #79bbff;
+  border-color: #79bbff;
+}
+
+.login .el-input__wrapper {
+  border-radius: 4px;
+  background: var(--el-fill-color-blank);
+  box-shadow: 0 0 0 1px var(--el-border-color) inset;
+}
+
+.login .el-input__wrapper:hover {
+  background: var(--el-fill-color-blank);
+  box-shadow: 0 0 0 1px var(--el-border-color-hover) inset;
+}
+
+.login .el-input__wrapper.is-focus {
+  background: var(--el-fill-color-blank);
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
+}
+
+/* Input's native field floats inside the one refracting body; its clear control rides a droplet. */
+.glass-input.glass-control {
+  display: inline-flex;
+  width: 100%;
+  min-height: 32px;
+  align-items: center;
+  overflow: visible;
+  cursor: text;
+}
+.glass-input.glass-control[data-glass-ready],
+.glass-button.glass-control[data-glass-ready] {
+  border-color: transparent;
+  box-shadow: none;
+}
+.login .glass-button.glass-control {
+  border-radius: 999px;
+}
+.glass-input > .el-input {
+  width: 100%;
+}
+.glass-input .el-input__wrapper,
+.login .glass-input .el-input__wrapper,
+.login .glass-input .el-input__wrapper.is-focus {
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.glass-input .el-input__wrapper:hover,
+.glass-input .el-input__wrapper.is-focus {
+  background: transparent;
+  box-shadow: none;
+}
+.glass-input:focus-within {
+  outline: 2px solid var(--shell-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Element Plus marks the inner wrapper with a square red inset border on validation failure.
+   Keep the error cue on the glass capsule instead, and give its message a quiet pill. */
+.el-form-item.is-error .glass-input.glass-control {
+  border-color: color-mix(in srgb, var(--shell-danger) 34%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--shell-danger) 9%, transparent);
+}
+.el-form-item.is-error .glass-input:focus-within {
+  outline-color: color-mix(in srgb, var(--shell-danger) 25%, transparent);
+}
+.el-form-item.is-error .glass-input .el-input__wrapper,
+.el-form-item.is-error .glass-input .el-input__wrapper:hover,
+.el-form-item.is-error .glass-input .el-input__wrapper.is-focus {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.el-form-item.is-error:has(.glass-input) {
+  margin-bottom: 32px;
+}
+.el-form-item.is-error:has(.glass-input) .el-form-item__error {
+  top: calc(100% + 4px);
+  left: 8px;
+  max-width: calc(100% - 16px);
+  padding: 3px 9px;
+  border: 1px solid color-mix(in srgb, var(--shell-danger) 15%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--shell-danger) 7%, var(--shell-card));
+  color: color-mix(in srgb, var(--shell-danger) 66%, var(--shell-ink));
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: normal;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: glass-input-error-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes glass-input-error-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .el-form-item.is-error:has(.glass-input) .el-form-item__error {
+    animation: none;
+  }
+}
+.glass-input .el-input__inner {
+  position: relative;
+  z-index: 1;
+}
+.glass-input__drop {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--shell-ink-2);
+  font: inherit;
+  font-size: 18px;
+  cursor: pointer;
+  opacity: 0;
+  filter: blur(6px);
+  transform: translateY(-50%) scale(0.4);
+  pointer-events: none;
+  transition:
+    opacity 0.3s ease,
+    filter 0.3s ease,
+    transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.glass-input__drop--out {
+  opacity: 0.7;
+  filter: blur(0);
+  transform: translateY(-50%) scale(1);
+  pointer-events: auto;
+}
+.glass-input:has(.glass-input__drop--out) .el-input__wrapper {
+  padding-right: 44px;
+}
+.glass-input .el-input--large ~ .glass-input__drop {
+  width: 48px;
+  height: 48px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-input__drop {
+    transition: none;
+  }
+}
