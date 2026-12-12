@@ -9,6 +9,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { adminApi } from '@/api/admin'
 import { useAdminStore } from '@/stores/admin'
+import GlassDialog from '@/components/GlassDialog.vue'
 
 const visible = defineModel<boolean>({ required: true })
 
@@ -63,10 +64,10 @@ async function submit() {
 </script>
 
 <template>
-  <el-dialog v-model="visible" title="修改密码" width="420px" :close-on-click-modal="false">
-    <el-form ref="formRef" :model="form" :rules="rules" label-width="88px" @submit.prevent="submit">
+  <GlassDialog v-model="visible" title="修改密码" width="600px">
+    <el-form ref="formRef" :model="form" :rules="rules" label-width="96px" @submit.prevent="submit">
       <el-form-item label="当前密码" prop="current">
-        <el-input
+        <GlassInput
           v-model="form.current"
           type="password"
           show-password
@@ -74,10 +75,10 @@ async function submit() {
         />
       </el-form-item>
       <el-form-item label="新密码" prop="next">
-        <el-input v-model="form.next" type="password" show-password autocomplete="new-password" />
+        <GlassInput v-model="form.next" type="password" show-password autocomplete="new-password" />
       </el-form-item>
       <el-form-item label="确认新密码" prop="confirm">
-        <el-input
+        <GlassInput
           v-model="form.confirm"
           type="password"
           show-password
@@ -87,10 +88,10 @@ async function submit() {
     </el-form>
     <p class="tip">改密后当前账号的所有登录状态都会失效，需要重新登录。</p>
     <template #footer>
-      <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" :loading="submitting" @click="submit">确认修改</el-button>
+      <GlassButton @click="visible = false">取消</GlassButton>
+      <GlassButton type="primary" :loading="submitting" @click="submit">确认修改</GlassButton>
     </template>
-  </el-dialog>
+  </GlassDialog>
 </template>
 
 <style scoped>
@@ -98,5 +99,6 @@ async function submit() {
   margin: 0;
   color: var(--shell-muted);
   font-size: 12px;
+  line-height: 1.6;
 }
 </style>

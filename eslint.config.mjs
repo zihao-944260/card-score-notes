@@ -12,6 +12,9 @@ export default [
       '.husky/_/**',
       '.image-originals/**',
       'design/**',
+      // LeiBox「昼夜光带切换」的 vendored 引擎（MIT 上游原文，7.9k 行）：
+      // 保持与上游一字一致，不按本仓库规则改写；自研的 GlassThemeToggle.vue 仍受检
+      'admin/src/components/liquid-glass/*.ts',
     ],
   },
   js.configs.recommended,

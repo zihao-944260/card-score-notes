@@ -9,3 +9,6 @@ design/
 **/package-lock.json
 server/prisma/migrations/
 project.private.config.json
+
+# LeiBox「昼夜光带切换」vendored 引擎（MIT，上游原文）：不重排，保证能与上游对齐
+admin/src/components/liquid-glass/*.ts

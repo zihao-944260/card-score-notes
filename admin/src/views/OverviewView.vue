@@ -14,10 +14,13 @@ import { CanvasRenderer } from 'echarts/renderers'
 import { adminApi } from '@/api/admin'
 import { ApiError } from '@/api/http'
 import PageContainer from '@/components/PageContainer.vue'
+import { useThemeStore } from '@/stores/theme'
+import { readChartTokens } from '@/utils/tokens'
 import { formatDateTime, formatAgo } from '@/utils/format'
 import type { AdminOverview } from '@/types/admin-api'
 
 const router = useRouter()
+const theme = useThemeStore()
 const data = ref<AdminOverview | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
@@ -72,13 +75,29 @@ function renderChart() {
     chart?.resize()
   })
   chartRO.observe(el)
-  chart.setOption({
+  chart.setOption(chartOption())
+}
+
+/**
+ * 图表取色：ECharts 画在 canvas 上，吃不到 CSS 级联变量，
+ * 只能在渲染时把当前主题下 --shell-* 的实际值读进来（readChartTokens）。
+ */
+function chartOption() {
+  const trend = data.value?.trend ?? []
+  const tokens = readChartTokens()
+  return {
     animation: true,
     animationDuration: 1200,
-    animationEasing: 'cubicOut',
-    color: ['#16181d', '#9fd421'],
+    animationEasing: 'cubicOut' as const,
+    color: [tokens.line, tokens.accent],
     grid: { left: 32, right: 16, top: 32, bottom: 24 },
-    tooltip: { trigger: 'axis' },
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: tokens.surface,
+      borderColor: tokens.axis,
+      borderWidth: 1,
+      textStyle: { color: tokens.ink, fontSize: 12 },
+    },
     legend: {
       top: 0,
       right: 0,
@@ -86,21 +105,21 @@ function renderChart() {
       itemWidth: 8,
       itemHeight: 8,
       itemGap: 16,
-      textStyle: { color: '#8f959b', fontSize: 12 },
+      textStyle: { color: tokens.muted, fontSize: 12 },
     },
     xAxis: {
       type: 'category',
       boundaryGap: false,
       data: trend.map((d) => d.date.slice(5)),
       axisTick: { show: false },
-      axisLine: { lineStyle: { color: '#e7e9e4' } },
-      axisLabel: { color: '#8f959b', fontSize: 11 },
+      axisLine: { lineStyle: { color: tokens.axis } },
+      axisLabel: { color: tokens.muted, fontSize: 11 },
     },
     yAxis: {
       type: 'value',
       min: 0,
-      axisLabel: { color: '#8f959b', fontSize: 11 },
-      splitLine: { lineStyle: { color: '#f0f1ed' } },
+      axisLabel: { color: tokens.muted, fontSize: 11 },
+      splitLine: { lineStyle: { color: tokens.split } },
     },
     series: [
       {
@@ -118,11 +137,17 @@ function renderChart() {
         lineStyle: { width: 2.5 },
       },
     ],
-  })
+  }
 }
 
 // flush post：等容器 DOM 更新完再渲染；首帧即生长动画
 watch(data, () => renderChart(), { flush: 'post' })
+// 昼夜切换只换色、不重建实例：重建会把 1200ms 生长动画重播一遍
+watch(
+  () => theme.isDark,
+  () => chart?.setOption(chartOption()),
+  { flush: 'post' },
+)
 
 onBeforeUnmount(disposeChart)
 
@@ -195,13 +220,13 @@ function goto(to?: string) {
     note="口径：容器全 UTC，「今日」按北京时间 +08 换算；库里没有注册表，「用户」= 至少进过一次房间的人。"
   >
     <template #actions>
-      <el-button :loading="loading" @click="load">刷新</el-button>
+      <GlassButton :loading="loading" @click="load">刷新</GlassButton>
     </template>
 
     <el-alert v-if="error" type="error" :closable="false" show-icon>
       <template #title>{{ error }}</template>
       <template #default
-        ><el-button size="small" type="primary" plain @click="load">重试</el-button></template
+        ><GlassButton size="small" type="primary" plain @click="load">重试</GlassButton></template
       >
     </el-alert>
 
@@ -281,7 +306,7 @@ function goto(to?: string) {
   width: 32px;
   height: 32px;
   border-radius: 10px;
-  background: #f2f3f0;
+  background: var(--shell-field);
   color: var(--shell-ink);
   font-size: 15px;
 }
@@ -292,7 +317,7 @@ function goto(to?: string) {
 }
 
 .card__icon--danger {
-  background: #fdecec;
+  background: var(--shell-danger-soft);
   color: var(--shell-danger);
 }
 

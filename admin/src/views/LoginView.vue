@@ -13,6 +13,7 @@ import { ElMessage, type FormInstance } from 'element-plus'
 import { ApiError } from '@/api/http'
 import { useAdminStore } from '@/stores/admin'
 import AsciiSharks from '@/components/AsciiSharks/AsciiSharks.vue'
+import GlassSurface from '@/components/GlassSurface.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -54,7 +55,7 @@ async function submit() {
       <AsciiSharks :options="{ theme: 'light', showComposer: false, height: oceanHeight }" />
     </div>
 
-    <div class="login__panel">
+    <GlassSurface class="login__panel" light live>
       <h1 class="login__title">打牌记账 · 后台管理</h1>
       <p class="login__sub">查看用户、房间与流水数据（只读）</p>
       <el-form ref="formRef" :model="form" @submit.prevent="submit">
@@ -62,7 +63,7 @@ async function submit() {
           prop="username"
           :rules="[{ required: true, message: '请输入用户名', trigger: 'blur' }]"
         >
-          <el-input
+          <GlassInput
             v-model="form.username"
             size="large"
             placeholder="用户名"
@@ -73,7 +74,7 @@ async function submit() {
           prop="password"
           :rules="[{ required: true, message: '请输入密码', trigger: 'blur' }]"
         >
-          <el-input
+          <GlassInput
             v-model="form.password"
             size="large"
             type="password"
@@ -82,7 +83,7 @@ async function submit() {
             autocomplete="current-password"
           />
         </el-form-item>
-        <el-button
+        <GlassButton
           type="primary"
           size="large"
           class="login__submit"
@@ -90,12 +91,12 @@ async function submit() {
           native-type="submit"
         >
           登录
-        </el-button>
+        </GlassButton>
       </el-form>
       <p class="login__hint">
         站点在 nginx 层还有 Basic Auth；提示"后台未配置"说明服务端缺少 ADMIN_JWT_SECRET。
       </p>
-    </div>
+    </GlassSurface>
   </div>
 </template>
 
@@ -122,13 +123,7 @@ async function submit() {
   z-index: 1;
   width: 400px;
   max-width: calc(100% - 48px);
-  padding: 32px 28px 24px;
-  background: rgba(237, 238, 232, 0.72);
-  border: 1px solid var(--admin-border);
-  border-radius: 14px;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  box-shadow: 0 14px 44px rgba(19, 22, 18, 0.12);
+  padding: 20px;
 }
 
 .login__title {

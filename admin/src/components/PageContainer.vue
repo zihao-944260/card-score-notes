@@ -87,7 +87,7 @@ withDefaults(
   margin-bottom: 14px;
   border: none;
   border-radius: 12px;
-  background: #ecede9;
+  background: var(--shell-note-bg);
   color: var(--shell-ink-2);
 }
 

@@ -1,21 +1,26 @@
 <script setup lang="ts">
 /**
- * 后台骨架布局（技术方案 §6.1）：左侧固定菜单 + 顶栏面包屑与管理员下拉
+ * 后台骨架布局（技术方案 §6.1）：左侧固定菜单 + 顶栏面包屑、昼夜开关与管理员下拉
  * 菜单项由路由表派生（router/index.ts 的 menuItems），不在这里二次维护。
  */
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessageBox } from 'element-plus'
 import { menuItems } from '@/router'
 import { useAdminStore } from '@/stores/admin'
+import { useThemeStore } from '@/stores/theme'
 import ChangePasswordDialog from '@/components/ChangePasswordDialog.vue'
+import GlassThemeToggle from '@/components/liquid-glass/GlassThemeToggle.vue'
+import GlassDialog from '@/components/GlassDialog.vue'
+import GlassAccountSelect from '@/components/GlassAccountSelect.vue'
 import { formatDateTime } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
 const store = useAdminStore()
+const theme = useThemeStore()
 
 const passwordDialog = ref(false)
+const logoutDialog = ref(false)
 const collapsed = ref(false)
 
 const activeMenu = computed(() => {
@@ -40,10 +45,7 @@ const lastLogin = computed(() =>
 )
 
 async function logout() {
-  const confirmed = await ElMessageBox.confirm('确认退出登录？', '退出', {
-    type: 'warning',
-  }).catch(() => null)
-  if (!confirmed) return
+  logoutDialog.value = false
   await store.logout()
   void router.replace('/login')
 }
@@ -84,7 +86,7 @@ async function logout() {
     <el-container>
       <el-header class="layout__header" height="56px">
         <div class="layout__navigation">
-          <el-button
+          <GlassButton
             class="layout__collapse"
             text
             :aria-label="collapsed ? '展开侧边栏' : '收起侧边栏'"
@@ -92,7 +94,7 @@ async function logout() {
             @click="collapsed = !collapsed"
           >
             <el-icon><Expand v-if="collapsed" /><Fold v-else /></el-icon>
-          </el-button>
+          </GlassButton>
           <el-breadcrumb separator="/">
             <el-breadcrumb-item
               v-for="(crumb, index) in crumbs"
@@ -104,23 +106,15 @@ async function logout() {
           </el-breadcrumb>
         </div>
 
-        <el-dropdown trigger="click">
-          <span class="layout__account">
-            <span class="layout__avatar">
-              {{ (store.profile?.displayName ?? store.profile?.username ?? '管').slice(0, 1) }}
-            </span>
-            <span class="layout__account-name">
-              {{ store.profile?.displayName ?? store.profile?.username ?? '管理员' }}
-            </span>
-            <el-icon><ArrowDown /></el-icon>
-          </span>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item divided @click="passwordDialog = true"> 修改密码 </el-dropdown-item>
-              <el-dropdown-item @click="logout">退出登录</el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
+        <div class="layout__actions">
+          <!-- 昼夜光带切换：theme.mode 受控，引擎扫完光带后回抛新模式 -->
+          <GlassThemeToggle :theme="theme.mode" @update:theme="theme.setMode" />
+          <GlassAccountSelect
+            :label="store.profile?.displayName ?? store.profile?.username ?? '管理员'"
+            @password="passwordDialog = true"
+            @logout="logoutDialog = true"
+          />
+        </div>
       </el-header>
 
       <el-main class="layout__main">
@@ -131,10 +125,22 @@ async function logout() {
     </el-container>
 
     <ChangePasswordDialog v-model="passwordDialog" />
+    <GlassDialog v-model="logoutDialog" title="退出登录" width="380px">
+      <p class="layout__logout-prompt">确认退出登录？</p>
+      <template #footer>
+        <GlassButton @click="logoutDialog = false">取消</GlassButton>
+        <GlassButton type="primary" @click="logout">退出登录</GlassButton>
+      </template>
+    </GlassDialog>
   </el-container>
 </template>
 
 <style scoped>
+.layout__logout-prompt {
+  margin: 0;
+  color: var(--shell-ink-2);
+}
+
 .layout {
   height: 100%;
 }
@@ -195,18 +201,21 @@ async function logout() {
   height: 42px;
   margin-bottom: 4px;
   border-radius: 12px;
-  color: #5c6167;
+  color: var(--shell-nav-text);
   font-weight: 500;
+  transition:
+    background-color 0.18s ease,
+    color 0.18s ease;
 }
 
 .layout__menu :deep(.el-menu-item:hover) {
-  background: rgba(22, 24, 29, 0.05);
+  background: var(--shell-hover);
   color: var(--shell-ink);
 }
 
 .layout__menu :deep(.el-menu-item.is-active) {
   background: var(--shell-ink);
-  color: #fff;
+  color: var(--shell-on-ink);
   font-weight: 600;
 }
 
@@ -216,8 +225,9 @@ async function logout() {
   gap: 10px;
   margin: 12px 4px 0;
   padding: 12px 14px;
-  background: #ecede9;
+  background: var(--shell-note-bg);
   border-radius: 14px;
+  transition: background-color 0.18s ease;
 }
 
 .layout__dot {
@@ -225,8 +235,8 @@ async function logout() {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #34c759;
-  box-shadow: 0 0 0 3px rgba(52, 199, 89, 0.18);
+  background: var(--shell-live);
+  box-shadow: 0 0 0 3px var(--shell-live-ring);
 }
 
 .layout__foot-text p {
@@ -242,6 +252,8 @@ async function logout() {
 }
 
 .layout__header {
+  position: relative;
+  z-index: 30;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -260,10 +272,6 @@ async function logout() {
   flex: none;
   font-size: 18px;
 }
-.layout__account-name {
-  white-space: nowrap;
-}
-
 .layout__header :deep(.el-breadcrumb__inner),
 .layout__header :deep(.el-breadcrumb__separator) {
   color: var(--shell-muted);
@@ -275,27 +283,11 @@ async function logout() {
   font-weight: 600;
 }
 
-.layout__account {
-  display: inline-flex;
+.layout__actions {
+  display: flex;
   align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  font-size: 13px;
-  color: var(--shell-ink-2);
-  outline: none;
-}
-
-.layout__avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: #e3e5e0;
-  color: var(--shell-ink-2);
-  font-size: 13px;
-  font-weight: 600;
+  gap: 14px;
+  flex: none;
 }
 
 .layout__main {

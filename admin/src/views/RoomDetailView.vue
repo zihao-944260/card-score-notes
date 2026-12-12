@@ -109,14 +109,14 @@ async function copy(text: string, label: string) {
     note="流水按 roomId 全取，不按 round 过滤（服务端 round 恒为 1，历史数据不保证，§5.6）。已撤回流水灰化加删除线：净额只统计有效流水。"
   >
     <template #actions>
-      <el-button @click="router.push('/rooms')">返回列表</el-button>
-      <el-button type="primary" plain :loading="loading" @click="load">刷新</el-button>
+      <GlassButton @click="router.push('/rooms')">返回列表</GlassButton>
+      <GlassButton type="primary" plain :loading="loading" @click="load">刷新</GlassButton>
     </template>
 
     <el-alert v-if="error" type="error" :closable="false" show-icon>
       <template #title>{{ error }}</template>
       <template #default
-        ><el-button size="small" type="primary" plain @click="load">重试</el-button></template
+        ><GlassButton size="small" type="primary" plain @click="load">重试</GlassButton></template
       >
     </el-alert>
 

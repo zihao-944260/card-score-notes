@@ -5,6 +5,29 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
     <title>打牌记账 · 后台管理</title>
+    <script>
+      // 防首屏闪烁：/src/main.ts 是 type=module（等同 defer），等它跑到 useThemeStore() 才给
+      // <html> 打 dark 类，暗色用户刷新时会先闪一帧白底。这段同步执行，把上次的主题提前落到
+      // <html>；判定顺序与 stores/theme.ts 的 preferredMode() 一致（localStorage > 系统偏好 > 浅色），
+      // 键名 admin_theme 也与那里保持一致。store 挂载后会接管后续切换。
+      ;(function () {
+        try {
+          var saved = localStorage.getItem('admin_theme')
+          var mode =
+            saved === 'dark' || saved === 'light'
+              ? saved
+              : window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light'
+          var root = document.documentElement
+          root.classList.toggle('dark', mode === 'dark')
+          root.style.colorScheme = mode
+          root.dataset.theme = mode
+        } catch (err) {
+          /* 隐私模式下 localStorage 可能抛错，退回默认浅色即可 */
+        }
+      })()
+    </script>
   </head>
   <body>
     <div id="app"></div>

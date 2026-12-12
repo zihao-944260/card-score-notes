@@ -89,14 +89,14 @@ function openRoom(row: AdminUserRoomRow) {
     note="「本房净额」取该房间结算快照中本人那条 netCent；未结算的房间没有净额，显示「—」而不是 0。累计净额只统计最近 200 间房（JSON 列无索引，超出部分不计）。"
   >
     <template #actions>
-      <el-button @click="router.push('/users')">返回列表</el-button>
-      <el-button type="primary" plain @click="copyOpenId">复制 openId</el-button>
+      <GlassButton @click="router.push('/users')">返回列表</GlassButton>
+      <GlassButton type="primary" plain @click="copyOpenId">复制 openId</GlassButton>
     </template>
 
     <el-alert v-if="error" type="error" :closable="false" show-icon>
       <template #title>{{ error }}</template>
       <template #default
-        ><el-button size="small" type="primary" plain @click="load">重试</el-button></template
+        ><GlassButton size="small" type="primary" plain @click="load">重试</GlassButton></template
       >
     </el-alert>
 
@@ -196,7 +196,7 @@ function openRoom(row: AdminUserRoomRow) {
 
 .stat {
   padding: 12px 14px;
-  background: #f6f7f4;
+  background: var(--shell-fill-soft);
   border-radius: 12px;
 }
 
