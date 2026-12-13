@@ -21,6 +21,7 @@
     "@dcloudio/uni-app": "3.0.0-5030420261029002",
     "@dcloudio/uni-components": "3.0.0-5030420261029002",
     "@dcloudio/uni-mp-weixin": "3.0.0-5030420261029002",
+    "lottie-miniprogram": "1.0.12",
     "pinia": "2.1.7",
     "qrcode-generator": "1.4.4",
     "vue": "3.4.21"

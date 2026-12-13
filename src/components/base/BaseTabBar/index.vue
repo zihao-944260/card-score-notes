@@ -5,6 +5,7 @@
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { TABBAR_ITEMS, TABBAR_SLOT_WIDTH, type TabBarKey } from '@/constants/tabbar'
+import { useTabMotion } from './useTabMotion'
 import { useTabBarStore } from '@/stores/tabbar'
 
 const props = withDefaults(defineProps<{ active: TabBarKey }>(), {})
@@ -16,6 +17,7 @@ const tabBar = useTabBarStore()
 tabBar.go(props.active)
 
 const activeKey = computed(() => tabBar.active)
+const icons = useTabMotion(props.active, activeKey)
 const targetIndex = computed(() => tabBar.activeIndex)
 
 const sliderIndex = ref(tabBar.prevIndex)
@@ -36,7 +38,7 @@ const jellyClass = computed(() => {
 
 function onSelect(key: TabBarKey, url: string): void {
   if (key === activeKey.value) return
-  tabBar.go(key)
+  // 目标页 onShow 更新 store，避免提前在隐藏页面播放。
   uni.switchTab({ url })
 }
 
@@ -74,8 +76,9 @@ function labelClass(key: TabBarKey): string[] {
         @tap="onSelect(item.key, item.url)"
       >
         <image
+          v-if="icons[item.key]"
           class="base-tabbar__icon"
-          :src="item.key === activeKey ? item.activeIcon : item.icon"
+          :src="icons[item.key]"
           mode="aspectFit"
         />
         <text :class="labelClass(item.key)">{{ item.text }}</text>
