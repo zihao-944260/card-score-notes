@@ -22,6 +22,9 @@ import { settlementOutcome, type SettlementOutcome } from '@/utils/settlementInt
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 import BaseIcon from '@/components/base/BaseIcon/index.vue'
 import ClaimFilterSelect from '@/components/card/ClaimFilterSelect/index.vue'
+import { loadLanRoom } from '@/room/lan/storage'
+import { getLanIdentity } from '@/room/lan/identity'
+import { localRoomClaims } from '@/room/lan/localData'
 
 const { vars } = useThemeVars()
 const { topInset } = useSafeInset()
@@ -30,6 +33,7 @@ const rootStyle = computed(() => `${vars.value}; padding-top: calc(${topInset.va
 const card = useCardStore()
 
 const roomId = ref('')
+const roomMode = ref<'server' | 'lan'>('server')
 const members = ref<import('@/api/card').RoomStateRes['members']>([])
 const balances = ref<import('@/api/card').RoomStateRes['balances']>([])
 const loading = ref(false)
@@ -171,6 +175,22 @@ async function loadDetails(): Promise<void> {
 
 async function onClaimFilterChange(filter: ClaimFilter): Promise<void> {
   claimFilter.value = filter
+  if (roomMode.value === 'lan') {
+    const local = loadLanRoom(roomId.value)
+    const all = local ? localRoomClaims(local) : []
+    claimItems.value =
+      filter.scope === 'all'
+        ? all
+        : filter.scope === 'related'
+          ? all.filter(
+              (claim) => claim.fromOpenId === card.authOpenId || claim.toOpenId === card.authOpenId,
+            )
+          : all.filter(
+              (claim) =>
+                claim.fromOpenId === filter.peerOpenId || claim.toOpenId === filter.peerOpenId,
+            )
+    return
+  }
   const claims = await listClaims(roomId.value, 1, 100, filter).catch(() => ({
     items: [],
     total: 0,
@@ -180,6 +200,7 @@ async function onClaimFilterChange(filter: ClaimFilter): Promise<void> {
 
 onLoad(async (query) => {
   roomId.value = query?.roomId ?? query?.id ?? ''
+  roomMode.value = query?.mode === 'lan' ? 'lan' : 'server'
   expectedSettlementId = query?.settlementId ?? ''
   if (!roomId.value) {
     detailsLoading.value = false
@@ -192,6 +213,47 @@ onLoad(async (query) => {
     query?.intro === '1' && card.consumeSettlementIntro(roomId.value, expectedSettlementId)
   const cachedRoom = card.currentRoom
   if (cachedRoom?.roomId === roomId.value) members.value = cachedRoom.members
+  if (roomMode.value === 'lan') {
+    const local = loadLanRoom(roomId.value)
+    const settlement = local?.state.settlement
+    if (!local || !settlement) {
+      detailsLoading.value = false
+      loadError.value = '本机没有已保存的局域网结算结果'
+      finishIntro()
+      return
+    }
+    card.authOpenId = getLanIdentity().memberId
+    members.value = local.state.members.map((member) => ({
+      openId: member.memberId,
+      nickName: member.nickName,
+      avatarUrl: member.avatarUrl,
+      role: member.role,
+      seatNo: member.seatNo,
+    }))
+    balances.value = settlement.balances.map((item) => ({
+      openId: item.memberId,
+      netCent: item.netCent,
+    }))
+    const localClaims = localRoomClaims(local)
+    allClaimItems.value = localClaims
+    claimItems.value = localClaims
+    result.value = {
+      settlementId: settlement.settlementId,
+      round: settlement.round,
+      balances: balances.value,
+      plan: settlement.plan.map((item) => ({
+        from: item.from,
+        to: item.to,
+        amountCent: item.amountCent,
+      })),
+      matrix: [],
+    }
+    settlementCreatedAt.value = settlement.createdAt
+    detailsLoading.value = false
+    loading.value = false
+    startIntroIfReady()
+    return
+  }
   try {
     if (!(await ensureAuth())) throw new Error('未登录')
     if (disposed) return

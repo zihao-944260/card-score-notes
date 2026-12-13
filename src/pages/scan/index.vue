@@ -8,6 +8,7 @@ import { useThemeVars } from '@/composables/useThemeVars'
 import { useSafeInset } from '@/composables/useSafeInset'
 import { ensureAuth } from '@/composables/useAuth'
 import { joinRoom } from '@/api/card'
+import { ensureRoomMode } from '@/utils/roomMode'
 
 const { vars } = useThemeVars()
 const { topInset } = useSafeInset()
@@ -32,6 +33,10 @@ onLoad(async (query) => {
   }
 
   message.value = '正在加入房间…'
+  if ((await ensureRoomMode()) === 'lan') {
+    message.value = '当前为局域网模式，请从首页扫描局域网邀请'
+    return
+  }
   try {
     if (!(await ensureAuth())) throw new Error('登录失败')
     const result = await joinRoom({ code })

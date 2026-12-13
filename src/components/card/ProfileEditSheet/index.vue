@@ -9,6 +9,7 @@ import {
   saveLocalProfile,
   type LocalProfile,
 } from '@/utils/profile'
+import { isLanOnlyMode } from '@/utils/roomMode'
 
 const props = defineProps<{ visible: boolean }>()
 const emit = defineEmits<{
@@ -44,7 +45,8 @@ async function saveProfile(): Promise<void> {
   if (profileSaving.value) return
   profileSaving.value = true
   try {
-    const profile = await updateMyProfile({ nickName, avatarUrl: draftAvatar.value })
+    const profile = { nickName, avatarUrl: draftAvatar.value }
+    if (!isLanOnlyMode()) await updateMyProfile(profile)
     saveLocalProfile(card.authOpenId, profile)
     emit('saved', profile)
     emit('close')

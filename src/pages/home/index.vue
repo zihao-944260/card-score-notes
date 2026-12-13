@@ -11,11 +11,19 @@ import { ensureAuth } from '@/composables/useAuth'
 import { useCardStore } from '@/stores/card'
 import { formatScore } from '@/utils/format'
 import { createRoom, joinRoom, getMyActiveRooms } from '@/api/card'
+import { createLanHost, inviteText } from '@/room/lan/host'
+import { listLanRooms, type LanRoomRecord } from '@/room/lan/storage'
+import { decodeInvite } from '@/room/lan/protocol'
+import { discoverLanRoom, joinLanRoom } from '@/room/lan/client'
+import { localMemberId } from '@/room/lan/localData'
+import { DEFAULT_PROFILE, readLocalProfile } from '@/utils/profile'
+import { ensureRoomMode } from '@/utils/roomMode'
 import BaseTabBar from '@/components/base/BaseTabBar/index.vue'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 import BaseIcon from '@/components/base/BaseIcon/index.vue'
 
 interface MyRoomItem {
+  mode?: 'server' | 'lan'
   roomId: string
   code: string
   title: string
@@ -49,9 +57,33 @@ const joinInputFocused = ref(false)
 const keyboardHeight = ref(0)
 const joinOverlayStyle = computed(() => ({ bottom: `${Math.max(0, keyboardHeight.value - 8)}px` }))
 const myRooms = ref<MyRoomItem[]>([])
+const lanRooms = ref<LanRoomRecord[]>([])
+const serverRoomsAvailable = ref<boolean | null>(null)
 const activeRooms = computed(() => myRooms.value.filter((r) => r.status === 'active'))
-const displayRooms = computed(() =>
-  [...myRooms.value].sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active')),
+const displayRooms = computed(() => [
+  ...activeRooms.value,
+  ...lanRooms.value
+    .filter((room) => room.state.status === 'active')
+    .map((room) => ({
+      mode: 'lan' as const,
+      roomId: room.state.roomId,
+      code: room.state.displayCode,
+      title: room.state.title,
+      status: 'active',
+      round: 1,
+      myNetCent:
+        room.state.balances.find((item) => item.memberId === localMemberId())?.netCent ?? 0,
+      ownerOpenId: room.state.ownerMemberId,
+      members: room.state.members.map((member) => ({
+        openId: member.memberId,
+        nickName: member.nickName,
+        role: member.role,
+        seatNo: member.seatNo,
+      })),
+    })),
+])
+const activeRoomCount = computed(
+  () => displayRooms.value.filter((room) => room.status === 'active').length,
 )
 const debugTapCount = ref(0)
 let debugTapTimer: ReturnType<typeof setTimeout> | undefined
@@ -116,33 +148,55 @@ function openJoinModal(): void {
   }, 80)
 }
 
-function goRoom(roomId: string): void {
-  uni.navigateTo({ url: `/pages/room/index?roomId=${roomId}` })
+function goRoom(roomId: string, mode: 'server' | 'lan' = 'server'): void {
+  uni.navigateTo({ url: `/pages/room/index?roomId=${encodeURIComponent(roomId)}&mode=${mode}` })
 }
 
 function openRoomCard(room: MyRoomItem): void {
   const url =
     room.status === 'active'
-      ? `/pages/room/index?roomId=${room.roomId}`
-      : `/pages/stats/detail/index?roomId=${room.roomId}`
+      ? `/pages/room/index?roomId=${room.roomId}&mode=${room.mode || 'server'}`
+      : `/pages/stats/detail/index?roomId=${room.roomId}&mode=${room.mode || 'server'}`
   uni.navigateTo({ url })
 }
 
 async function onCreateRoom(): Promise<void> {
   if (busy.value) return
-  if (!(await ensureAuth())) return
-  if (!roomsLoaded.value) await loadMyRooms()
-  const ownedActiveRoom = activeRooms.value.find((room) => room.ownerOpenId === card.authOpenId)
-  if (ownedActiveRoom) {
-    await goRoom(ownedActiveRoom.roomId)
-    return
-  }
   busy.value = true
   try {
-    const res = await createRoom({ memberLimit: 8 })
-    await goRoom(res.roomId)
-  } catch {
-    // toast 已处理
+    if (serverRoomsAvailable.value === null) await loadMyRooms()
+    if (serverRoomsAvailable.value) {
+      if (!(await ensureAuth())) return
+      if (!roomsLoaded.value) await loadMyRooms()
+      const ownedActiveRoom = activeRooms.value.find(
+        (room) => room.mode !== 'lan' && room.ownerOpenId === card.authOpenId,
+      )
+      if (ownedActiveRoom) return goRoom(ownedActiveRoom.roomId)
+      const res = await createRoom({ memberLimit: 8 })
+      return goRoom(res.roomId)
+    }
+    lanRooms.value = listLanRooms()
+    const ownedActiveLanRoom = lanRooms.value.find(
+      (room) => room.state.status === 'active' && room.state.ownerMemberId === localMemberId(),
+    )
+    if (ownedActiveLanRoom) return goRoom(ownedActiveLanRoom.state.roomId, 'lan')
+    const host = await createLanHost()
+    lanRooms.value = listLanRooms()
+    uni.setClipboardData({
+      data: inviteText(host),
+      success: () =>
+        uni.showToast({
+          title: `局域网房间 ${host.state.displayCode} 已创建，邀请串已复制`,
+          icon: 'none',
+          duration: 2500,
+        }),
+    })
+    goRoom(host.state.roomId, 'lan')
+  } catch (error) {
+    uni.showToast({
+      title: error instanceof Error ? error.message : '局域网初始化失败，请确认真机与 Wi-Fi',
+      icon: 'none',
+    })
   } finally {
     busy.value = false
   }
@@ -155,6 +209,36 @@ async function onJoinByCode(): Promise<void> {
     return
   }
   if (busy.value) return
+  if (serverRoomsAvailable.value === null) await loadMyRooms()
+  if (!serverRoomsAvailable.value) {
+    const local = lanRooms.value.find(
+      (room) =>
+        room.state.displayCode === code &&
+        room.state.status === 'active' &&
+        room.state.ownerMemberId === localMemberId(),
+    )
+    if (local) {
+      closeJoinModal()
+      return goRoom(local.state.roomId, 'lan')
+    }
+    busy.value = true
+    try {
+      const profile = readLocalProfile(uni.getStorageSync('card_openid') || '') || DEFAULT_PROFILE
+      const invite = await discoverLanRoom(code)
+      const joined = await joinLanRoom(invite, profile.nickName, profile.avatarUrl)
+      lanRooms.value = listLanRooms()
+      closeJoinModal()
+      await goRoom(joined.state.roomId, 'lan')
+    } catch (error) {
+      uni.showToast({
+        title: error instanceof Error ? error.message : '当前没有可连接的局域网房间',
+        icon: 'none',
+      })
+    } finally {
+      busy.value = false
+    }
+    return
+  }
   if (!(await ensureAuth())) return
   busy.value = true
   try {
@@ -169,13 +253,36 @@ async function onJoinByCode(): Promise<void> {
 }
 
 async function onScan(): Promise<void> {
-  if (!(await ensureAuth())) return
   uni.scanCode({
     onlyFromCamera: false,
     scanType: ['qrCode', 'barCode'],
     success: async (res) => {
       try {
-        const raw = res.result || ''
+        const raw = (res.result || '').trim()
+        const lanInvite = decodeInvite(raw)
+        if (lanInvite) {
+          const local = lanRooms.value.find(
+            (room) =>
+              room.state.roomId === lanInvite.roomId &&
+              room.secret === lanInvite.secret &&
+              room.state.status === 'active' &&
+              room.state.ownerMemberId === localMemberId(),
+          )
+          if (local) return goRoom(local.state.roomId, 'lan')
+          const profile =
+            readLocalProfile(uni.getStorageSync('card_openid') || '') || DEFAULT_PROFILE
+          try {
+            const joined = await joinLanRoom(lanInvite, profile.nickName, profile.avatarUrl)
+            lanRooms.value = listLanRooms()
+            goRoom(joined.state.roomId, 'lan')
+          } catch (error) {
+            uni.showToast({
+              title: error instanceof Error ? error.message : '局域网入房失败，请确认同一 Wi-Fi',
+              icon: 'none',
+            })
+          }
+          return
+        }
         // 兼容小程序码 scene 房号，以及旧版 roomId 二维码。
         const sceneMatch = raw.match(/[?&]scene=([^&]+)/)
         let scene = sceneMatch?.[1] || raw.trim()
@@ -190,6 +297,28 @@ async function onScan(): Promise<void> {
           uni.showToast({ title: '未识别到有效房号', icon: 'none' })
           return
         }
+        if (serverRoomsAvailable.value === null) await loadMyRooms()
+        if (!serverRoomsAvailable.value) {
+          if (!code) {
+            uni.showToast({ title: '局域网二维码缺少 4 位房号', icon: 'none' })
+            return
+          }
+          try {
+            const profile =
+              readLocalProfile(uni.getStorageSync('card_openid') || '') || DEFAULT_PROFILE
+            const invite = await discoverLanRoom(code)
+            const joined = await joinLanRoom(invite, profile.nickName, profile.avatarUrl)
+            lanRooms.value = listLanRooms()
+            await goRoom(joined.state.roomId, 'lan')
+          } catch (error) {
+            uni.showToast({
+              title: error instanceof Error ? error.message : '当前没有可连接的局域网房间',
+              icon: 'none',
+            })
+          }
+          return
+        }
+        if (!(await ensureAuth())) return
         const r = await joinRoom(code ? { code } : { roomId: roomIdMatch![1] })
         await goRoom(r.roomId)
       } catch {
@@ -199,13 +328,21 @@ async function onScan(): Promise<void> {
   })
 }
 
-function handleShareEntry(query?: Record<string, string | undefined>): void {
+async function handleShareEntry(query?: Record<string, string | undefined>): Promise<void> {
   // 分享卡片进入：invCode
   const inv = query?.invCode
   if (inv) {
-    joinRoom({ invCode: inv })
-      .then((r) => goRoom(r.roomId))
-      .catch(() => {})
+    await loadMyRooms()
+    if (!serverRoomsAvailable.value) {
+      uni.showToast({ title: '当前服务端不可用，请使用局域网邀请', icon: 'none' })
+      return
+    }
+    try {
+      const room = await joinRoom({ invCode: inv })
+      goRoom(room.roomId)
+    } catch {
+      // toast 已处理
+    }
   }
 }
 
@@ -221,6 +358,15 @@ async function loadMyRooms(): Promise<void> {
 }
 
 async function fetchMyRooms(): Promise<void> {
+  lanRooms.value = listLanRooms()
+  const mode = await ensureRoomMode()
+  serverRoomsAvailable.value = mode === 'server'
+  if (mode === 'lan') {
+    serverRoomsAvailable.value = false
+    myRooms.value = []
+    roomsLoaded.value = true
+    return
+  }
   if (!(await ensureAuth())) return
   try {
     myRooms.value = (await getMyActiveRooms()).items
@@ -242,11 +388,12 @@ async function refreshRooms(): Promise<void> {
 }
 
 onLoad((query) => {
-  handleShareEntry(query as Record<string, string | undefined>)
+  void handleShareEntry(query as Record<string, string | undefined>)
 })
 
 onShow(async () => {
   tabbar.go('home')
+  lanRooms.value = listLanRooms()
   loadMyRooms()
 })
 </script>
@@ -309,11 +456,11 @@ onShow(async () => {
           <view class="section-head"
             ><text>进行中的房间</text
             ><text class="room-count"
-              >共 <text class="bold">{{ activeRooms.length }}</text> 个</text
+              >共 <text class="bold">{{ activeRoomCount }}</text> 个</text
             ></view
           >
           <view class="home-room-list">
-            <view v-if="myRooms.length === 0" class="room-empty card"
+            <view v-if="displayRooms.length === 0" class="room-empty card"
               ><text>还没有房间，开一局吧</text></view
             >
             <open-container
@@ -339,6 +486,7 @@ onShow(async () => {
                 <view class="room-main"
                   ><view class="room-title-line"
                     ><text class="room-title">{{ r.title }}</text
+                    ><text v-if="r.mode === 'lan'" class="badge live">局域网</text
                     ><text :class="['badge', r.status === 'active' ? 'live' : 'done']">{{
                       r.status === 'active' ? '进行中' : '已结算'
                     }}</text></view
