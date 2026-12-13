@@ -1,6 +1,6 @@
 # Spike：wss 合法域名 / 证书 / 白名单（阶段 0）
 
-> 对应技术方案 §15。小程序 `wx.connectSocket` 要求 wss 域名在「request 合法域名」白名单里，且证书必须 HTTPS（wss）。
+> 对应早期技术方案 §15。小程序 `wx.connectSocket` 要求 wss 域名在「request 合法域名」白名单里，且证书必须 HTTPS（wss）。
 
 ## 需配置项
 

@@ -30,7 +30,7 @@ import { scheduleDailyQrcodeCleanup } from './wechat/wxacode'
 const PORT = parseInt(process.env.PORT || '3000', 10)
 
 const app = express()
-// 生产走 nginx 反代（docs/spikes/wss-whitelist.md），不信任代理头时后台登录日志只能记到 127.0.0.1
+// 生产走 nginx 反代（docs/server/spikes/wss-whitelist.md），不信任代理头时后台登录日志只能记到 127.0.0.1
 app.set('trust proxy', 1)
 app.use(cors())
 app.use('/api/feedback', feedbackRouter)
@@ -46,7 +46,7 @@ app.use('/api/rooms', potRouter)
 app.use('/api/rooms', qrcodeRouter)
 app.use('/api/stats', statsRouter)
 app.use('/api/debugger', debuggerRouter)
-// 后台管理系统（docs/后台管理系统技术方案.md §5）：独立密钥 + 独立中间件，与 /api/auth 体系无交集
+// 后台管理系统（docs/admin/后台管理系统技术方案.md §5）：独立密钥 + 独立中间件，与 /api/auth 体系无交集
 app.use('/api/admin', adminRouter)
 
 // 健康检查

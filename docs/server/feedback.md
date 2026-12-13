@@ -1,6 +1,6 @@
 # 意见反馈功能
 
-本文档记录 `codex/feedback-email` 分支上的意见反馈功能。该分支已推送到远程，当前未合并到 `main`。
+本文记录小程序意见反馈的提交规则、后端存储与邮件通知。下方分支和提交信息用于追溯开发历史。
 
 ## 分支和提交
 
@@ -74,13 +74,13 @@ SMTP_PASS=邮箱 SMTP 授权码
 FEEDBACK_MAIL_TO=收件邮箱
 ```
 
-`SMTP_FROM` 可选，未填写时使用 `SMTP_USER`。QQ、163 等邮箱通常需要开启 SMTP 并使用授权码，不能直接填写网页登录密码。完整占位配置见 [server/.env.example](../server/.env.example)。
+`SMTP_FROM` 可选，未填写时使用 `SMTP_USER`。QQ、163 等邮箱通常需要开启 SMTP 并使用授权码，不能直接填写网页登录密码。完整占位配置见 [server/.env.example](../../server/.env.example)。
 
 未配置 SMTP 时，反馈仍会保存到数据库，后端会输出「邮箱未配置，反馈将保留待发送」。配置完成并重启服务后，历史待发送反馈会进入发送队列。
 
 ## 部署步骤
 
-部署该分支时需要：
+部署意见反馈功能时需要：
 
 1. 部署前端和后端代码。
 2. 在 `server/` 执行 `yarn prisma migrate deploy` 应用待执行的迁移，构建后端前运行 `yarn prisma:generate`。
@@ -89,7 +89,7 @@ FEEDBACK_MAIL_TO=收件邮箱
 5. 确认微信小程序的请求合法域名允许反馈接口地址。
 6. 确认反向代理允许约 9 MB 的 JSON 请求体，以容纳三张图片的 Base64 数据。
 
-## 已完成验证
+## 开发分支验证记录
 
 - 前端 `yarn type-check` 通过，存在项目原有的 `@dcloudio/uni-app-types` 插件警告
 - 小程序 `yarn build:mp-weixin` 通过

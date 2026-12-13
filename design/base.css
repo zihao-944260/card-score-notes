@@ -1,4 +1,4 @@
-/* 设计 token — 真源：技术方案.md §2.6（Decide theme.ts 浅色）
+/* 设计 token — 参考：早期设计方案 §2.6（Decide theme.ts 浅色）
    换算：设计稿宽 375px = 750rpx，即 1px = 2rpx */
 :root {
   /* 颜色 */
