@@ -169,3 +169,9 @@ export interface AdminOverview {
   generatedAt: string
   cacheSeconds: number
 }
+
+export interface MiniProgramConfig {
+  lanModeEnabled: boolean
+  updatedAt: string | null
+  updatedBy: string | null
+}

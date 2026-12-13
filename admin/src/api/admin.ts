@@ -5,6 +5,7 @@
 import { api, type RequestOptions } from './http'
 import type {
   AdminAccount,
+  MiniProgramConfig,
   AdminClaimRow,
   AdminOverview,
   AdminRoomDetail,
@@ -66,6 +67,11 @@ function pageParams<T extends object>(query: T) {
 }
 
 export const adminApi = {
+  miniProgramConfig: () => api.get<MiniProgramConfig>('/admin/mini-program-config'),
+
+  saveMiniProgramConfig: (lanModeEnabled: boolean) =>
+    api.post<MiniProgramConfig>('/admin/mini-program-config', { lanModeEnabled }),
+
   login: (username: string, password: string, options?: RequestOptions) =>
     api.post<AdminSession>('/admin/login', { username, password }, options),
 
