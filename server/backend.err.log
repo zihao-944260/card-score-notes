@@ -3,3 +3,8 @@
     at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
     at async getQrcode (/Users/duan/Desktop/card-score-notes/server/dist/wechat/wxacode.js:79:16)
     at async /Users/duan/Desktop/card-score-notes/server/dist/routes/qrcode.js:44:24
+[qrcode] 生成失败: Error: 微信小程序码接口失败（85412）：personal entity not verified rid: 6b1e9b09-456d8e41-238e54ad
+    at generateQrcode (/Users/duan/Desktop/card-score-notes/server/dist/wechat/wxacode.js:106:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async getQrcode (/Users/duan/Desktop/card-score-notes/server/dist/wechat/wxacode.js:79:16)
+    at async /Users/duan/Desktop/card-score-notes/server/dist/routes/qrcode.js:44:24

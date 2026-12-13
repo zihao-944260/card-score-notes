@@ -552,9 +552,10 @@ onUnload(() => {
               ><text class="claim-time">{{ formatDateTime(c.createdAt) }}</text></view
             >
             <view class="claim-amount"
-              ><text :class="{ 'claim-amount--withdrawn': c.status === 'reversed' }">{{
-                formatScore(c.amountCent)
-              }}</text
+              ><text
+                class="claim-score"
+                :class="{ 'claim-amount--withdrawn': c.status === 'reversed' }"
+                >{{ formatScore(c.amountCent) }}</text
               ><text v-if="c.status === 'reversed'" class="withdrawn-label">已撤回</text></view
             >
           </view>
@@ -867,8 +868,8 @@ onUnload(() => {
   color: #8a8f99;
 }
 .plan-amount {
+  @include score-number;
   font-size: 38rpx;
-  font-weight: 800;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1032,9 +1033,9 @@ onUnload(() => {
   background: linear-gradient(120deg, #f2f3f5, #fafafa);
 }
 .result-score {
+  @include score-display;
   flex: none;
   font-size: 72rpx;
-  font-weight: 800;
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
@@ -1146,9 +1147,9 @@ onUnload(() => {
   font-size: 20rpx;
 }
 .balance-net {
+  @include score-number;
   flex: none;
   font-size: 32rpx;
-  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 .balance-net.pos {
@@ -1283,6 +1284,9 @@ onUnload(() => {
   margin-top: 4rpx;
   font-size: 20rpx;
   color: #8a8f99;
+}
+.claim-score {
+  @include score-number;
 }
 .claim-amount {
   display: flex;

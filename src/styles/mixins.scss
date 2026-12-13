@@ -107,3 +107,14 @@
   align-items: center;
   gap: $space-1;
 }
+
+// 字形自带倾斜，无需额外设置 italic。
+@mixin score-number {
+  font-family: 'ScoreChakraPetch', sans-serif;
+  font-weight: 700;
+}
+
+@mixin score-display {
+  font-family: 'ScoreTomorrow', sans-serif;
+  font-weight: 700;
+}

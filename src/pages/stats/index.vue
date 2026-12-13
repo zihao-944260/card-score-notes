@@ -551,8 +551,8 @@ onShow(() => {
   background: linear-gradient(135deg, #eaf1fe, #f4f8ff);
 }
 .metric-value {
+  @include score-display;
   font-size: 54rpx;
-  font-weight: 800;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
   color: #1a1d24;
@@ -661,9 +661,9 @@ onShow(() => {
   text-align: right;
 }
 .game-net {
+  @include score-number;
   display: block;
   font-size: 36rpx;
-  font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 .game-net.pos {

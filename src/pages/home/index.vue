@@ -1179,8 +1179,8 @@ onShow(async () => {
   text-align: right;
 }
 .room-net {
+  @include score-number;
   font-size: 36rpx;
-  font-weight: 700;
   line-height: 1.1;
 }
 .room-score-cap {

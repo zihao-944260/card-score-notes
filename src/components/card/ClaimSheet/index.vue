@@ -253,11 +253,11 @@ async function onSubmit(): Promise<void> {
   gap: 10rpx;
 }
 .claim-sheet__amount-input {
+  @include score-number;
   width: 260rpx;
   height: 64rpx;
   text-align: right;
   font-size: 48rpx;
-  font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: #1a1d24;
 }
@@ -283,6 +283,7 @@ async function onSubmit(): Promise<void> {
   width: 100%;
 }
 .claim-sheet__quick-item {
+  @include score-number;
   flex: 1;
   min-width: 0;
   height: 68rpx;
@@ -294,7 +295,6 @@ async function onSubmit(): Promise<void> {
   justify-content: center;
   text-align: center;
   font-size: 24rpx;
-  font-weight: 600;
 }
 .claim-sheet__quick-item.editing {
   background: #f2f3f5;
@@ -302,12 +302,12 @@ async function onSubmit(): Promise<void> {
   box-sizing: border-box;
 }
 .claim-sheet__quick-item input {
+  @include score-number;
   width: 100%;
   height: 100%;
   text-align: center;
   color: #2b6de8;
   font-size: 24rpx;
-  font-weight: 600;
 }
 .claim-sheet__note-row {
   display: flex;

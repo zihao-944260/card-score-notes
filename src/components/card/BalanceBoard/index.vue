@@ -206,10 +206,10 @@ function netClass(netCent: number): string {
 }
 
 .balance-board__net {
+  @include score-number;
   flex: none;
   margin-left: auto;
   font-size: 32rpx;
-  font-weight: $font-weight-semibold;
 }
 
 .balance-board__net--up {

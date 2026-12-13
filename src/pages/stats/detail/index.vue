@@ -300,9 +300,10 @@ onLoad(async (query) => {
                   ><text v-if="c.note"> · {{ c.note }}</text></text
                 ><text class="claim-time">{{ formatDateTime(c.createdAt) }}</text></view
               ><view class="claim-amount"
-                ><text :class="{ 'claim-amount--withdrawn': c.status === 'reversed' }">{{
-                  formatScore(c.amountCent)
-                }}</text
+                ><text
+                  class="claim-score"
+                  :class="{ 'claim-amount--withdrawn': c.status === 'reversed' }"
+                  >{{ formatScore(c.amountCent) }}</text
                 ><text v-if="c.status === 'reversed'" class="withdrawn-label">已撤回</text></view
               >
             </view>
@@ -477,8 +478,8 @@ onLoad(async (query) => {
   background: linear-gradient(120deg, #f2f3f5, #fafafa);
 }
 .result-score {
+  @include score-display;
   font-size: 80rpx;
-  font-weight: 800;
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
@@ -610,8 +611,8 @@ onLoad(async (query) => {
   font-size: 28rpx;
 }
 .balance-net {
+  @include score-number;
   font-size: 32rpx;
-  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 .balance-net.pos {
@@ -718,6 +719,9 @@ onLoad(async (query) => {
   margin-top: 4rpx;
   font-size: 20rpx;
   color: #8a8f99;
+}
+.claim-score {
+  @include score-number;
 }
 .claim-amount {
   display: flex;

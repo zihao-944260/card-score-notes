@@ -508,8 +508,8 @@ onShow(async () => {
   border-left: 1rpx solid #ebedf2;
 }
 .stat-value {
+  @include score-display;
   font-size: 48rpx;
-  font-weight: 800;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
   color: #1a1d24;
@@ -634,8 +634,8 @@ onShow(async () => {
   text-align: right;
 }
 .history-net {
+  @include score-number;
   font-size: 36rpx;
-  font-weight: 700;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }

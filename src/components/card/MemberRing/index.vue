@@ -198,8 +198,8 @@ function onTap(member: { openId: string; nickName: string }): void {
 }
 
 .member-ring__net {
+  @include score-number;
   font-size: 28rpx;
-  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 .member-ring__net.pos {

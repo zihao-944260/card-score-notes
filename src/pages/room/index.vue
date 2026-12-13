@@ -809,9 +809,11 @@ onUnload(() => {
               ><text class="claim-time">{{ formatDateTime(c.createdAt) }}</text></view
             >
             <view class="claim-amount">
-              <text :class="{ 'claim-amount--withdrawn': c.status === 'reversed' }">{{
-                formatScore(c.amountCent)
-              }}</text>
+              <text
+                class="claim-score"
+                :class="{ 'claim-amount--withdrawn': c.status === 'reversed' }"
+                >{{ formatScore(c.amountCent) }}</text
+              >
               <text v-if="c.status === 'reversed'" class="withdrawn-label">已撤回</text>
               <view v-else-if="canWithdraw(c)" class="withdraw-button" @tap.stop="onWithdraw(c)"
                 >撤回 {{ withdrawRemainingSeconds(c) }}s</view
@@ -1314,10 +1316,10 @@ onUnload(() => {
   font-size: 21rpx;
 }
 .pot-card__total {
+  @include score-display;
   display: block;
   color: #173b2d;
   font-size: 56rpx;
-  font-weight: 800;
   line-height: 1.15;
 }
 .pot-card__unit {
@@ -1333,6 +1335,7 @@ onUnload(() => {
   line-height: 1.6;
 }
 .pot-card__stake-value {
+  @include score-number;
   display: block;
   color: #1a1d24;
   font-size: 25rpx;
@@ -1623,6 +1626,9 @@ onUnload(() => {
   margin-top: 4rpx;
   font-size: 22rpx;
   color: #8a8f99;
+}
+.claim-score {
+  @include score-number;
 }
 .claim-amount {
   flex: none;

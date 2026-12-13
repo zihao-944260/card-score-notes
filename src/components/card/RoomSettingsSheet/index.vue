@@ -448,6 +448,7 @@ onBeforeUnmount(() => {
   margin: 16rpx 0;
 }
 .room-settings__pot-chip {
+  @include score-number;
   min-width: 112rpx;
   padding: 14rpx 22rpx;
   border-radius: 999rpx;
@@ -467,6 +468,7 @@ onBeforeUnmount(() => {
   gap: 16rpx;
 }
 .room-settings__pot-custom input {
+  @include score-number;
   flex: 1;
   height: 76rpx;
   padding: 0 20rpx;
