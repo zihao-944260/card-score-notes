@@ -158,6 +158,12 @@ model Feedback {
   attempts      Int       @default(0)
   notifiedAt    DateTime?
 
+  status        String    @default("new") @db.VarChar(16)
+  adminNote     String?   @db.Text
+  handledAt     DateTime?
+  handledBy     String?   @db.VarChar(64)
+
+  @@index([status, createdAt])
   @@unique([openId, clientToken])
   @@unique([openId, minuteBucket])
   @@index([notifiedAt, nextAttemptAt])

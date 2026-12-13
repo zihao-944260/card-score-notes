@@ -1,13 +1,13 @@
-/**
- * 路由与守卫（技术方案 §6.1）
- *
- * 意见反馈的路由与菜单本期就注册好，页面是占位实现（§6.4），
- * 后续接附录 A 时只换视图内部，不动路由、菜单、守卫、面包屑。
- */
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
-import { useAdminStore } from '@/stores/admin'
+import { checkSession } from './session'
 
 const routes: RouteRecordRaw[] = [
+  {
+    path: '/session-error',
+    name: 'session-error',
+    component: () => import('@/views/SessionErrorView.vue'),
+    meta: { public: true, title: '登录状态校验失败' },
+  },
   {
     path: '/login',
     name: 'login',
@@ -53,7 +53,7 @@ const routes: RouteRecordRaw[] = [
         path: 'feedbacks',
         name: 'feedbacks',
         component: () => import('@/views/FeedbacksView.vue'),
-        meta: { title: '意见反馈', menu: true, icon: 'ChatDotRound', hint: '意见反馈（暂未开放）' },
+        meta: { title: '意见反馈', menu: true, icon: 'ChatDotRound', hint: '意见反馈' },
       },
       {
         path: 'mini-program-config',
@@ -68,24 +68,9 @@ const routes: RouteRecordRaw[] = [
 
 export const router = createRouter({ history: createWebHistory(), routes })
 
-router.beforeEach(async (to) => {
-  const store = useAdminStore()
+router.beforeEach((to) => {
   document.title = to.meta?.title ? `${String(to.meta.title)} · 后台管理` : '打牌记账 · 后台管理'
-
-  if (to.meta?.public) {
-    return store.isAuthed && to.name === 'login' ? { path: '/overview' } : true
-  }
-  if (!store.isAuthed) {
-    return { path: '/login', query: to.fullPath === '/' ? {} : { redirect: to.fullPath } }
-  }
-  if (!store.profile) {
-    try {
-      await store.ensureProfile()
-    } catch {
-      return { path: '/login', query: { redirect: to.fullPath } }
-    }
-  }
-  return true
+  return checkSession(to)
 })
 
 /** 侧边菜单项：从路由表派生，避免菜单与路由两处维护 */

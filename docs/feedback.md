@@ -46,13 +46,19 @@
 
 图片二进制保存到 MySQL 的 `FeedbackImage` 表，和 `Feedback` 记录通过 `feedbackId` 关联，保存上传顺序和图片格式。图片不会保存到服务器文件夹，也不会生成公网图片地址。
 
-相关迁移：
+## 后台处理
 
-- `server/prisma/migrations/20261208000000_add_feedback_details/migration.sql`
+管理员可在「意见反馈」按标题或正文、分类、状态、北京时间日期范围和完整 openId 查询。在「用户详情 → 意见反馈」中，同样的列表只显示该用户的记录。昵称使用最近活跃的房间成员资料。
 
-基础反馈表迁移为：
+点击记录可查看正文、图片和邮件通知状态。详情只返回图片路径，后台通过管理员鉴权逐张取图。处理状态包括待处理、处理中、已解决、已忽略。内部备注最多 2000 字，保存后记录最后处理人的管理员 ID 和处理时间，不会向用户发送回复。若其他管理员已更新该记录，保存会返回 409，需重新打开核对。
 
-- `server/prisma/migrations/20261208000000_add_feedback/migration.sql`
+反馈相关迁移按顺序为
+
+- `20261208000000_add_feedback` 创建反馈表
+- `20261208010000_feedback_details` 添加标题、分类与图片表
+- `20261213140000_feedback_handling` 添加状态、内部备注、最后处理人和处理时间，已有记录默认为待处理
+
+在已完成迁移的本地 MySQL 环境中，可在 `server/` 运行 `FEEDBACK_DB_TEST=1 yarn test src/admin/feedbacks.test.ts`。测试结束后事务回滚。
 
 ## 邮件通知
 
@@ -77,7 +83,7 @@ FEEDBACK_MAIL_TO=收件邮箱
 部署该分支时需要：
 
 1. 部署前端和后端代码。
-2. 执行两条反馈相关 Prisma 迁移，生产环境使用 `yarn prisma migrate deploy`。
+2. 在 `server/` 执行 `yarn prisma migrate deploy` 应用待执行的迁移，构建后端前运行 `yarn prisma:generate`。
 3. 在后端环境变量中填写 SMTP 和收件邮箱配置。
 4. 重启后端服务。
 5. 确认微信小程序的请求合法域名允许反馈接口地址。

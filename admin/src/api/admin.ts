@@ -4,6 +4,9 @@
  */
 import { api, type RequestOptions } from './http'
 import type {
+  FeedbackRow,
+  FeedbackDetail,
+  FeedbackStatus,
   AdminAccount,
   MiniProgramConfig,
   AdminClaimRow,
@@ -67,6 +70,21 @@ function pageParams<T extends object>(query: T) {
 }
 
 export const adminApi = {
+  feedbacks: (query: Record<string, unknown>, openId?: string, options?: RequestOptions) =>
+    api.get<ListResult<FeedbackRow>>(
+      openId ? `/admin/users/${encodeURIComponent(openId)}/feedbacks` : '/admin/feedbacks',
+      pageParams(query),
+      options,
+    ),
+  feedback: (id: string, options?: RequestOptions) =>
+    api.get<FeedbackDetail>(`/admin/feedbacks/${encodeURIComponent(id)}`, undefined, options),
+  saveFeedback: (id: string, status: FeedbackStatus, adminNote: string, handledAt: string | null) =>
+    api.post<{ saved: boolean }>(`/admin/feedbacks/${encodeURIComponent(id)}/status`, {
+      status,
+      adminNote,
+      handledAt,
+    }),
+
   miniProgramConfig: () => api.get<MiniProgramConfig>('/admin/mini-program-config'),
 
   saveMiniProgramConfig: (lanModeEnabled: boolean) =>
