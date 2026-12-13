@@ -4,6 +4,15 @@
 import { get, post } from './request'
 import { DEFAULT_PROFILE, readLocalProfile, type LocalProfile } from '@/utils/profile'
 
+export interface CapabilitiesRes {
+  serverRoomsAvailable: boolean
+  reason?: string
+}
+
+export function getCapabilities(): Promise<CapabilitiesRes> {
+  return get<CapabilitiesRes>('/capabilities', { noAuth: true, silent: true })
+}
+
 function currentProfile(): LocalProfile {
   const openId = uni.getStorageSync('card_openid') || ''
   return readLocalProfile(openId)
@@ -226,6 +235,7 @@ export function listClaims(
 // ─── 结算 ─────────────────────────────────────────────────
 
 export interface SettleReq {
+  expectedPot?: { handId: string; totalCent: number } | null
   paidMarks?: Array<{ from: string; to: string; amountCent: number }>
 }
 export interface SettleRes {

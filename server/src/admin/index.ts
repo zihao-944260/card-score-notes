@@ -4,6 +4,7 @@
  * 生产未配置 ADMIN_JWT_SECRET 时所有后台接口一律 503，避免用可猜测的默认密钥上线。
  */
 import { Router } from 'express'
+import { configRouter } from './miniProgramConfig'
 import { adminAuthRouter } from './auth'
 import { adminOverviewRouter } from './overview'
 import { adminRoomsRouter } from './rooms'
@@ -23,6 +24,7 @@ adminRouter.use((_req, res, next) => {
 })
 
 adminRouter.use(adminAuthRouter)
+adminRouter.use('/mini-program-config', configRouter)
 
 // 查询类接口：每个子路由内部第一句就挂 adminAuthMiddleware，避免漏挂
 adminRouter.use(adminUsersRouter)

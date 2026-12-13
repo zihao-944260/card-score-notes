@@ -13,6 +13,9 @@ import { formatScore, formatDateTime } from '@/utils/format'
 import BaseTabBar from '@/components/base/BaseTabBar/index.vue'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 import BaseIcon from '@/components/base/BaseIcon/index.vue'
+import { ensureRoomMode, isLanOnlyMode } from '@/utils/roomMode'
+import { listLanRooms } from '@/room/lan/storage'
+import { localMemberId, localStats } from '@/room/lan/localData'
 
 const { vars } = useThemeVars()
 const { topInset } = useSafeInset()
@@ -44,6 +47,19 @@ async function load(reset = true): Promise<void> {
 }
 
 async function fetchStats(reset: boolean): Promise<void> {
+  const mode = await ensureRoomMode()
+  if (mode === 'lan') {
+    const summary = localStats(listLanRooms(), localMemberId())
+    totalRounds.value = summary.totalRounds
+    winRate.value = `${Math.round(summary.winRate * 100)}%`
+    totalNetLabel.value = formatScore(summary.totalNetCent)
+    rooms.value = summary.rooms
+    page.value = 1
+    totalRecords.value = summary.total
+    hasMore.value = false
+    loading.value = false
+    return
+  }
   if (!(await ensureAuth())) return
   loading.value = true
   try {
@@ -79,7 +95,9 @@ async function refreshStats(): Promise<void> {
 }
 
 function openDetail(roomId: string): void {
-  uni.navigateTo({ url: `/pages/stats/detail/index?roomId=${roomId}` })
+  uni.navigateTo({
+    url: `/pages/stats/detail/index?roomId=${roomId}&mode=${isLanOnlyMode() ? 'lan' : 'server'}`,
+  })
 }
 
 function gameTimeLabel(iso: string): string {

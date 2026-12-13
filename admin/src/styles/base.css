@@ -539,6 +539,20 @@ html.dark .glass-control[data-glass-ready] {
   outline-offset: 2px;
 }
 
+.login .glass-input:focus-within {
+  outline: none;
+}
+.login .glass-input .el-input__inner {
+  background: transparent;
+  box-shadow: none;
+}
+.login .glass-input .el-input__inner:-webkit-autofill {
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: var(--el-input-text-color);
+  transition: background-color 99999s;
+}
+
 /* Element Plus marks the inner wrapper with a square red inset border on validation failure.
    Keep the error cue on the glass capsule instead, and give its message a quiet pill. */
 .el-form-item.is-error .glass-input.glass-control {
@@ -601,8 +615,8 @@ html.dark .glass-control[data-glass-ready] {
   right: 0;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  height: 100%;
+  aspect-ratio: 1;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -629,9 +643,13 @@ html.dark .glass-control[data-glass-ready] {
 .glass-input:has(.glass-input__drop--out) .el-input__wrapper {
   padding-right: 44px;
 }
-.glass-input .el-input--large ~ .glass-input__drop {
-  width: 48px;
-  height: 48px;
+.glass-input__drop .el-icon {
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+}
+.login .glass-input:has(.glass-input__drop--out) .el-input__wrapper {
+  padding-right: 62px;
 }
 @media (prefers-reduced-motion: reduce) {
   .glass-input__drop {

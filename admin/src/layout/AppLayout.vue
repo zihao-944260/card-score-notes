@@ -8,6 +8,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { menuItems } from '@/router'
 import { useAdminStore } from '@/stores/admin'
 import { useThemeStore } from '@/stores/theme'
+import FluidTooltip from '@/components/FluidTooltip.vue'
 import ChangePasswordDialog from '@/components/ChangePasswordDialog.vue'
 import GlassThemeToggle from '@/components/liquid-glass/GlassThemeToggle.vue'
 import GlassDialog from '@/components/GlassDialog.vue'
@@ -22,6 +23,8 @@ const theme = useThemeStore()
 const passwordDialog = ref(false)
 const logoutDialog = ref(false)
 const collapsed = ref(false)
+const tooltip = ref<InstanceType<typeof FluidTooltip>>()
+const labels = computed(() => menuItems.map((item) => (collapsed.value ? item.title : item.hint)))
 
 const activeMenu = computed(() => {
   const path = route.path
@@ -57,6 +60,7 @@ async function logout() {
       :width="collapsed ? '72px' : '224px'"
       class="layout__aside"
       :class="{ 'layout__aside--collapsed': collapsed }"
+      @scroll="tooltip?.hide()"
     >
       <div class="layout__brand">
         <span class="layout__logo">🀄</span>
@@ -69,15 +73,28 @@ async function logout() {
         router
         class="layout__menu"
       >
-        <el-menu-item v-for="item in menuItems" :key="item.path" :index="item.path">
+        <el-menu-item
+          v-for="(item, index) in menuItems"
+          :key="item.path"
+          :index="item.path"
+          :aria-label="item.title"
+          :aria-description="item.hint"
+          @pointerenter="tooltip?.show($event, index)"
+          @pointerleave="tooltip?.leave()"
+          @focus="tooltip?.show($event, index)"
+          @blur="tooltip?.leave()"
+          @keydown.esc="tooltip?.hide()"
+          @click="tooltip?.hide()"
+        >
           <el-icon><component :is="item.icon || 'Menu'" /></el-icon>
           <span>{{ item.title }}</span>
         </el-menu-item>
       </el-menu>
+      <FluidTooltip ref="tooltip" :labels="labels" />
       <div v-if="!collapsed" class="layout__foot">
         <span class="layout__dot" />
         <div class="layout__foot-text">
-          <p>数据只读 · 不改业务表</p>
+          <p>用户与房间数据只读</p>
           <span>{{ lastLogin }}</span>
         </div>
       </div>
@@ -86,7 +103,7 @@ async function logout() {
     <el-container>
       <el-header class="layout__header" height="56px">
         <div class="layout__navigation">
-          <GlassButton
+          <el-button
             class="layout__collapse"
             text
             :aria-label="collapsed ? '展开侧边栏' : '收起侧边栏'"
@@ -94,7 +111,7 @@ async function logout() {
             @click="collapsed = !collapsed"
           >
             <el-icon><Expand v-if="collapsed" /><Fold v-else /></el-icon>
-          </GlassButton>
+          </el-button>
           <el-breadcrumb separator="/">
             <el-breadcrumb-item
               v-for="(crumb, index) in crumbs"

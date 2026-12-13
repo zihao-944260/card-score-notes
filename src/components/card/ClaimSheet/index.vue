@@ -9,11 +9,13 @@ import { ref, computed, watch } from 'vue'
 import { createClaim } from '@/api/card'
 import BasePopup from '@/components/base/BasePopup/index.vue'
 import { genClientToken } from '@/utils/clientToken'
+import { sendLanCommand } from '@/room/lan/client'
 
 const props = defineProps<{
   visible: boolean
   targetMember: { openId: string; nickName: string; avatarUrl?: string } | null
   roomId: string
+  mode?: 'server' | 'lan'
 }>()
 
 const emit = defineEmits<{
@@ -75,13 +77,23 @@ async function onSubmit(): Promise<void> {
   submitting.value = true
   try {
     const clientToken = genClientToken()
-    const res = await createClaim(props.roomId, {
-      toOpenId: props.targetMember.openId,
-      amountCent: amountCent.value,
-      note: note.value || undefined,
-      clientToken,
-    })
-    emit('success', res.seq)
+    if (props.mode === 'lan') {
+      await sendLanCommand(props.roomId, {
+        kind: 'claim',
+        toMemberId: props.targetMember.openId,
+        amountCent: amountCent.value,
+        note: note.value || undefined,
+      })
+      emit('success', 0)
+    } else {
+      const res = await createClaim(props.roomId, {
+        toOpenId: props.targetMember.openId,
+        amountCent: amountCent.value,
+        note: note.value || undefined,
+        clientToken,
+      })
+      emit('success', res.seq)
+    }
     emit('close')
   } catch {
     // ApiError 已 toast

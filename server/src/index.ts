@@ -21,6 +21,7 @@ import { qrcodeRouter } from './routes/qrcode'
 import { debuggerRouter } from './routes/debugger'
 import { adminRouter } from './admin'
 import { init as initRoomChannel, closeAll as closeAllRoomChannel } from './ws/roomChannel'
+import { roomCapabilities } from './services/miniProgramConfig'
 import { disconnectPrisma } from './db/prisma'
 import { scheduleDailyQrcodeCleanup } from './wechat/wxacode'
 
@@ -48,6 +49,12 @@ app.use('/api/admin', adminRouter)
 // 健康检查
 app.get('/api/health', (_req, res) => {
   res.json({ code: 0, data: { ok: true }, serverTime: Date.now() })
+})
+
+// 首页建房探测：与进程健康分开，必须实际验证数据库可用性；不会影响已有房间。
+app.get('/api/capabilities', async (_req, res) => {
+  res.set('Cache-Control', 'no-store')
+  res.json({ code: 0, data: await roomCapabilities(), serverTime: Date.now() })
 })
 
 // 404 兜底

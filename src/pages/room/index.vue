@@ -31,6 +31,18 @@ import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 import BaseIcon from '@/components/base/BaseIcon/index.vue'
 import ClaimFilterSelect from '@/components/card/ClaimFilterSelect/index.vue'
 import PotChips3D from '@/components/card/PotChips3D/index.vue'
+import { loadLanRoom, subscribeLanRooms } from '@/room/lan/storage'
+import { encodeInvite } from '@/room/lan/protocol'
+import { getLanIdentity } from '@/room/lan/identity'
+import { resumeLanHost } from '@/room/lan/host'
+import {
+  reconnectLanMember,
+  sendLanCommand,
+  syncLanMember,
+  syncLanProfile,
+} from '@/room/lan/client'
+import { localRoomClaims, localRoomSettlement, localRoomState } from '@/room/lan/localData'
+import { createQrImage } from '@/utils/qr'
 
 const { vars } = useThemeVars()
 const { topInset } = useSafeInset()
@@ -39,6 +51,7 @@ const rootStyle = computed(() => `${vars.value}; padding-top: calc(${topInset.va
 const card = useCardStore()
 
 const roomId = ref('')
+const roomMode = ref<'server' | 'lan'>('server')
 const claims = ref<ListClaimsRes['items']>([])
 const claimsLoading = ref(false)
 const claimSheetVisible = ref(false)
@@ -47,12 +60,20 @@ const settingsVisible = ref(false)
 const targetMember = ref<{ openId: string; nickName: string; avatarUrl?: string } | null>(null)
 const qrVisible = ref(false)
 const qrImageUrl = ref('')
+let unsubscribeLan: (() => void) | undefined
 const qrLoading = ref(false)
 const qrFailed = ref(false)
 const settling = ref(false)
 const settleNavigated = ref(false)
 let roomVisible = true
 const potSceneActive = ref(true)
+const settlementPrompt = ref<{
+  handId: string
+  handNo: number
+  totalCent: number
+  stakeCent: number
+  count: number
+} | null>(null)
 const conversionPromptVisible = ref(false)
 const nowMs = ref(Date.now())
 const withdrawingClaimId = ref('')
@@ -76,6 +97,14 @@ const roomSocket = useRoomSocket(roomId, {
 /** 当前房间状态 */
 const room = computed(() => card.currentRoom)
 const myOpenId = computed(() => card.authOpenId)
+
+// 等待本房间的实际状态，避免沿用上一桌的设置或在后续同步时重复弹出。
+watch([room, myOpenId], ([state, me]) => {
+  if (!state || state.roomId !== roomId.value || card.newRoomSettingsId !== state.roomId) return
+  if (!me) return
+  card.newRoomSettingsId = ''
+  if (state.ownerOpenId === me && state.status === 'active') settingsVisible.value = true
+})
 /** 结算 = 终态：房间归档后整场结束 */
 const isArchived = computed(() => room.value?.status === 'archived')
 const members = computed(() => room.value?.members ?? [])
@@ -174,8 +203,36 @@ const claimLines = computed(() => {
     })
 })
 
-async function loadClaims(): Promise<void> {
+// 局域网流水只追加，撤回仅更新状态。进房、切换筛选和返回前台只更新已有笔数。
+let lanClaimCount = 0
+async function loadClaims(liveUpdate = false): Promise<void> {
   if (!roomId.value) return
+  if (roomMode.value === 'lan') {
+    const local = loadLanRoom(roomId.value)
+    const items = local ? localRoomClaims(local) : []
+    const added = items.length - lanClaimCount
+    lanClaimCount = items.length
+    if (liveUpdate && roomVisible && local?.state.status === 'active' && added > 0) {
+      // localRoomClaims 按新到旧排列。先处理收款，再按界面筛选流水。
+      for (const item of items.slice(0, added).reverse()) {
+        if (
+          item.type !== 'claim' ||
+          item.status !== 'active' ||
+          item.toOpenId !== myOpenId.value ||
+          item.fromOpenId === myOpenId.value
+        )
+          continue
+        roomSocket.notifyTransfer(item.id, item.fromOpenId, item.amountCent)
+      }
+    }
+    const filter = claimFilter.value
+    const who = filter.scope === 'peer' ? filter.peerOpenId : myOpenId.value
+    claims.value =
+      filter.scope === 'all'
+        ? items
+        : items.filter((c) => c.fromOpenId === who || c.toOpenId === who)
+    return
+  }
   const request = ++claimsRequest
   claimsLoading.value = true
   try {
@@ -199,7 +256,9 @@ async function confirmPotClaim(): Promise<void> {
   if (!hand || !myOpenId.value || !roomId.value || potBusy.value) return
   potBusy.value = true
   try {
-    await claimPot(roomId.value, hand.id)
+    if (roomMode.value === 'lan')
+      await sendLanCommand(roomId.value, { kind: 'pot-claim', handId: hand.id })
+    else await claimPot(roomId.value, hand.id)
     potConfirmVisible.value = false
     await Promise.all([refreshRoomState(), loadClaims()])
   } catch {
@@ -217,7 +276,38 @@ function onPotSettingsChanged(enabled: boolean, stakeCent: number): void {
   void Promise.all([refreshRoomState(), loadClaims()])
 }
 
+// 只在当前房间从进行中变成已结算时自动进入结果页，返回房间或查看历史不重复跳转。
+let awaitingLanSettlement = false
+
 async function initRoom(): Promise<void> {
+  if (roomMode.value === 'lan') {
+    card.authOpenId = getLanIdentity().memberId
+    unsubscribeLan = subscribeLanRooms((id) => {
+      if (id !== roomId.value || !roomVisible) return
+      void refreshRoomState()
+      void loadClaims(true)
+    })
+    const local = loadLanRoom(roomId.value)
+    lanClaimCount = local?.state.claims.length ?? 0
+    awaitingLanSettlement = local?.state.status === 'active'
+    if (local?.state.status === 'active') {
+      try {
+        if (local.state.ownerMemberId === card.authOpenId) await resumeLanHost(local)
+        else await reconnectLanMember(local)
+        void syncLanProfile(local.state.roomId).catch(() =>
+          uni.showToast({ title: '资料同步失败，请稍后重试', icon: 'none' }),
+        )
+      } catch (error) {
+        uni.showToast({
+          title: error instanceof Error ? error.message : '局域网连接失败',
+          icon: 'none',
+        })
+      }
+    }
+    await refreshRoomState()
+    await loadClaims()
+    return
+  }
   await ensureAuth()
   await Promise.all([refreshRoomState(), loadClaims()])
   roomSocket.connect()
@@ -226,6 +316,25 @@ async function initRoom(): Promise<void> {
 /** 转积分后无条件拉最新全量净额，保证头像下数值不受 WS/版本对账时序影响。 */
 async function refreshRoomState(): Promise<void> {
   if (!roomId.value) return
+  if (roomMode.value === 'lan') {
+    const local = loadLanRoom(roomId.value)
+    if (!local) {
+      uni.showToast({ title: '本机没有这个局域网房间', icon: 'none' })
+      return
+    }
+    card.currentRoom = localRoomState(local) as unknown as import('@/stores/card').RoomState
+    card.lastKnownVersion = local.state.stateVersion
+    if (roomVisible && awaitingLanSettlement && local.state.status === 'archived') {
+      const settlement = localRoomSettlement(local)
+      if (settlement) {
+        awaitingLanSettlement = false
+        card.authOpenId = getLanIdentity().memberId
+        card.settlement = { ...settlement, roomId: roomId.value }
+        navigateToSettlement(true)
+      }
+    }
+    return
+  }
   try {
     const state = await getRoomState(roomId.value)
     card.currentRoom = state as unknown as import('@/stores/card').RoomState
@@ -258,7 +367,10 @@ async function onWithdraw(claim: ListClaimsRes['items'][number]): Promise<void> 
   if (!roomId.value || !canWithdraw(claim) || withdrawingClaimId.value) return
   withdrawingClaimId.value = claim.id
   try {
-    await withdrawClaim(roomId.value, claim.id)
+    if (roomMode.value === 'lan')
+      await sendLanCommand(roomId.value, { kind: 'withdraw', claimId: claim.id })
+    else await withdrawClaim(roomId.value, claim.id)
+    await Promise.all([loadClaims(), refreshRoomState()])
   } catch {
     // ApiError 已 toast
   } finally {
@@ -274,7 +386,7 @@ function navigateToSettlement(playIntro = false): void {
   if (playIntro && settlementId && !intro) return
   settleNavigated.value = true
   uni.navigateTo({
-    url: `/pages/settle/index?roomId=${encodeURIComponent(roomId.value)}&settlementId=${encodeURIComponent(settlementId)}&intro=${intro ? '1' : '0'}`,
+    url: `/pages/settle/index?roomId=${encodeURIComponent(roomId.value)}&mode=${roomMode.value}&settlementId=${encodeURIComponent(settlementId)}&intro=${intro ? '1' : '0'}`,
     fail: () => {
       settleNavigated.value = false
       uni.showToast({ title: '结算已完成，请重新打开结果', icon: 'none' })
@@ -282,11 +394,32 @@ function navigateToSettlement(playIntro = false): void {
   })
 }
 
-async function settleRoom(): Promise<void> {
+async function settleRoom(
+  expectedPot: { handId: string; totalCent: number } | null = null,
+): Promise<void> {
   if (!roomId.value || isArchived.value || settling.value) return
+  if (roomMode.value === 'lan') {
+    if (room.value?.ownerOpenId !== myOpenId.value) {
+      uni.showToast({ title: '请等待房主结算', icon: 'none' })
+      return
+    }
+    settling.value = true
+    try {
+      // 房主与成员共用本地存储更新通知，统一处理结算跳转。
+      await sendLanCommand(roomId.value, { kind: 'settle', expectedPot })
+    } catch (error) {
+      uni.showToast({
+        title: error instanceof Error ? error.message : '局域网结算失败',
+        icon: 'none',
+      })
+    } finally {
+      settling.value = false
+    }
+    return
+  }
   settling.value = true
   try {
-    const res = await settle(roomId.value)
+    const res = await settle(roomId.value, { expectedPot })
     card.settlement = {
       settlementId: res.settlementId,
       roomId: roomId.value,
@@ -297,9 +430,13 @@ async function settleRoom(): Promise<void> {
       claimCount: claims.value.length,
       createdAt: new Date().toISOString(),
     }
-    if (card.currentRoom) card.currentRoom.status = 'archived'
+    if (card.currentRoom) {
+      card.currentRoom.status = 'archived'
+      card.currentRoom.currentPot = null
+    }
     navigateToSettlement(true)
-  } catch {
+  } catch (error) {
+    if ((error as { code?: number })?.code === 6012) await refreshRoomState()
     // 即使 HTTP 回包丢失，已收到的结算广播仍是服务端成功的凭据。
     if (isArchived.value && card.settlement?.roomId === roomId.value) navigateToSettlement(true)
   } finally {
@@ -307,17 +444,73 @@ async function settleRoom(): Promise<void> {
   }
 }
 
+const needsConversion = computed(
+  () => roomMode.value === 'server' && room.value?.conversionRateLocked !== true,
+)
+
 async function onSettle(): Promise<void> {
-  if (!roomId.value || isArchived.value || settling.value) return
-  if (room.value?.ownerOpenId === myOpenId.value && room.value?.conversionRateLocked !== true) {
+  if (!roomId.value || isArchived.value || settling.value || !room.value) return
+  if (room.value.ownerOpenId !== myOpenId.value) {
+    uni.showToast({ title: '请等待房主结算', icon: 'none' })
+    return
+  }
+  const hand = room.value.currentPot
+  if (hand?.status === 'open' && hand.totalCent > 0) {
+    settlementPrompt.value = {
+      handId: hand.id,
+      handNo: hand.handNo,
+      totalCent: hand.totalCent,
+      stakeCent: hand.stakeCent,
+      count: hand.participants.length,
+    }
+    return
+  }
+  if (needsConversion.value) {
     conversionPromptVisible.value = true
     return
   }
   await settleRoom()
 }
 
+async function confirmPotRefund(): Promise<void> {
+  const confirmed = settlementPrompt.value
+  settlementPrompt.value = null
+  if (!confirmed || settling.value || isArchived.value) return
+  const hand = room.value?.currentPot
+  if (hand?.id !== confirmed.handId || hand.totalCent !== confirmed.totalCent) {
+    uni.showToast({ title: '底池已变化，请重新确认结算', icon: 'none' })
+    return
+  }
+  await settleRoom({ handId: confirmed.handId, totalCent: confirmed.totalCent })
+}
+
 async function openQr(): Promise<void> {
   if (!roomId.value || isArchived.value) return
+  if (roomMode.value === 'lan') {
+    const local = loadLanRoom(roomId.value)
+    if (!local) return
+    const invite = encodeInvite({
+      protocolVersion: 1,
+      mode: 'lan',
+      roomId: roomId.value,
+      displayCode: local.state.displayCode,
+      hostIp: local.hostIp,
+      port: local.port,
+      secret: local.secret,
+    })
+    qrVisible.value = true
+    qrLoading.value = true
+    qrFailed.value = false
+    qrImageUrl.value = ''
+    try {
+      qrImageUrl.value = createQrImage(invite)
+    } catch {
+      qrFailed.value = true
+    } finally {
+      qrLoading.value = false
+    }
+    return
+  }
   qrVisible.value = true
   qrLoading.value = true
   qrFailed.value = false
@@ -333,6 +526,7 @@ async function openQr(): Promise<void> {
 }
 
 function openConversionSettings(): void {
+  settlementPrompt.value = null
   conversionPromptVisible.value = false
   settingsVisible.value = true
 }
@@ -343,6 +537,10 @@ function openRoomSettings(): void {
 
 function settleWithoutConversion(): void {
   conversionPromptVisible.value = false
+  if (room.value?.currentPot?.status === 'open' && room.value.currentPot.totalCent > 0) {
+    void onSettle()
+    return
+  }
   void settleRoom()
 }
 
@@ -363,6 +561,7 @@ onLoad((query) => {
   const id = query?.roomId ?? query?.id ?? ''
   if (id) {
     roomId.value = id
+    roomMode.value = query?.mode === 'lan' ? 'lan' : 'server'
     withdrawTimer = setInterval(() => {
       nowMs.value = Date.now()
     }, 1_000)
@@ -373,15 +572,22 @@ onLoad((query) => {
 onShow(() => {
   roomVisible = true
   settleNavigated.value = false
+  if (roomMode.value === 'lan') {
+    syncLanMember(roomId.value)
+    void refreshRoomState()
+    void loadClaims()
+  }
   potSceneActive.value = true
 })
 
 onHide(() => {
   roomVisible = false
+  roomSocket.clearTransferToast()
   potSceneActive.value = false
 })
 
 onUnload(() => {
+  unsubscribeLan?.()
   roomSocket.dispose()
   potSceneActive.value = false
   if (withdrawTimer) clearInterval(withdrawTimer)
@@ -415,7 +621,9 @@ onUnload(() => {
         <view class="ring-card card">
           <view class="card-cap"
             ><text class="card-title">房间成员</text
-            ><text class="card-hint">点头像，向 TA 记一笔</text></view
+            ><text class="card-hint">{{
+              roomMode === 'lan' ? '点自己改资料，点别人记分' : '点头像，向 TA 记一笔'
+            }}</text></view
           >
           <MemberRing
             v-if="members.length"
@@ -626,12 +834,15 @@ onUnload(() => {
       :visible="claimSheetVisible"
       :target-member="targetMember"
       :room-id="roomId"
+      :mode="roomMode"
       @close="claimSheetVisible = false"
       @success="onClaimSuccess"
     />
 
     <ProfileEditSheet
       :visible="profileEditVisible"
+      :room-mode="roomMode"
+      :room-id="roomId"
       @close="profileEditVisible = false"
       @saved="onProfileSaved"
     />
@@ -647,6 +858,7 @@ onUnload(() => {
       :pot-stake-cent="room?.potStakeCent ?? 1"
       :can-edit-pot-settings="room?.ownerOpenId === myOpenId && !isArchived"
       :pot-locked="!!room?.currentPot"
+      :mode="roomMode"
       @close="settingsVisible = false"
       @pot-change="onPotSettingsChanged"
     />
@@ -667,6 +879,26 @@ onUnload(() => {
             potBusy ? '提交中…' : '确认领取'
           }}</view></view
         >
+      </view>
+    </BasePopup>
+
+    <BasePopup :visible="!!settlementPrompt" position="center" @close="settlementPrompt = null">
+      <view v-if="settlementPrompt" class="conversion-prompt">
+        <text class="conversion-prompt__title">退还底池并结算？</text>
+        <text class="conversion-prompt__copy"
+          >第 {{ settlementPrompt.handNo }} 把底池还有
+          {{ settlementPrompt.totalCent }} 分未领取。确认后，本把投入底注的
+          {{ settlementPrompt.count }} 人将各收回
+          {{ settlementPrompt.stakeCent }} 分底注，再按退还后的积分结算。</text
+        >
+        <view v-if="needsConversion" class="refund-rate" @tap="openConversionSettings">
+          <text>当前换算比例 ×{{ room?.conversionRate ?? 1 }}</text>
+          <text class="refund-rate__edit">修改比例</text>
+        </view>
+        <view class="conversion-prompt__actions">
+          <view class="conversion-prompt__cancel" @tap="settlementPrompt = null">取消</view>
+          <view class="conversion-prompt__confirm" @tap="confirmPotRefund">退还并结算</view>
+        </view>
       </view>
     </BasePopup>
 
@@ -694,7 +926,7 @@ onUnload(() => {
       :visible="!!card.activeTransferToast"
       :message="
         card.activeTransferToast
-          ? `收到 ${card.activeTransferToast.fromName} 向我转积分 ${card.activeTransferToast.amountCent}`
+          ? `收到 ${card.activeTransferToast.fromName} 转来的 ${card.activeTransferToast.amountCent} 分`
           : ''
       "
     />
@@ -704,7 +936,11 @@ onUnload(() => {
         <view class="sheet-grab" />
         <view class="qr-heading">
           <text class="qr-title">邀请朋友进房</text>
-          <text class="qr-subtitle">微信扫一扫，或输入房间号加入</text>
+          <text class="qr-subtitle">{{
+            roomMode === 'lan'
+              ? '连接同一 Wi-Fi，用小程序首页扫码或输入房号'
+              : '微信扫一扫，或输入房间号加入'
+          }}</text>
         </view>
         <view class="qr-preview">
           <image
@@ -1442,6 +1678,16 @@ onUnload(() => {
   box-shadow:
     0 8rpx 18rpx rgba(25, 75, 170, 0.2),
     0 16rpx 36rpx rgba(43, 109, 232, 0.32);
+}
+.refund-rate {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 20rpx;
+  color: #52586a;
+  font-size: 25rpx;
+}
+.refund-rate__edit {
+  color: #2b6de8;
 }
 .conversion-prompt {
   width: 100%;

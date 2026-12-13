@@ -89,10 +89,34 @@ settleRouter.post('/:id/settle', authMiddleware, async (req, res) => {
       const openPot = await prisma.cardPotHand.findFirst({
         where: { roomId, roomRound: room.round, status: 'open' },
       })
+      // 在房间锁内校验弹窗确认的把次和金额，兼容尚未传入该字段的旧客户端。
+      const expectedPot = req.body?.expectedPot
+      if (
+        expectedPot !== undefined &&
+        (expectedPot?.handId !== openPot?.id || expectedPot?.totalCent !== openPot?.totalCent)
+      ) {
+        res.status(409).json({
+          code: 6012,
+          data: null,
+          message: '底池已变化，请重新确认结算',
+          serverTime: Date.now(),
+        })
+        return
+      }
+      const refunded = new Set<string>()
       if (openPot) {
         // 自动续把后始终存在当前底池；结束时仅退还这把尚未领取的投入。
+        const where = { roomId, potHandId: openPot.id, type: 'pot_in', status: 'active' }
+        const contributions = await prisma.cardClaim.findMany({
+          where,
+          select: { fromOpenId: true, amountCent: true },
+        })
+        if (contributions.reduce((sum, c) => sum + c.amountCent, 0) !== openPot.totalCent) {
+          throw new Error('底池金额与投入流水不一致')
+        }
+        contributions.forEach((c) => refunded.add(c.fromOpenId))
         await prisma.cardClaim.updateMany({
-          where: { roomId, potHandId: openPot.id, type: 'pot_in', status: 'active' },
+          where,
           data: { status: 'reversed' },
         })
         await prisma.cardPotHand.update({
@@ -127,6 +151,10 @@ settleRouter.post('/:id/settle', authMiddleware, async (req, res) => {
       }
 
       const balances = allBalances.filter((balance) => !balance.openId.startsWith('pot:'))
+
+      // 只投过本把底注的成员在冲销后没有有效流水，仍需要显示其零分结算。
+      for (const { openId } of balances) refunded.delete(openId)
+      for (const openId of refunded) balances.push({ openId, netCent: 0 })
 
       if (!validateZeroSum(balances)) throw new Error('底池账本未结清')
 

@@ -13,6 +13,7 @@ import { ElMessage, type FormInstance } from 'element-plus'
 import { ApiError } from '@/api/http'
 import { useAdminStore } from '@/stores/admin'
 import AsciiSharks from '@/components/AsciiSharks/AsciiSharks.vue'
+import LoginAction from '@/components/LoginAction.vue'
 import GlassSurface from '@/components/GlassSurface.vue'
 
 const route = useRoute()
@@ -20,6 +21,7 @@ const router = useRouter()
 const store = useAdminStore()
 
 const formRef = ref<FormInstance>()
+const loginAction = ref<InstanceType<typeof LoginAction>>()
 const submitting = ref(false)
 const form = reactive({ username: '', password: '' })
 
@@ -32,11 +34,13 @@ onMounted(() => window.addEventListener('resize', syncOceanHeight))
 onBeforeUnmount(() => window.removeEventListener('resize', syncOceanHeight))
 
 async function submit() {
-  const valid = await formRef.value?.validate().catch(() => false)
-  if (!valid) return
+  if (submitting.value) return
   submitting.value = true
   try {
-    await store.login(form.username, form.password)
+    const valid = await formRef.value?.validate().catch(() => false)
+    if (!valid || !loginAction.value) return
+    await loginAction.value.run(store.login(form.username, form.password))
+    if (!loginAction.value) return
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/overview'
     void router.replace(redirect)
     ElMessage.success('登录成功')
@@ -79,19 +83,11 @@ async function submit() {
             size="large"
             type="password"
             placeholder="密码"
-            show-password
+            password-drop
             autocomplete="current-password"
           />
         </el-form-item>
-        <GlassButton
-          type="primary"
-          size="large"
-          class="login__submit"
-          :loading="submitting"
-          native-type="submit"
-        >
-          登录
-        </GlassButton>
+        <LoginAction ref="loginAction" />
       </el-form>
       <p class="login__hint">
         站点在 nginx 层还有 Basic Auth；提示"后台未配置"说明服务端缺少 ADMIN_JWT_SECRET。
@@ -137,10 +133,6 @@ async function submit() {
   margin: 6px 0 20px;
   color: var(--admin-muted);
   font-size: 13px;
-}
-
-.login__submit {
-  width: 100%;
 }
 
 .login__hint {

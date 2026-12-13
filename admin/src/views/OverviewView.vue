@@ -220,7 +220,9 @@ function goto(to?: string) {
     note="口径：容器全 UTC，「今日」按北京时间 +08 换算；库里没有注册表，「用户」= 至少进过一次房间的人。"
   >
     <template #actions>
-      <GlassButton :loading="loading" @click="load">刷新</GlassButton>
+      <el-button :disabled="loading" @click="load">
+        <el-icon><Refresh /></el-icon>&nbsp;刷新
+      </el-button>
     </template>
 
     <el-alert v-if="error" type="error" :closable="false" show-icon>

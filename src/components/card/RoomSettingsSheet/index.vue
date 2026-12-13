@@ -8,6 +8,8 @@ import { useCardStore } from '@/stores/card'
 import { setRoomConversionRate, updatePotSettings } from '@/api/card'
 import { useSafeInset } from '@/composables/useSafeInset'
 import BaseButton from '@/components/base/BaseButton/index.vue'
+import { isLanOnlyMode } from '@/utils/roomMode'
+import { sendLanCommand } from '@/room/lan/client'
 
 const props = withDefaults(
   defineProps<{
@@ -20,6 +22,7 @@ const props = withDefaults(
     potStakeCent?: number
     canEditPotSettings?: boolean
     potLocked?: boolean
+    mode?: 'server' | 'lan'
   }>(),
   {
     roomId: undefined,
@@ -30,6 +33,7 @@ const props = withDefaults(
     potStakeCent: 1,
     canEditPotSettings: false,
     potLocked: false,
+    mode: 'server',
   },
 )
 const emit = defineEmits<{ close: []; 'pot-change': [enabled: boolean, stakeCent: number] }>()
@@ -86,22 +90,25 @@ function onRateInput(e: unknown): void {
   rateInput.value = value.replace(/\D/g, '')
 }
 
-function confirmRate(): void {
+async function confirmRate(): Promise<void> {
   const rate = Number(rateInput.value)
   if (!Number.isInteger(rate) || rate <= 0) {
     uni.showToast({ title: '请输入大于 0 的整数', icon: 'none' })
     return
   }
   if (!props.roomId) return
-  setRoomConversionRate(props.roomId, rate)
-    .then(() => {
-      if (card.currentRoom && card.currentRoom.roomId === props.roomId) {
-        card.currentRoom.conversionRate = rate
-        card.currentRoom.conversionRateLocked = true
-        card.lastKnownVersion += 1
-      }
-    })
-    .catch(() => {})
+  try {
+    if (props.mode === 'lan' || isLanOnlyMode())
+      await sendLanCommand(props.roomId, { kind: 'conversion-rate', conversionRate: rate })
+    else await setRoomConversionRate(props.roomId, rate)
+    if (card.currentRoom && card.currentRoom.roomId === props.roomId) {
+      card.currentRoom.conversionRate = rate
+      card.currentRoom.conversionRateLocked = true
+      card.lastKnownVersion += 1
+    }
+  } catch {
+    // request layer or LAN command displays the error
+  }
 }
 
 function selectPotStake(value: number): void {
@@ -131,7 +138,9 @@ async function savePotSettings(
   potEnabled.value = enabled
   potSaving.value = true
   try {
-    await updatePotSettings(props.roomId, enabled, stake)
+    if (props.mode === 'lan' || isLanOnlyMode())
+      await sendLanCommand(props.roomId, { kind: 'pot-settings', enabled, stakeCent: stake })
+    else await updatePotSettings(props.roomId, enabled, stake)
     emit('pot-change', enabled, stake)
     uni.showToast({ title: '底池设置已保存', icon: 'none' })
   } catch {

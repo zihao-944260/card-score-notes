@@ -135,3 +135,11 @@ model AdminUser {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 }
+
+// 全局小程序配置，首次由管理员保存时创建。
+model MiniProgramConfig {
+  id             Int      @id
+  lanModeEnabled Boolean
+  updatedBy      String   @db.VarChar(32)
+  updatedAt      DateTime @updatedAt
+}
