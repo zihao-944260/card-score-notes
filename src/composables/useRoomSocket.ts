@@ -14,6 +14,7 @@ import { useCardStore } from '@/stores/card'
 import { getRoomState } from '@/api/card'
 import { ErrorCode } from '@/constants/error-code'
 import { logger } from '@/utils/logger'
+import { usesLocalApi } from '@/utils/runtimeEnvironment'
 
 /** 心跳间隔 25s（§6.3） */
 const HEARTBEAT_MS = 25_000
@@ -33,6 +34,8 @@ export interface UseRoomSocketOptions {
 export interface RoomClaimsSnapshot {
   items: Array<{
     id: string
+    type: string
+    potHandId?: string | null
     seq: number
     fromOpenId: string
     toOpenId: string
@@ -161,6 +164,9 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
           card.lastKnownVersion = Number(msg.payload.stateVersion) || card.lastKnownVersion
         }
         break
+      case 'room.pot.updated':
+        void syncState(true).then(() => options.onClaimCreated?.())
+        break
       case 'claim.withdrawn':
         handleClaimCreated(msg.payload, false)
         break
@@ -213,34 +219,42 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
       options.onClaimCreated?.()
     }
 
-    // 转送提醒：to == 我（§8.4）
-    const storedOpenId = uni.getStorageSync('card_openid') || ''
-    if (showTransferToast && (to === card.authOpenId || to === storedOpenId || isMyOpenId(to))) {
-      card.unreadTransferCount++
-      if (card.settings.transferReminder) {
-        const fromMember = card.currentRoom?.members.find((member) => member.openId === from)
-        card.activeTransferToast = {
-          fromName: fromName || fromMember?.nickName || '用户',
-          amountCent,
-        }
-        // 2s 后清
-        setTimeout(() => {
-          card.activeTransferToast = null
-        }, 2_000)
+    if (!showTransferToast || !to || from === to) return
+    if (to !== card.authOpenId && to !== uni.getStorageSync('card_openid')) return
+    notifyTransfer(String(payload.claimId || ''), from, amountCent, fromName)
+  }
 
-        // 震动
-        if (card.settings.transferVibrate) {
-          uni.vibrateShort({
-            type: 'medium',
-            fail: (err) => logger.warn('useRoomSocket', '转送震动调用失败', err),
-          })
-        }
-        // 语音（v1 音效占位，spike 结论）
-        if (card.settings.transferVoice) {
-          playTransferSound()
-        }
+  // 仅负责收款反馈，局域网也可调用，不会建立 WebSocket 连接。
+  const notified = new Set<string>()
+  let transferTimer: ReturnType<typeof setTimeout> | undefined
+
+  function clearTransferToast(): void {
+    if (transferTimer === undefined) return
+    clearTimeout(transferTimer)
+    transferTimer = undefined
+    card.activeTransferToast = null
+  }
+
+  function notifyTransfer(id: string, from: string, amountCent: number, fromName?: string): void {
+    if (disposed || (id && notified.has(id))) return
+    if (id) notified.add(id)
+    card.unreadTransferCount++
+    if (!card.settings.transferReminder) return
+
+    const sender = card.currentRoom?.members.find((member) => member.openId === from)
+    clearTimeout(transferTimer)
+    card.activeTransferToast = { fromName: fromName || sender?.nickName || '牌友', amountCent }
+    transferTimer = setTimeout(clearTransferToast, 2_000)
+    if (card.settings.transferVibrate) {
+      try {
+        uni.vibrateLong({
+          fail: (err) => logger.warn('useRoomSocket', '转送震动调用失败', err),
+        })
+      } catch (err) {
+        logger.warn('useRoomSocket', '当前设备无法长震动', err)
       }
     }
+    if (card.settings.transferVoice) playTransferSound()
   }
 
   /** 成员资料变动：资料接口不增加 stateVersion，直接应用 WS 里的成员字段。 */
@@ -276,6 +290,7 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
       card.currentRoom.balances = balances
       card.currentRoom.round = round
       if (status) card.currentRoom.status = status
+      if (status === 'archived') card.currentRoom.currentPot = null
     }
     // 存结算快照
     card.settlement = {
@@ -313,11 +328,6 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
       logger.info('useRoomSocket', `有 ${card.unreadTransferCount} 笔未读转送`)
       // UI 层消费 card.unreadTransferCount（角标）
     }
-  }
-
-  /** 判断 to 是否为我（简化：通过 authOpenId 比对） */
-  function isMyOpenId(openId: string): boolean {
-    return openId === card.authOpenId
   }
 
   /** v1 音效（spike 结论：无原生 TTS，InnerAudioContext 播预置 ding） */
@@ -482,8 +492,7 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
   function getWsBase(): string {
     // 手机预览时 localhost 指向手机本身；需与 REST 地址使用电脑局域网 IP。
     // #ifdef MP-WEIXIN
-    const isDev = process.env.NODE_ENV === 'development'
-    return isDev ? 'ws://192.168.1.17:3000' : 'wss://api.card-score-notes.ccwu.cc'
+    return usesLocalApi() ? 'ws://192.168.1.17:3000' : 'wss://api.card-score-notes.ccwu.cc'
     // #endif
   }
 
@@ -494,6 +503,7 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
    */
   function dispose(): void {
     disposed = true
+    clearTransferToast()
     stopAudio()
     clearHeartbeat()
     if (reconnectTimer) {
@@ -530,6 +540,8 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     reconnecting,
     connect,
     close: closeSocket,
+    notifyTransfer,
+    clearTransferToast,
     syncState,
     dispose,
   }

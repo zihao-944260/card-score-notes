@@ -10,6 +10,8 @@ import { authMiddleware, getOpenId } from '../auth/middleware'
 import { getPrisma } from '../db/prisma'
 import { broadcastToRoom } from '../ws/roomChannel'
 import { generateRoomTitle } from '../utils/roomTitle'
+import { withRoomTransaction } from '../services/roomTransaction'
+import { contributeToCurrentPot } from '../services/pot'
 
 export const roomRouter = Router()
 
@@ -99,50 +101,74 @@ roomRouter.post('/join', authMiddleware, async (req, res) => {
       return
     }
 
-    if (room.status === 'archived') {
-      res
-        .status(400)
-        .json({ code: 6008, data: null, message: '房间已归档', serverTime: Date.now() })
-      return
-    }
-
-    // 检查满员
-    const memberCount = await prisma.cardMember.count({ where: { roomId: room.id } })
-    if (memberCount >= room.memberLimit) {
-      res
-        .status(400)
-        .json({ code: 6002, data: null, message: '房间已满员', serverTime: Date.now() })
-      return
-    }
-
-    // 幂等：(roomId, openId) 成员
-    let member = await prisma.cardMember.findUnique({
-      where: { roomId_openId: { roomId: room.id, openId } },
+    const result = await withRoomTransaction(room.id, async (tx) => {
+      const current = await tx.cardRoom.findUniqueOrThrow({ where: { id: room!.id } })
+      if (current.status !== 'active') {
+        res
+          .status(400)
+          .json({ code: 6008, data: null, message: '房间已归档', serverTime: Date.now() })
+        return
+      }
+      let member = await tx.cardMember.findUnique({
+        where: { roomId_openId: { roomId: current.id, openId } },
+      })
+      const joining = !member || !!member.leftAt
+      if (joining) {
+        const count = await tx.cardMember.count({ where: { roomId: current.id, leftAt: null } })
+        if (count >= current.memberLimit) {
+          res
+            .status(400)
+            .json({ code: 6002, data: null, message: '房间已满员', serverTime: Date.now() })
+          return
+        }
+        if (member) {
+          member = await tx.cardMember.update({
+            where: { roomId_openId: { roomId: current.id, openId } },
+            data: { leftAt: null },
+          })
+        } else {
+          const lastSeat = await tx.cardMember.aggregate({
+            where: { roomId: current.id },
+            _max: { seatNo: true },
+          })
+          member = await tx.cardMember.create({
+            data: {
+              roomId: current.id,
+              openId,
+              role: 'member',
+              seatNo: (lastSeat._max.seatNo ?? 0) + 1,
+              nickName: typeof req.body?.nickName === 'string' ? req.body.nickName : '',
+              avatarUrl: typeof req.body?.avatarUrl === 'string' ? req.body.avatarUrl : null,
+            },
+          })
+        }
+      }
+      if (!member) throw new Error('成员不存在')
+      const contributed = await contributeToCurrentPot(tx, current, member)
+      const updated =
+        joining || contributed
+          ? await tx.cardRoom.update({
+              where: { id: current.id },
+              data: { stateVersion: { increment: 1 } },
+            })
+          : current
+      return {
+        member,
+        changed: joining || contributed,
+        contributed,
+        stateVersion: updated.stateVersion,
+      }
     })
-
-    if (!member) {
-      const seatNo = memberCount + 1
-      member = await prisma.cardMember.create({
-        data: {
-          roomId: room.id,
-          openId,
-          role: 'member',
-          seatNo,
-          nickName: typeof req.body?.nickName === 'string' ? req.body.nickName : '',
-          avatarUrl: typeof req.body?.avatarUrl === 'string' ? req.body.avatarUrl : null,
-        },
-      })
-      // stateVersion+1
-      await prisma.cardRoom.update({
-        where: { id: room.id },
-        data: { stateVersion: { increment: 1 } },
-      })
-      // P1 #3：新成员进房广播，其他在线成员据此重拉 state（§6.3）
+    if (!result) return
+    const { member } = result
+    if (result.changed) {
       broadcastToRoom(room.id, 'member.joined', {
         openId,
-        seatNo,
-        stateVersion: (await prisma.cardRoom.findUnique({ where: { id: room.id } }))?.stateVersion,
+        seatNo: member.seatNo,
+        stateVersion: result.stateVersion,
       })
+      if (result.contributed)
+        broadcastToRoom(room.id, 'room.pot.updated', { stateVersion: result.stateVersion })
     }
 
     res.json({
@@ -253,6 +279,11 @@ roomRouter.get('/:id/state', authMiddleware, async (req, res) => {
     }
 
     const members = await prisma.cardMember.findMany({ where: { roomId: room.id } })
+    const potHands = await prisma.cardPotHand.findMany({
+      where: { roomId: room.id, roomRound: room.round },
+      orderBy: { handNo: 'desc' },
+      take: 2,
+    })
     const claims = await prisma.cardClaim.findMany({
       where: { roomId: room.id, round: room.round, status: 'active' },
     })
@@ -280,6 +311,10 @@ roomRouter.get('/:id/state', authMiddleware, async (req, res) => {
         ownerOpenId: room.ownerOpenId,
         conversionRate: room.conversionRate,
         conversionRateLocked: room.conversionRateLocked,
+        potEnabled: room.potEnabled,
+        potStakeCent: room.potStakeCent,
+        currentPot: potHands.find((hand) => hand.status === 'open') ?? null,
+        lastPot: potHands.find((hand) => hand.status === 'claimed') ?? null,
         members: members.map((m) => ({
           openId: m.openId,
           nickName: m.nickName,

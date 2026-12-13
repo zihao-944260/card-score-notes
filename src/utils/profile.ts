@@ -36,3 +36,16 @@ export function saveLocalProfile(openId: string, profile: LocalProfile): void {
   uni.setStorageSync(profileKey(openId, 'nickName'), profile.nickName)
   uni.setStorageSync(profileKey(openId, 'avatarUrl'), profile.avatarUrl)
 }
+
+// 局域网按本机成员 ID 独立保存，首次生成后跨房间复用。
+export function readLanProfile(memberId: string): LocalProfile {
+  const nickName = uni.getStorageSync(profileKey(memberId, 'nickName'))
+  const avatarUrl = uni.getStorageSync(profileKey(memberId, 'avatarUrl'))
+  if (nickName && avatarUrl) return { nickName, avatarUrl }
+  const profile = {
+    nickName: nickName || `牌友${Math.floor(1000 + Math.random() * 9000)}`,
+    avatarUrl: avatarUrl || PROFILE_AVATARS[Math.floor(Math.random() * PROFILE_AVATARS.length)],
+  }
+  saveLocalProfile(memberId, profile)
+  return profile
+}

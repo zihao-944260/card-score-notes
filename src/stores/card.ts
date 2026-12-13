@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { createSettlementIntroGate } from '@/utils/settlementIntro'
+import { usesLocalApi } from '@/utils/runtimeEnvironment'
 
 export interface RoomState {
   roomId: string
@@ -12,6 +13,10 @@ export interface RoomState {
   ownerOpenId: string
   conversionRate: number
   conversionRateLocked: boolean
+  potEnabled: boolean
+  potStakeCent: number
+  currentPot: import('@/api/card').PotHand | null
+  lastPot: import('@/api/card').PotHand | null
   members: Array<{
     openId: string
     nickName: string
@@ -25,6 +30,8 @@ export interface RoomState {
   claims?: {
     items: Array<{
       id: string
+      type: string
+      potHandId?: string | null
       seq: number
       fromOpenId: string
       toOpenId: string
@@ -71,6 +78,8 @@ export const DEFAULT_SETTINGS: RoomSettings = {
 
 export const useCardStore = defineStore('card', () => {
   const currentRoom = ref<RoomState | null>(null)
+  // 仅用于建房成功后的首次进入，不写入本地存储或分享链接。
+  const newRoomSettingsId = ref('')
   const settlement = ref<SettlementItem | null>(null)
   // Session-only grants: revisiting a history URL or reopening the app must not replay.
   const settlementIntroGate = createSettlementIntroGate()
@@ -122,15 +131,36 @@ export const useCardStore = defineStore('card', () => {
   }
 
   function setToken(token: string): void {
+    if (!token) {
+      clearAuth()
+      return
+    }
     authToken.value = token
     uni.setStorageSync('card_token', token)
+    uni.setStorageSync('card_api_target', usesLocalApi() ? 'local' : 'online')
   }
 
   function getToken(): string {
+    const expectedTarget = usesLocalApi() ? 'local' : 'online'
+    if (uni.getStorageSync('card_api_target') !== expectedTarget) {
+      clearAuth()
+      return ''
+    }
     if (!authToken.value) {
       authToken.value = uni.getStorageSync('card_token') || ''
     }
     return authToken.value
+  }
+
+  function clearAuth(): void {
+    authToken.value = ''
+    authOpenId.value = ''
+    currentRoom.value = null
+    settlement.value = null
+    lastKnownVersion.value = 0
+    uni.removeStorageSync('card_token')
+    uni.removeStorageSync('card_openid')
+    uni.removeStorageSync('card_api_target')
   }
 
   /** 重置未读转送（进房时清） */
@@ -148,6 +178,7 @@ export const useCardStore = defineStore('card', () => {
 
   return {
     currentRoom,
+    newRoomSettingsId,
     settlement,
     prepareSettlementIntro,
     consumeSettlementIntro,

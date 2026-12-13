@@ -1,0 +1,1419 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>筹码工坊 · CSS 3D 真实感筹码</title>
+    <style>
+      :root {
+        --felt-0: #08251c;
+        --felt-1: #114534;
+        --felt-2: #1d6047;
+        --bg: #0b120f;
+        --surface: #131b17;
+        --surface-2: #1a2420;
+        --line: #2b3a33;
+        --ink: #f2ead8;
+        --muted: #9db3a6;
+        --gold: #d9a441;
+        --gold-2: #f0c46a;
+        --red: #c8453c;
+        --blue: #3f7fc1;
+        --green: #3f9e63;
+        --magenta: #c65a8e;
+        --ok: #4fae74;
+        --warn: #d9a441;
+        --danger: #d0544a;
+        --info: #4a8ec9;
+        --display: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+        --ui: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font: 14px/1.55 var(--ui);
+        overflow: hidden;
+      }
+      /* ── 布局：桌面左舞台右控制台，移动端上下分屏，控制台永远可见 ── */
+      .app {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        height: 100dvh;
+      }
+      .main {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 384px;
+        min-height: 0;
+      }
+      @media (max-width: 900px) {
+        .main {
+          grid-template-columns: minmax(0, 1fr);
+          grid-template-rows: minmax(280px, 46%) minmax(0, 1fr);
+        }
+      }
+
+      /* ── 顶栏 ── */
+      header {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 12px 20px;
+        border-bottom: 1px solid var(--line);
+        background: linear-gradient(180deg, #17211c, #101815);
+        position: relative;
+        z-index: 5;
+        animation: drop 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+      }
+      .brand__mark {
+        width: 34px;
+        height: 34px;
+        flex: none;
+        border-radius: 50%;
+        background:
+          radial-gradient(circle at 50% 42%, #f6efdd 0 34%, transparent 35%),
+          conic-gradient(var(--red) 0 12deg, #f4ead6 12deg 27deg, var(--red) 27deg 57deg, #f4ead6 57deg 72deg, var(--red) 72deg 102deg, #f4ead6 102deg 117deg, var(--red) 117deg 147deg, #f4ead6 147deg 162deg, var(--red) 162deg 192deg, #f4ead6 192deg 207deg, var(--red) 207deg 237deg, #f4ead6 237deg 252deg, var(--red) 252deg 282deg, #f4ead6 282deg 297deg, var(--red) 297deg 327deg, #f4ead6 327deg 342deg, var(--red) 342deg 360deg);
+        box-shadow: 0 0 0 2px #7d2424, 0 4px 14px rgba(0, 0, 0, 0.5);
+      }
+      .brand h1 {
+        margin: 0;
+        font: 600 20px/1.1 var(--display);
+        letter-spacing: 0.04em;
+      }
+      .brand p {
+        margin: 2px 0 0;
+        font-size: 11px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      header .spacer {
+        flex: 1;
+      }
+      .fps {
+        font: 500 11px/1 var(--mono);
+        color: var(--muted);
+        padding: 7px 10px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--surface);
+        white-space: nowrap;
+      }
+      .fps b {
+        color: var(--ok);
+        font-weight: 600;
+      }
+      .fps.is-low b {
+        color: var(--warn);
+      }
+
+      /* ── 按钮 / 开关 ── */
+      button {
+        font: 600 12px/1 var(--ui);
+        letter-spacing: 0.04em;
+        color: var(--ink);
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        padding: 9px 13px;
+        cursor: pointer;
+        transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+      }
+      button:hover {
+        background: #223029;
+        border-color: #3c4f45;
+        transform: translateY(-1px);
+      }
+      button:active {
+        transform: translateY(0) scale(0.98);
+      }
+      button:focus-visible,
+      input:focus-visible,
+      select:focus-visible {
+        outline: 2px solid var(--gold);
+        outline-offset: 2px;
+      }
+      button.primary {
+        background: linear-gradient(180deg, var(--gold-2), var(--gold));
+        border-color: #a97c26;
+        color: #241a06;
+        box-shadow: 0 4px 16px rgba(217, 164, 65, 0.28);
+      }
+      button.primary:hover {
+        background: linear-gradient(180deg, #f7d183, #e0ad48);
+      }
+      button.icon {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+      }
+      button.icon svg {
+        width: 14px;
+        height: 14px;
+        fill: currentColor;
+      }
+      button[aria-pressed='true'].sound {
+        border-color: var(--gold);
+        color: var(--gold-2);
+        background: rgba(217, 164, 65, 0.12);
+      }
+
+      /* ── 舞台 ── */
+      .stage {
+        position: relative;
+        min-height: 0;
+        overflow: hidden;
+        cursor: grab;
+        touch-action: none;
+        background:
+          radial-gradient(120% 90% at 50% 8%, rgba(240, 196, 106, 0.1), transparent 55%),
+          radial-gradient(90% 80% at 50% 62%, var(--felt-2), var(--felt-1) 46%, var(--felt-0) 88%);
+        animation: fade 0.8s 0.1s ease both;
+      }
+      .stage.is-dragging {
+        cursor: grabbing;
+      }
+      .stage::before {
+        /* 绒布颗粒 */
+        content: '';
+        position: absolute;
+        inset: 0;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+        opacity: 0.16;
+        mix-blend-mode: overlay;
+        pointer-events: none;
+      }
+      .stage::after {
+        /* 暗角 + 缓慢游走的顶光 */
+        content: '';
+        position: absolute;
+        inset: -20%;
+        background: radial-gradient(38% 30% at 50% 40%, rgba(255, 244, 214, 0.09), transparent 70%);
+        animation: drift 18s ease-in-out infinite alternate;
+        pointer-events: none;
+      }
+      @keyframes drift {
+        from {
+          transform: translate3d(-6%, -3%, 0);
+        }
+        to {
+          transform: translate3d(7%, 5%, 0);
+        }
+      }
+      .vignette {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(120% 100% at 50% 50%, transparent 52%, rgba(3, 12, 9, 0.72) 100%);
+        pointer-events: none;
+      }
+      .scene {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        perspective: 1400px;
+        perspective-origin: 50% 42%;
+      }
+      .world {
+        position: relative;
+        width: 0;
+        height: 0;
+        transform-style: preserve-3d;
+      }
+      .ground {
+        position: absolute;
+        left: 0;
+        top: 0;
+        transform-style: preserve-3d;
+      }
+      .contact-shadow {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 220px;
+        height: 220px;
+        margin: -110px 0 0 -110px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(2, 10, 7, 0.62), rgba(2, 10, 7, 0.28) 52%, transparent 72%);
+        filter: blur(7px);
+      }
+      .guides {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 460px;
+        height: 460px;
+        margin: -230px 0 0 -230px;
+        opacity: 0;
+        transition: opacity 0.25s ease;
+        pointer-events: none;
+      }
+      .world.show-guides .guides {
+        opacity: 0.55;
+      }
+
+      /* ── 筹码柱体 ── */
+      .chip3d {
+        position: absolute;
+        left: 0;
+        top: 0;
+        transform-style: preserve-3d;
+        will-change: transform;
+      }
+      .chip3d__cap {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+      }
+      .chip3d__cap--bottom {
+        transform: translateZ(calc(var(--h) * -1)) rotateX(180deg);
+      }
+      .chip3d__sheen {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        pointer-events: none;
+        background:
+          radial-gradient(circle at 30% 26%, rgba(255, 252, 240, 0.5), rgba(255, 252, 240, 0) 46%),
+          radial-gradient(circle at 72% 78%, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0) 58%);
+        transform: translateZ(0.3px);
+      }
+      .chip3d__rimlight {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        pointer-events: none;
+        box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.28);
+        transform: translateZ(0.4px);
+      }
+      .chip3d__denom {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        font: 800 calc(var(--size) * 0.155) / 1 var(--ui);
+        color: #5b432e;
+        letter-spacing: -0.02em;
+        pointer-events: none;
+        text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+        transform: translateZ(0.5px);
+      }
+      .chip3d__wall {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: var(--seg-w);
+        height: var(--h);
+        margin: calc(var(--h) / -2) 0 0 calc(var(--seg-w) / -2);
+        background-color: var(--rim);
+        contain: layout paint;
+        transform: rotateZ(calc(var(--i) * var(--seg-deg))) translateY(calc(var(--r) * -1)) translateZ(calc(var(--h) / -2)) rotateX(90deg);
+      }
+      /* 静态明暗/棱纹放在伪元素：帧内只改父级纯色，避免每帧重绘渐变 */
+      .chip3d__wall::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background-image: linear-gradient(0deg, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0) 12%, rgba(255, 255, 255, 0.1) 30%, rgba(255, 255, 255, 0) 55%, rgba(0, 0, 0, 0.4));
+      }
+      .world.ridges .chip3d__wall::after {
+        background-image:
+          repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.17) 0 1px, rgba(255, 255, 255, 0.05) 1px 2px, transparent 2px 3.5px),
+          linear-gradient(0deg, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0) 12%, rgba(255, 255, 255, 0.1) 30%, rgba(255, 255, 255, 0) 55%, rgba(0, 0, 0, 0.4));
+      }
+      .world.ghost .chip3d__cap,
+      .world.ghost .chip3d__sheen,
+      .world.ghost .chip3d__denom {
+        opacity: 0.22;
+      }
+      .world.ghost .chip3d__wall {
+        background-color: transparent !important;
+        box-shadow: inset 0 0 0 1px rgba(240, 196, 106, 0.55);
+      }
+      .world.ghost .chip3d__wall::after {
+        display: none;
+      }
+      .world.no-sheen .chip3d__sheen {
+        display: none;
+      }
+      .world.no-shadow .contact-shadow {
+        display: none;
+      }
+
+      /* ── 舞台浮层 ── */
+      .readout {
+        position: absolute;
+        left: 16px;
+        bottom: 14px;
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        font: 500 11px/1 var(--mono);
+        color: var(--muted);
+        pointer-events: none;
+      }
+      .readout span {
+        padding: 6px 9px;
+        border-radius: 7px;
+        background: rgba(6, 20, 15, 0.62);
+        border: 1px solid rgba(240, 196, 106, 0.16);
+        backdrop-filter: blur(4px);
+      }
+      .readout b {
+        color: var(--gold-2);
+        font-weight: 600;
+      }
+      .hint {
+        position: absolute;
+        left: 50%;
+        bottom: 14px;
+        transform: translateX(-50%);
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        color: rgba(242, 234, 216, 0.66);
+        padding: 7px 14px;
+        border-radius: 999px;
+        background: rgba(6, 20, 15, 0.55);
+        border: 1px solid rgba(240, 196, 106, 0.14);
+        pointer-events: none;
+        transition: opacity 0.6s ease;
+        white-space: nowrap;
+      }
+      .hint.is-hidden {
+        opacity: 0;
+      }
+      @media (max-width: 900px) {
+        .hint {
+          display: none;
+        }
+      }
+
+      /* ── 控制台 ── */
+      .panel {
+        min-height: 0;
+        overflow-y: auto;
+        border-left: 1px solid var(--line);
+        background: linear-gradient(180deg, var(--surface), #101714);
+        padding: 16px 18px 28px;
+        scrollbar-width: thin;
+        scrollbar-color: #4a5c52 var(--surface);
+        animation: rise 0.7s 0.15s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+      }
+      .panel::-webkit-scrollbar {
+        width: 10px;
+      }
+      .panel::-webkit-scrollbar-track {
+        background: var(--surface);
+      }
+      .panel::-webkit-scrollbar-thumb {
+        background: #3c4f45;
+        border-radius: 999px;
+        border: 2px solid var(--surface);
+      }
+      .panel::-webkit-scrollbar-thumb:hover {
+        background: var(--gold);
+      }
+      @media (max-width: 900px) {
+        .panel {
+          border-left: 0;
+          border-top: 1px solid var(--line);
+        }
+      }
+      .group {
+        margin-bottom: 18px;
+        padding: 14px;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.02);
+      }
+      .group > h2 {
+        margin: 0 0 12px;
+        font: 600 11px/1 var(--ui);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--gold);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .group > h2::after {
+        content: '';
+        flex: 1;
+        height: 1px;
+        background: linear-gradient(90deg, rgba(217, 164, 65, 0.4), transparent);
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 74px minmax(0, 1fr) 52px;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+      .row:last-child {
+        margin-bottom: 0;
+      }
+      .row label {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .row output {
+        font: 600 11px/1 var(--mono);
+        color: var(--gold-2);
+        text-align: right;
+      }
+      .row--wide {
+        grid-template-columns: 74px minmax(0, 1fr);
+      }
+      input[type='range'] {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 22px;
+        margin: 0;
+        background: transparent;
+        cursor: pointer;
+      }
+      input[type='range']::-webkit-slider-runnable-track {
+        height: 4px;
+        border-radius: 999px;
+        background: linear-gradient(90deg, var(--gold) var(--fill, 50%), #2b3a33 var(--fill, 50%));
+      }
+      input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 15px;
+        height: 15px;
+        margin-top: -5.5px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 35% 30%, #ffe9b8, var(--gold));
+        border: 1px solid #8a651f;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+        transition: transform 0.12s ease;
+      }
+      input[type='range']:hover::-webkit-slider-thumb {
+        transform: scale(1.15);
+      }
+      input[type='range']::-moz-range-track {
+        height: 4px;
+        border-radius: 999px;
+        background: #2b3a33;
+      }
+      input[type='range']::-moz-range-progress {
+        height: 4px;
+        border-radius: 999px;
+        background: var(--gold);
+      }
+      input[type='range']::-moz-range-thumb {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: var(--gold);
+        border: 1px solid #8a651f;
+      }
+      select {
+        width: 100%;
+        appearance: none;
+        font: 600 12px/1 var(--ui);
+        color: var(--ink);
+        background: var(--surface-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23d9a441' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 10px center;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 8px 26px 8px 10px;
+        cursor: pointer;
+      }
+      .switch {
+        position: relative;
+        width: 38px;
+        height: 21px;
+        flex: none;
+        justify-self: end;
+      }
+      .switch input {
+        position: absolute;
+        opacity: 0;
+        inset: 0;
+        margin: 0;
+        cursor: pointer;
+      }
+      .switch i {
+        position: absolute;
+        inset: 0;
+        border-radius: 999px;
+        background: #2b3a33;
+        border: 1px solid var(--line);
+        transition: background 0.18s ease;
+        pointer-events: none;
+      }
+      .switch i::after {
+        content: '';
+        position: absolute;
+        left: 2px;
+        top: 2px;
+        width: 15px;
+        height: 15px;
+        border-radius: 50%;
+        background: #7d8f85;
+        transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.18s ease;
+      }
+      .switch input:checked + i {
+        background: rgba(217, 164, 65, 0.3);
+        border-color: var(--gold);
+      }
+      .switch input:checked + i::after {
+        transform: translateX(17px);
+        background: var(--gold-2);
+      }
+      .switch input:focus-visible + i {
+        outline: 2px solid var(--gold);
+        outline-offset: 2px;
+      }
+      .toggles {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px 14px;
+      }
+      .toggles .row {
+        grid-template-columns: minmax(0, 1fr) auto;
+        margin: 0;
+      }
+      .swatches {
+        display: grid;
+        grid-template-columns: repeat(8, 1fr);
+        gap: 6px;
+        margin-bottom: 12px;
+      }
+      .swatch {
+        padding: 4px 2px 5px;
+        border-radius: 9px;
+        background: transparent;
+        border: 1px solid transparent;
+        display: grid;
+        justify-items: center;
+        gap: 3px;
+      }
+      .swatch img {
+        width: 100%;
+        aspect-ratio: 1;
+        display: block;
+        filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.45));
+        transition: transform 0.15s ease;
+      }
+      .swatch:hover img {
+        transform: translateY(-2px) scale(1.06);
+      }
+      .swatch small {
+        font: 600 9px/1 var(--mono);
+        color: var(--muted);
+      }
+      .swatch[aria-pressed='true'] {
+        border-color: var(--gold);
+        background: rgba(217, 164, 65, 0.12);
+      }
+      .swatch[aria-pressed='true'] small {
+        color: var(--gold-2);
+      }
+      .colors {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+      }
+      .colors label {
+        display: grid;
+        gap: 5px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      input[type='color'] {
+        width: 100%;
+        height: 30px;
+        padding: 2px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface-2);
+        cursor: pointer;
+      }
+      .actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .actions .span2 {
+        grid-column: span 2;
+      }
+      .spec {
+        font: 500 11px/1.7 var(--mono);
+        color: var(--muted);
+      }
+      .spec b {
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      /* ── toast ── */
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: 26px;
+        transform: translate(-50%, 20px);
+        padding: 10px 18px;
+        border-radius: 999px;
+        background: rgba(10, 26, 20, 0.92);
+        border: 1px solid var(--gold);
+        color: var(--gold-2);
+        font: 600 12px/1 var(--ui);
+        letter-spacing: 0.05em;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+        z-index: 20;
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+      }
+      .toast.is-on {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+      @keyframes drop {
+        from {
+          opacity: 0;
+          transform: translateY(-14px);
+        }
+      }
+      @keyframes rise {
+        from {
+          opacity: 0;
+          transform: translateY(16px);
+        }
+      }
+      @keyframes fade {
+        from {
+          opacity: 0;
+        }
+      }
+      @media (max-width: 640px) {
+        header {
+          padding: 10px 12px;
+          gap: 8px;
+        }
+        .fps,
+        .brand p,
+        .dl-text {
+          display: none;
+        }
+        .brand h1 {
+          font-size: 17px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .stage::after,
+        header,
+        .panel,
+        .stage {
+          animation: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header>
+        <div class="brand">
+          <span class="brand__mark" aria-hidden="true"></span>
+          <div>
+            <h1>筹码工坊</h1>
+            <p>Chip Atelier · CSS 3D</p>
+          </div>
+        </div>
+        <div class="spacer"></div>
+        <span class="fps" id="fps">FPS <b>--</b></span>
+        <button class="icon sound" id="soundBtn" aria-pressed="true" title="开关音效">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2L4.5 5H2v6h2.5L8 14V2zm2.6 3.1a3.6 3.6 0 010 5.8l-.9-1.1a2.2 2.2 0 000-3.6l.9-1.1zm1.8-1.8a6 6 0 010 9.4l-.9-1.1a4.6 4.6 0 000-7.2l.9-1.1z"/></svg>
+          <span id="soundLabel">音效开</span>
+        </button>
+        <button class="primary icon" id="dlTop">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1v8.2L5.1 6.3 4 7.4l4 4 4-4-1.1-1.1L8 9.2V1H8zM2 13h12v1.6H2z"/></svg>
+          <span class="dl-text">下载 SVG</span>
+        </button>
+      </header>
+
+      <div class="main">
+        <section class="stage" id="stage" aria-label="筹码三维预览，拖拽旋转，滚轮缩放">
+          <div class="scene">
+            <div class="world ridges" id="world">
+              <div class="ground">
+                <div class="contact-shadow" id="shadow"></div>
+                <svg class="guides" viewBox="0 0 460 460" aria-hidden="true">
+                  <g fill="none" stroke="#f0c46a" stroke-width="1">
+                    <circle cx="230" cy="230" r="70" stroke-dasharray="3 5" />
+                    <circle cx="230" cy="230" r="120" stroke-dasharray="3 5" />
+                    <circle cx="230" cy="230" r="180" stroke-dasharray="3 5" />
+                    <path d="M230 30v400M30 230h400" stroke-dasharray="2 6" opacity=".7" />
+                    <path d="M88 88l284 284M372 88L88 372" stroke-dasharray="2 6" opacity=".4" />
+                  </g>
+                </svg>
+              </div>
+              <div id="stack" style="transform-style: preserve-3d"></div>
+            </div>
+          </div>
+          <div class="vignette"></div>
+          <div class="readout">
+            <span>节点 <b id="roNodes">0</b></span>
+            <span>视角 <b id="roView">0° / 0°</b></span>
+            <span>厚度 <b id="roH">0</b></span>
+            <span>分段 <b id="roSeg">0</b></span>
+          </div>
+          <div class="hint" id="hint">拖拽旋转 · 滚轮缩放 · 双击复位 · 点筹码听响</div>
+        </section>
+
+        <aside class="panel" aria-label="筹码参数控制台">
+          <div class="group">
+            <h2>形体</h2>
+            <div class="row"><label for="cSize">直径</label><input type="range" id="cSize" min="90" max="240" step="2" /><output id="oSize"></output></div>
+            <div class="row"><label for="cH">厚度</label><input type="range" id="cH" min="4" max="40" step="1" /><output id="oH"></output></div>
+            <div class="row"><label for="cCount">堆叠</label><input type="range" id="cCount" min="1" max="10" step="1" /><output id="oCount"></output></div>
+            <div class="row"><label for="cSeg">侧壁分段</label><select id="cSeg"><option value="24">24 · 快</option><option value="36">36 · 均衡</option><option value="48">48 · 细腻</option><option value="60">60 · 极致</option></select><output id="oSeg"></output></div>
+          </div>
+
+          <div class="group">
+            <h2>光照</h2>
+            <div class="row"><label for="cLight">光向</label><input type="range" id="cLight" min="0" max="359" step="1" /><output id="oLight"></output></div>
+            <div class="row"><label for="cInt">光强</label><input type="range" id="cInt" min="0" max="100" step="1" /><output id="oInt"></output></div>
+            <div class="toggles">
+              <div class="row"><label for="cSheen">顶面高光</label><span class="switch"><input type="checkbox" id="cSheen" /><i></i></span></div>
+              <div class="row"><label for="cShadow">落地阴影</label><span class="switch"><input type="checkbox" id="cShadow" /><i></i></span></div>
+            </div>
+          </div>
+
+          <div class="group">
+            <h2>材质</h2>
+            <div class="swatches" id="swatches"></div>
+            <div class="colors">
+              <label>面色<input type="color" id="cFace" /></label>
+              <label>边色<input type="color" id="cRim" /></label>
+              <label>嵌条<input type="color" id="cInlay" /></label>
+            </div>
+            <div class="toggles" style="margin-top: 12px">
+              <div class="row"><label for="cRidges">侧壁棱纹</label><span class="switch"><input type="checkbox" id="cRidges" /><i></i></span></div>
+              <div class="row"><label for="cDenom">面额数字</label><span class="switch"><input type="checkbox" id="cDenom" /><i></i></span></div>
+            </div>
+            <div class="row row--wide" style="margin-top: 10px"><label for="cValue">面额</label><select id="cValue"><option>1</option><option>5</option><option>10</option><option>25</option><option selected>100</option><option>500</option><option>1000</option><option>5000</option></select></div>
+          </div>
+
+          <div class="group">
+            <h2>运动与视角</h2>
+            <div class="row"><label for="cSpin">自转速度</label><input type="range" id="cSpin" min="0" max="120" step="1" /><output id="oSpin"></output></div>
+            <div class="row"><label for="cPitch">俯仰</label><input type="range" id="cPitch" min="6" max="88" step="1" /><output id="oPitch"></output></div>
+            <div class="row"><label for="cZoom">距离</label><input type="range" id="cZoom" min="50" max="220" step="1" /><output id="oZoom"></output></div>
+            <div class="toggles">
+              <div class="row"><label for="cPlay">播放</label><span class="switch"><input type="checkbox" id="cPlay" /><i></i></span></div>
+              <div class="row"><label for="cDrift">闲时环绕</label><span class="switch"><input type="checkbox" id="cDrift" /><i></i></span></div>
+              <div class="row"><label for="cGuides">参考网格</label><span class="switch"><input type="checkbox" id="cGuides" /><i></i></span></div>
+              <div class="row"><label for="cGhost">结构透视</label><span class="switch"><input type="checkbox" id="cGhost" /><i></i></span></div>
+            </div>
+          </div>
+
+          <div class="group">
+            <h2>动作</h2>
+            <div class="actions">
+              <button id="aReset">重置</button>
+              <button id="aRandom">随机一把</button>
+              <button id="aCopySvg">复制 SVG</button>
+              <button id="aCopyCss">复制 3D CSS</button>
+              <button class="primary span2" id="aDownload">下载当前面色 SVG</button>
+            </div>
+          </div>
+
+          <div class="group">
+            <h2>规格</h2>
+            <p class="spec" id="spec"></p>
+          </div>
+        </aside>
+      </div>
+    </div>
+    <div class="toast" id="toast" role="status"></div>
+    <noscript><p style="padding: 20px">此页面需要 JavaScript 渲染 CSS 3D 筹码。</p></noscript>
+
+    <script>
+      'use strict'
+      /* ───────── 颜色工具 ───────── */
+      const hex2rgb = (h) => {
+        const n = parseInt(h.slice(1), 16)
+        return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+      }
+      const rgb2hex = (r, g, b) =>
+        '#' + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('')
+      const mix = (a, b, t) => {
+        const A = hex2rgb(a), B = hex2rgb(b)
+        return rgb2hex(A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t)
+      }
+      const shade = (c, t) => (t >= 0 ? mix(c, '#ffffff', t) : mix(c, '#000000', -t))
+
+      /* ───────── 面稿生成：对称径向明暗，方向光交给 CSS ───────── */
+      const WEDGE = 'M52.82 5.47A55 55 0 0 1 67.18 5.47L65.35 19.35A41 41 0 0 0 54.65 19.35Z'
+      function buildFaceSVG(p, idSuffix) {
+        const id = idSuffix || p.key
+        const faceLight = shade(p.face, 0.16)
+        const faceDark = shade(p.face, -0.2)
+        const mold = shade(p.face, -0.34)
+        const medLight = shade(p.inlay, 0.07)
+        const medDark = shade(p.inlay, -0.09)
+        const wedges = Array.from({ length: 8 }, (_, i) =>
+          i === 0 ? `<path d="${WEDGE}"/>` : `<path d="${WEDGE}" transform="rotate(${i * 45} 60 60)"/>`
+        ).join('')
+        return `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+  <defs>
+    <radialGradient id="face-${id}" cx="50%" cy="46%" r="64%">
+      <stop offset="0" stop-color="${faceLight}"/><stop offset=".62" stop-color="${p.face}"/><stop offset="1" stop-color="${faceDark}"/>
+    </radialGradient>
+    <radialGradient id="med-${id}" cx="50%" cy="40%" r="72%">
+      <stop offset="0" stop-color="${medLight}"/><stop offset="1" stop-color="${medDark}"/>
+    </radialGradient>
+  </defs>
+  <circle cx="60" cy="60" r="58" fill="url(#face-${id})" stroke="${p.rim}" stroke-width="2"/>
+  <circle cx="60" cy="60" r="55.4" fill="none" stroke="${mold}" stroke-opacity=".38" stroke-width="1"/>
+  <g fill="${p.inlay}" stroke="${p.rim}" stroke-opacity=".3" stroke-width=".8" stroke-linejoin="round">${wedges}</g>
+  <circle cx="60" cy="60" r="45.6" fill="none" stroke="${p.inlay}" stroke-opacity=".3" stroke-width="1" stroke-dasharray="1.6 4.2"/>
+  <circle cx="60" cy="60" r="37" fill="${p.rim}" fill-opacity=".16" stroke="${p.inlay}" stroke-opacity=".62" stroke-width="1.2"/>
+  <circle cx="60" cy="60" r="33.5" fill="url(#med-${id})" stroke="${p.rim}" stroke-opacity=".3" stroke-width="1"/>
+  <circle cx="60" cy="60" r="29.6" fill="none" stroke="${p.rim}" stroke-opacity=".12" stroke-width="1"/>
+  <path d="M60 45c6 9 14 13 14 20 0 5-4 8-8 8-2.5 0-4.5-1-5.5-3 .5 5 2 8 4 10h-9c2-2 3.5-5 4-10-1 2-3 3-5.5 3-4 0-8-3-8-8 0-7 8-11 14-20z" fill="${p.rim}" fill-opacity=".09"/>
+</svg>`
+      }
+
+      const PRESETS = [
+        { key: 'white', name: '白', value: 1, face: '#efe9dc', rim: '#a89b84', inlay: '#3b3b43' },
+        { key: 'red', name: '红', value: 5, face: '#c8453c', rim: '#7d2424', inlay: '#f4ead6' },
+        { key: 'blue', name: '蓝', value: 10, face: '#3f7fc1', rim: '#173b68', inlay: '#f4ead6' },
+        { key: 'green', name: '绿', value: 25, face: '#3f9e63', rim: '#17512e', inlay: '#f4ead6' },
+        { key: 'black', name: '黑', value: 100, face: '#3a3a42', rim: '#121216', inlay: '#f4ead6' },
+        { key: 'purple', name: '紫', value: 500, face: '#8a5fc4', rim: '#402369', inlay: '#f4ead6' },
+        { key: 'gold', name: '金', value: 1000, face: '#d9a441', rim: '#79551e', inlay: '#f4ead6' },
+        { key: 'pink', name: '粉', value: 5000, face: '#d76a94', rim: '#8a2848', inlay: '#f4ead6' },
+      ]
+
+      /* ───────── 状态 ───────── */
+      const DEFAULTS = {
+        size: 168, h: 16, count: 5, seg: 36,
+        light: 312, int: 82, sheen: true, shadow: true,
+        face: '#c8453c', rim: '#7d2424', inlay: '#f4ead6', preset: 'red',
+        ridges: true, denom: true, value: 100,
+        spin: 26, pitch: 62, zoom: 100, play: true, drift: true, guides: false, ghost: false,
+        sound: true,
+      }
+      const S = { ...DEFAULTS }
+      const view = { yaw: -22, pitch: S.pitch, zoom: 1, tYaw: -22, tPitch: S.pitch, tZoom: 1 }
+      let spinAngle = 0
+      let lastInteract = performance.now()
+
+      const $ = (id) => document.getElementById(id)
+      const world = $('world'), stack = $('stack'), stage = $('stage'), shadowEl = $('shadow')
+
+      /* ───────── 几何构建（仅参数变化时重建） ───────── */
+      let chips = []
+      const jitter = (i) => {
+        const s = Math.sin(i * 127.1 + 311.7) * 43758.5453
+        return s - Math.floor(s)
+      }
+      function buildStack() {
+        stack.textContent = ''
+        chips = []
+        const r = (S.size * 59) / 120
+        const segDeg = 360 / S.seg
+        const segW = 2 * r * Math.tan(Math.PI / S.seg) + 0.6
+        const faceURL = 'data:image/svg+xml,' + encodeURIComponent(buildFaceSVG({ key: 'live', face: S.face, rim: S.rim, inlay: S.inlay }, 'live'))
+        for (let c = 0; c < S.count; c++) {
+          const el = document.createElement('div')
+          el.className = 'chip3d'
+          el.style.width = el.style.height = S.size + 'px'
+          el.style.margin = `${-S.size / 2}px 0 0 ${-S.size / 2}px`
+          el.style.setProperty('--size', S.size + 'px')
+          el.style.setProperty('--h', S.h + 'px')
+          el.style.setProperty('--r', r + 'px')
+          el.style.setProperty('--seg-deg', segDeg + 'deg')
+          el.style.setProperty('--seg-w', segW + 'px')
+          el.style.setProperty('--rim', S.rim)
+          const jx = (jitter(c) - 0.5) * 3
+          const jy = (jitter(c + 40) - 0.5) * 3
+          const rot0 = (jitter(c + 80) - 0.5) * 26
+          const top = document.createElement('img')
+          top.className = 'chip3d__cap chip3d__cap--top'
+          top.src = faceURL
+          top.alt = ''
+          const bottom = top.cloneNode()
+          bottom.className = 'chip3d__cap chip3d__cap--bottom'
+          const sheen = document.createElement('div')
+          sheen.className = 'chip3d__sheen'
+          const rimlight = document.createElement('div')
+          rimlight.className = 'chip3d__rimlight'
+          el.append(bottom, top, sheen, rimlight)
+          if (c === S.count - 1 && S.denom) {
+            const d = document.createElement('div')
+            d.className = 'chip3d__denom'
+            d.textContent = S.value
+            el.appendChild(d)
+          }
+          const walls = []
+          for (let i = 0; i < S.seg; i++) {
+            const w = document.createElement('span')
+            const a = i * segDeg
+            const m = a % 45
+            // 段中心落在 15° 嵌条窗口内才算嵌条段（任意分段数都成立）
+            const inlay = m < 7.5 || m >= 37.5
+            w.className = 'chip3d__wall' + (inlay ? ' is-inlay' : '')
+            w.style.setProperty('--i', i)
+            w._a = a
+            el.appendChild(w)
+            walls.push({ el: w, inlay, last: -1 })
+          }
+          stack.appendChild(el)
+          chips.push({ el, walls, sheen, jx, jy, rot0, bounce: 0, lastSheen: -999, idx: c, lastLit: -999, lastLitAt: 0 })
+        }
+        buildLUT()
+        updateShadow()
+        $('roNodes').textContent = S.count * (S.seg + 4) + 2
+        $('roSeg').textContent = S.seg
+        $('roH').textContent = S.h + 'px'
+        $('spec').innerHTML =
+          `viewBox <b>0 0 120 120</b> · 圆心 <b>(60,60)</b> · 外沿 r<b>59</b><br>` +
+          `嵌条 <b>8 × 15°</b> @ 0/45/…/315° · 侧壁 <b>${S.seg} 段 × ${(360 / S.seg).toFixed(1)}°</b><br>` +
+          `单枚节点 <b>${S.seg + 4}</b> · 堆叠 <b>${S.count}</b> 枚 · 厚度 <b>${S.h}px</b><br>` +
+          `侧壁弦长 <b>2r·tan(π/${S.seg})</b> · 背景透明 · 无烘焙投影`
+      }
+
+      /* ───────── 光照查找表：每度一个颜色字符串，帧内只查表 ───────── */
+      let LUT = { rim: [], inlay: [] }
+      function buildLUT() {
+        const k = S.int / 100
+        LUT = { rim: [], inlay: [] }
+        for (const mat of ['rim', 'inlay']) {
+          const base = mat === 'rim' ? S.rim : S.inlay
+          for (let d = 0; d < 360; d++) {
+            const t = Math.cos((d * Math.PI) / 180)
+            let c = base
+            if (t > 0) c = mix(c, '#fff6e0', t * 0.42 * k)
+            else c = mix(c, '#000000', -t * 0.62 * k)
+            LUT[mat].push(c)
+          }
+        }
+      }
+
+      function updateShadow() {
+        const spread = 1 + (S.count * S.h) / 260
+        const k = S.int / 100
+        const lx = Math.cos((S.light * Math.PI) / 180) * -10 * k
+        const ly = Math.sin((S.light * Math.PI) / 180) * -10 * k
+        shadowEl.style.transform = `translateZ(-2px) translate(${lx}px, ${ly}px) scale(${(S.size / 168) * spread})`
+        shadowEl.style.opacity = String(0.5 + 0.3 * k)
+      }
+
+      /* ───────── 主循环：阻尼视角 + 自转 + 查表光照 ───────── */
+      let prev = performance.now(), frames = 0, fpsAt = prev
+      function tick(now) {
+        const dt = Math.min(0.05, (now - prev) / 1000)
+        prev = now
+        const damp = 1 - Math.pow(0.0015, dt)
+        view.yaw += (view.tYaw - view.yaw) * damp
+        view.pitch += (view.tPitch - view.pitch) * damp
+        view.zoom += (view.tZoom - view.zoom) * damp
+        if (S.play) spinAngle = (spinAngle + S.spin * dt) % 360
+        if (S.play && S.drift && now - lastInteract > 3000) view.tYaw += 2.4 * dt
+        world.style.transform = `scale3d(${view.zoom},${view.zoom},${view.zoom}) rotateX(${view.pitch}deg) rotateZ(${view.yaw}deg)`
+        const lightRad = S.light
+        for (const chip of chips) {
+          chip.bounce *= Math.pow(0.0009, dt)
+          if (chip.bounce < 0.05) chip.bounce = 0
+          const rot = spinAngle + chip.rot0
+          const z = chip.idx * S.h + chip.bounce
+          chip.el.style.transform = `translate3d(${chip.jx}px, ${chip.jy}px, ${z}px) rotateZ(${rot}deg)`
+          const base = rot + view.yaw
+          // 光照是低频信号：角度步长 ≥2° 且间隔 ≥40ms（拖拽时 60ms）才查表写色
+          const litGap = dragging ? 60 : 40
+          if (Math.abs(base - chip.lastLit) >= 2 && now - chip.lastLitAt > litGap) {
+            chip.lastLit = base
+            chip.lastLitAt = now
+            for (const w of chip.walls) {
+              let idx = Math.round(w.el._a + base - lightRad) % 360
+              if (idx < 0) idx += 360
+              if (idx !== w.last) {
+                w.last = idx
+                w.el.style.backgroundColor = LUT[w.inlay ? 'inlay' : 'rim'][idx]
+              }
+            }
+          }
+          // 高光斑本身在方位 315°，减掉它才能让亮斑落在光向角上
+          const sheenLocal = lightRad - base - 315
+          if (Math.abs(sheenLocal - chip.lastSheen) > 0.4) {
+            chip.lastSheen = sheenLocal
+            chip.sheen.style.transform = `translateZ(0.3px) rotate(${sheenLocal}deg)`
+            chip.sheen.style.opacity = String(0.35 + 0.65 * (S.int / 100))
+          }
+        }
+        frames++
+        if (now - fpsAt > 500) {
+          const fps = Math.round((frames * 1000) / (now - fpsAt))
+          const el = $('fps')
+          el.innerHTML = `FPS <b>${fps}</b>`
+          el.classList.toggle('is-low', fps < 45)
+          frames = 0
+          fpsAt = now
+          $('roView').textContent = `${Math.round(((view.yaw % 360) + 360) % 360)}° / ${Math.round(view.pitch)}°`
+        }
+        requestAnimationFrame(tick)
+      }
+
+      /* ───────── 交互：拖拽环绕 / 滚轮缩放 / 双击复位 / 点击弹跳 ───────── */
+      let dragging = false, moved = 0, px = 0, py = 0
+      stage.addEventListener('pointerdown', (e) => {
+        dragging = true
+        moved = 0
+        px = e.clientX
+        py = e.clientY
+        stage.classList.add('is-dragging')
+        stage.setPointerCapture(e.pointerId)
+        lastInteract = performance.now()
+      })
+      stage.addEventListener('pointermove', (e) => {
+        if (!dragging) return
+        const dx = e.clientX - px, dy = e.clientY - py
+        px = e.clientX
+        py = e.clientY
+        moved += Math.abs(dx) + Math.abs(dy)
+        view.tYaw += dx * 0.35
+        view.tPitch = Math.max(6, Math.min(88, view.tPitch - dy * 0.25))
+        S.pitch = Math.round(view.tPitch)
+        syncControl('cPitch', S.pitch)
+        lastInteract = performance.now()
+        $('hint').classList.add('is-hidden')
+      })
+      const endDrag = (e) => {
+        if (!dragging) return
+        dragging = false
+        stage.classList.remove('is-dragging')
+        if (moved < 6) {
+          const chip = chips[chips.length - 1]
+          if (chip) {
+            chip.bounce = 16
+            clink(1)
+          }
+        }
+        lastInteract = performance.now()
+      }
+      stage.addEventListener('pointerup', endDrag)
+      stage.addEventListener('pointercancel', endDrag)
+      stage.addEventListener('wheel', (e) => {
+        e.preventDefault()
+        view.tZoom = Math.max(0.5, Math.min(2.2, view.tZoom * (e.deltaY > 0 ? 0.92 : 1.08)))
+        S.zoom = Math.round(view.tZoom * 100)
+        syncControl('cZoom', S.zoom)
+        lastInteract = performance.now()
+        $('hint').classList.add('is-hidden')
+      }, { passive: false })
+      stage.addEventListener('dblclick', () => {
+        view.tYaw = -22
+        view.tPitch = DEFAULTS.pitch
+        view.tZoom = 1
+        S.pitch = DEFAULTS.pitch
+        S.zoom = 100
+        syncControl('cPitch', S.pitch)
+        syncControl('cZoom', S.zoom)
+        toast('视角已复位')
+      })
+
+      /* ───────── 音效：合成筹码脆响，无外部资源 ───────── */
+      let AC = null, master = null
+      function audio() {
+        if (!AC) {
+          AC = new (window.AudioContext || window.webkitAudioContext)()
+          master = AC.createGain()
+          master.gain.value = S.sound ? 0.5 : 0
+          master.connect(AC.destination)
+        }
+        if (AC.state === 'suspended') AC.resume()
+        return AC
+      }
+      function clink(n) {
+        if (!S.sound) return
+        const ac = audio()
+        for (let i = 0; i < n; i++) {
+          const t = ac.currentTime + i * 0.07
+          const g = ac.createGain()
+          g.gain.setValueAtTime(0.0001, t)
+          g.gain.exponentialRampToValueAtTime(0.16, t + 0.004)
+          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11)
+          g.connect(master)
+          for (const [f, det] of [[2100, 0], [3150, 6], [4600, -9]]) {
+            const o = ac.createOscillator()
+            o.type = 'triangle'
+            o.frequency.value = f * (1 + (Math.random() - 0.5) * 0.04)
+            o.detune.value = det
+            const og = ac.createGain()
+            og.gain.value = f === 2100 ? 1 : 0.45
+            o.connect(og).connect(g)
+            o.start(t)
+            o.stop(t + 0.13)
+          }
+          const len = ac.sampleRate * 0.03
+          const buf = ac.createBuffer(1, len, ac.sampleRate)
+          const d = buf.getChannelData(0)
+          for (let j = 0; j < len; j++) d[j] = (Math.random() * 2 - 1) * (1 - j / len)
+          const src = ac.createBufferSource()
+          src.buffer = buf
+          const bp = ac.createBiquadFilter()
+          bp.type = 'bandpass'
+          bp.frequency.value = 5200
+          const ng = ac.createGain()
+          ng.gain.value = 0.5
+          src.connect(bp).connect(ng).connect(g)
+          src.start(t)
+        }
+      }
+
+      /* ───────── 控件绑定 ───────── */
+      const ranges = [
+        ['cSize', 'size', 'oSize', (v) => v + 'px', true],
+        ['cH', 'h', 'oH', (v) => v + 'px', true],
+        ['cCount', 'count', 'oCount', (v) => v + ' 枚', true],
+        ['cLight', 'light', 'oLight', (v) => v + '°', false],
+        ['cInt', 'int', 'oInt', (v) => v + '%', false],
+        ['cSpin', 'spin', 'oSpin', (v) => v + '°/s', false],
+        ['cPitch', 'pitch', 'oPitch', (v) => v + '°', false],
+        ['cZoom', 'zoom', 'oZoom', (v) => v + '%', false],
+      ]
+      function paintRange(input) {
+        const min = +input.min, max = +input.max
+        input.style.setProperty('--fill', (((+input.value - min) / (max - min)) * 100).toFixed(1) + '%')
+      }
+      function syncControl(id, v) {
+        const input = $(id)
+        input.value = v
+        paintRange(input)
+        const r = ranges.find((x) => x[0] === id)
+        if (r) $(r[2]).textContent = r[3](v)
+      }
+      for (const [id, key, out, fmt, rebuild] of ranges) {
+        const input = $(id)
+        input.value = S[key]
+        paintRange(input)
+        $(out).textContent = fmt(S[key])
+        input.addEventListener('input', () => {
+          S[key] = +input.value
+          $(out).textContent = fmt(S[key])
+          paintRange(input)
+          if (key === 'pitch') view.tPitch = S.pitch
+          if (key === 'zoom') view.tZoom = S.zoom / 100
+          if (key === 'light' || key === 'int') {
+            buildLUT()
+            for (const c of chips) {
+              c.lastLit = -999
+              c.lastSheen = -999
+              for (const w of c.walls) w.last = -1
+            }
+            updateShadow()
+          }
+          if (rebuild) buildStack()
+          lastInteract = performance.now()
+        })
+      }
+      $('cSeg').value = S.seg
+      $('oSeg').textContent = (360 / S.seg).toFixed(1) + '°'
+      $('cSeg').addEventListener('change', () => {
+        S.seg = +$('cSeg').value
+        $('oSeg').textContent = (360 / S.seg).toFixed(1) + '°'
+        buildStack()
+        clink(1)
+      })
+      const toggles = [
+        ['cSheen', 'sheen', () => world.classList.toggle('no-sheen', !S.sheen)],
+        ['cShadow', 'shadow', () => world.classList.toggle('no-shadow', !S.shadow)],
+        ['cRidges', 'ridges', () => world.classList.toggle('ridges', S.ridges)],
+        ['cDenom', 'denom', () => buildStack()],
+        ['cPlay', 'play', () => {}],
+        ['cDrift', 'drift', () => {}],
+        ['cGuides', 'guides', () => world.classList.toggle('show-guides', S.guides)],
+        ['cGhost', 'ghost', () => world.classList.toggle('ghost', S.ghost)],
+      ]
+      for (const [id, key, fn] of toggles) {
+        const input = $(id)
+        input.checked = S[key]
+        input.addEventListener('change', () => {
+          S[key] = input.checked
+          fn()
+          lastInteract = performance.now()
+        })
+      }
+      $('cValue').value = S.value
+      $('cValue').addEventListener('change', () => {
+        S.value = +$('cValue').value
+        buildStack()
+      })
+      for (const [id, key] of [['cFace', 'face'], ['cRim', 'rim'], ['cInlay', 'inlay']]) {
+        const input = $(id)
+        input.value = S[key]
+        input.addEventListener('input', () => {
+          S[key] = input.value
+          S.preset = ''
+          markSwatch()
+          buildStack()
+        })
+      }
+
+      /* ───────── 色板 ───────── */
+      const swWrap = $('swatches')
+      PRESETS.forEach((p) => {
+        const b = document.createElement('button')
+        b.className = 'swatch'
+        b.dataset.key = p.key
+        b.setAttribute('aria-pressed', String(p.key === S.preset))
+        b.title = `${p.name} · ${p.value}`
+        b.innerHTML = `<img alt="${p.name}色筹码" src="data:image/svg+xml,${encodeURIComponent(buildFaceSVG(p))}"><small>${p.value}</small>`
+        b.addEventListener('click', () => {
+          Object.assign(S, { face: p.face, rim: p.rim, inlay: p.inlay, preset: p.key, value: p.value })
+          $('cFace').value = p.face
+          $('cRim').value = p.rim
+          $('cInlay').value = p.inlay
+          $('cValue').value = p.value
+          markSwatch()
+          buildStack()
+          clink(2)
+          toast(`已换 ${p.name} 面 · 面额 ${p.value}`)
+        })
+        swWrap.appendChild(b)
+      })
+      function markSwatch() {
+        swWrap.querySelectorAll('.swatch').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.key === S.preset)))
+      }
+
+      /* ───────── 导出 ───────── */
+      function currentSVG() {
+        return buildFaceSVG({ key: S.preset || 'custom', face: S.face, rim: S.rim, inlay: S.inlay }, S.preset || 'custom')
+      }
+      function currentCSS() {
+        const r = ((S.size * 59) / 120).toFixed(2)
+        const segW = (2 * r * Math.tan(Math.PI / S.seg) + 0.6).toFixed(2)
+        return `/* 筹码 CSS 3D · 直径 ${S.size}px · 厚度 ${S.h}px · ${S.seg} 段侧壁 */
+.chip3d{--size:${S.size}px;--h:${S.h}px;--r:${r}px;--seg-deg:${(360 / S.seg).toFixed(3)}deg;--seg-w:${segW}px;--rim:${S.rim};
+  position:relative;width:var(--size);height:var(--size);transform-style:preserve-3d}
+.chip3d__cap{position:absolute;inset:0;width:100%;height:100%}
+.chip3d__cap--bottom{transform:translateZ(calc(var(--h)*-1)) rotateX(180deg)}
+.chip3d__wall{position:absolute;left:50%;top:50%;width:var(--seg-w);height:var(--h);
+  margin:calc(var(--h)/-2) 0 0 calc(var(--seg-w)/-2);background-color:var(--rim);
+  transform:rotateZ(calc(var(--i)*var(--seg-deg))) translateY(calc(var(--r)*-1)) translateZ(calc(var(--h)/-2)) rotateX(90deg)}
+/* 嵌条段：段中心角 mod 45 落在 [0,7.5) 或 [37.5,45) 时 background-color 换成 ${S.inlay} */
+/* 父级需 perspective；世界层 transform: rotateX(俯仰) rotateZ(环绕) */`
+      }
+      function download() {
+        const blob = new Blob([currentSVG()], { type: 'image/svg+xml' })
+        const a = document.createElement('a')
+        a.href = URL.createObjectURL(blob)
+        a.download = `chip-${S.preset || 'custom'}.svg`
+        a.click()
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+        toast('SVG 已下载（当前配色）')
+        clink(1)
+      }
+      async function copy(text, msg) {
+        try {
+          await navigator.clipboard.writeText(text)
+          toast(msg)
+        } catch {
+          const ta = document.createElement('textarea')
+          ta.value = text
+          ta.style.position = 'fixed'
+          ta.style.opacity = '0'
+          document.body.appendChild(ta)
+          ta.select()
+          const ok = document.execCommand('copy')
+          ta.remove()
+          toast(ok ? msg : '复制失败，请手动选择')
+        }
+        clink(1)
+      }
+      $('aDownload').addEventListener('click', download)
+      $('dlTop').addEventListener('click', download)
+      $('aCopySvg').addEventListener('click', () => copy(currentSVG(), 'SVG 源码已复制'))
+      $('aCopyCss').addEventListener('click', () => copy(currentCSS(), '3D CSS 已复制'))
+      $('aReset').addEventListener('click', () => {
+        Object.assign(S, DEFAULTS)
+        view.tYaw = -22
+        view.tPitch = S.pitch
+        view.tZoom = 1
+        spinAngle = 0
+        syncAll()
+        buildStack()
+        toast('已重置为默认')
+        clink(2)
+      })
+      $('aRandom').addEventListener('click', () => {
+        const p = PRESETS[Math.floor(Math.random() * PRESETS.length)]
+        Object.assign(S, {
+          face: p.face, rim: p.rim, inlay: p.inlay, preset: p.key, value: p.value,
+          h: 6 + Math.floor(Math.random() * 26),
+          count: 1 + Math.floor(Math.random() * 9),
+          light: Math.floor(Math.random() * 360),
+          int: 55 + Math.floor(Math.random() * 45),
+          spin: Math.floor(Math.random() * 90),
+        })
+        view.tPitch = 30 + Math.random() * 50
+        S.pitch = Math.round(view.tPitch)
+        syncAll()
+        buildStack()
+        toast(`随机：${p.name} 面 · ${S.count} 枚 · 厚 ${S.h}px`)
+        clink(3)
+      })
+      function syncAll() {
+        for (const [id, key, out, fmt] of ranges) syncControl(id, S[key])
+        $('cSeg').value = S.seg
+        $('oSeg').textContent = (360 / S.seg).toFixed(1) + '°'
+        $('cValue').value = S.value
+        $('cFace').value = S.face
+        $('cRim').value = S.rim
+        $('cInlay').value = S.inlay
+        for (const [id, key] of toggles) $(id).checked = S[key]
+        world.classList.toggle('no-sheen', !S.sheen)
+        world.classList.toggle('no-shadow', !S.shadow)
+        world.classList.toggle('ridges', S.ridges)
+        world.classList.toggle('show-guides', S.guides)
+        world.classList.toggle('ghost', S.ghost)
+        markSwatch()
+      }
+
+      /* ───────── 声音开关 / toast ───────── */
+      $('soundBtn').addEventListener('click', () => {
+        S.sound = !S.sound
+        $('soundBtn').setAttribute('aria-pressed', String(S.sound))
+        $('soundLabel').textContent = S.sound ? '音效开' : '音效关'
+        if (master) master.gain.value = S.sound ? 0.5 : 0
+        if (S.sound) clink(1)
+        toast(S.sound ? '音效已开启' : '音效已静音')
+      })
+      let toastTimer = 0
+      function toast(msg) {
+        const t = $('toast')
+        t.textContent = msg
+        t.classList.add('is-on')
+        clearTimeout(toastTimer)
+        toastTimer = setTimeout(() => t.classList.remove('is-on'), 1800)
+      }
+
+      /* ───────── 启动 ───────── */
+      buildStack()
+      syncAll()
+      requestAnimationFrame(tick)
+      window.ChipLab = { S, PRESETS, buildFaceSVG, currentSVG, currentCSS, get chips() { return chips } }
+    </script>
+  </body>
+</html>

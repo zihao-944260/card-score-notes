@@ -19,6 +19,15 @@ import {
 import { formatScore, formatDateTime } from '@/utils/format'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 import ClaimFilterSelect from '@/components/card/ClaimFilterSelect/index.vue'
+import { ensureRoomMode } from '@/utils/roomMode'
+import { loadLanRoom } from '@/room/lan/storage'
+import {
+  localMemberId,
+  localRoomClaims,
+  localRoomMembers,
+  localRoomSettlement,
+  localRoomState,
+} from '@/room/lan/localData'
 
 const { vars } = useThemeVars()
 const { topInset } = useSafeInset()
@@ -27,6 +36,7 @@ const rootStyle = computed(() => `${vars.value}; padding-top: calc(${topInset.va
 const card = useCardStore()
 
 const roomId = ref('')
+let lanRoom = false
 const members = ref<import('@/api/card').RoomStateRes['members']>([])
 const settlements = ref<RoomSettlement[]>([])
 const loading = ref(false)
@@ -71,6 +81,20 @@ function isFakeMember(id: string): boolean {
 }
 
 async function load(): Promise<void> {
+  if (lanRoom) {
+    const local = loadLanRoom(roomId.value)
+    const localSettlement = local ? localRoomSettlement(local) : null
+    if (local) {
+      card.authOpenId = localMemberId()
+      const state = localRoomState(local)
+      members.value = localRoomMembers(local)
+      card.currentRoom = state as unknown as import('@/stores/card').RoomState
+      settlements.value = localSettlement ? [localSettlement] : []
+      claims.value = localRoomClaims(local)
+    }
+    loading.value = false
+    return
+  }
   if (!(await ensureAuth())) return
   loading.value = true
   try {
@@ -92,6 +116,22 @@ async function load(): Promise<void> {
 
 async function onClaimFilterChange(filter: ClaimFilter): Promise<void> {
   claimFilter.value = filter
+  if (lanRoom) {
+    const local = loadLanRoom(roomId.value)
+    const all = local ? localRoomClaims(local) : []
+    claims.value =
+      filter.scope === 'all'
+        ? all
+        : filter.scope === 'related'
+          ? all.filter(
+              (claim) => claim.fromOpenId === card.authOpenId || claim.toOpenId === card.authOpenId,
+            )
+          : all.filter(
+              (claim) =>
+                claim.fromOpenId === filter.peerOpenId || claim.toOpenId === filter.peerOpenId,
+            )
+    return
+  }
   const claimRes = await listClaims(roomId.value, 1, 100, claimFilter.value).catch(() => ({
     items: [],
     total: 0,
@@ -104,13 +144,16 @@ function goBack(): void {
 }
 
 function openSettlement(): void {
-  uni.navigateTo({ url: `/pages/settle/index?roomId=${roomId.value}` })
+  uni.navigateTo({
+    url: `/pages/settle/index?roomId=${roomId.value}&mode=${lanRoom ? 'lan' : 'server'}`,
+  })
 }
 
 onLoad(async (query) => {
   const id = query?.roomId ?? query?.id ?? ''
   if (id) {
     roomId.value = id
+    lanRoom = query?.mode === 'lan' || (await ensureRoomMode()) === 'lan'
     uni.setNavigationBarTitle({ title: '对局明细' })
     await load()
   }
@@ -192,7 +235,8 @@ onLoad(async (query) => {
               :key="c.id"
               :class="['history-claim', { 'history-claim--withdrawn': c.status === 'reversed' }]"
             >
-              <view class="claim-pair">
+              <view v-if="c.type === 'pot_out'" class="claim-pot-mark">池</view>
+              <view v-else class="claim-pair">
                 <view
                   :class="[
                     'detail-claim-avatar-wrap',
@@ -249,10 +293,11 @@ onLoad(async (query) => {
               </view>
               <view class="claim-copy"
                 ><text class="claim-names"
-                  ><text class="bold">{{ nameOf(c.fromOpenId) }}</text> 给
-                  <text class="bold">{{ nameOf(c.toOpenId) }}</text><text v-if="c.note">
-                    · {{ c.note }}</text
-                  ></text
+                  ><text class="bold">{{ nameOf(c.toOpenId) }}</text
+                  ><template v-if="c.type === 'pot_out'"> 领取</template
+                  ><template v-else>
+                    给 <text class="bold">{{ nameOf(c.toOpenId) }}</text></template
+                  ><text v-if="c.note"> · {{ c.note }}</text></text
                 ><text class="claim-time">{{ formatDateTime(c.createdAt) }}</text></view
               ><view class="claim-amount"
                 ><text :class="{ 'claim-amount--withdrawn': c.status === 'reversed' }">{{
@@ -602,6 +647,18 @@ onLoad(async (query) => {
 .claim-pair {
   display: flex;
   align-items: center;
+}
+.claim-pot-mark {
+  width: 52rpx;
+  height: 52rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #e9f7f0;
+  color: #20875b;
+  font-size: 22rpx;
+  font-weight: 700;
 }
 .detail-claim-avatar-wrap {
   position: relative;

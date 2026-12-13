@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="chip-face-green" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4fae74"/>
+      <stop offset="1" stop-color="#2c7f4d"/>
+    </linearGradient>
+  </defs>
+  <circle cx="60" cy="60" r="58" fill="url(#chip-face-green)" stroke="#17512e" stroke-width="2"/>
+  <g fill="#f4ead6" stroke="#f4ead6" stroke-width="1.5" stroke-linejoin="round">
+    <path d="M52.82 5.47A55 55 0 0 1 67.18 5.47L65.35 19.35A41 41 0 0 0 54.65 19.35Z"/>
+    <path d="M52.82 5.47A55 55 0 0 1 67.18 5.47L65.35 19.35A41 41 0 0 0 54.65 19.35Z" transform="rotate(45 60 60)"/>
+    <path d="M52.82 5.47A55 55 0 0 1 67.18 5.47L65.35 19.35A41 41 0 0 0 54.65 19.35Z" transform="rotate(90 60 60)"/>
+    <path d="M52.82 5.47A55 55 0 0 1 67.18 5.47L65.35 19.35A41 41 0 0 0 54.65 19.35Z" transform="rotate(135 60 60)"/>
+    <path d="M52.82 5.47A55 55 0 0 1 67.18 5.47L65.35 19.35A41 41 0 0 0 54.65 19.35Z" transform="rotate(180 60 60)"/>
+    <path d="M52.82 5.47A55 55 0 0 1 67.18 5.47L65.35 19.35A41 41 0 0 0 54.65 19.35Z" transform="rotate(225 60 60)"/>
+    <path d="M52.82 5.47A55 55 0 0 1 67.18 5.47L65.35 19.35A41 41 0 0 0 54.65 19.35Z" transform="rotate(270 60 60)"/>
+    <path d="M52.82 5.47A55 55 0 0 1 67.18 5.47L65.35 19.35A41 41 0 0 0 54.65 19.35Z" transform="rotate(315 60 60)"/>
+  </g>
+  <circle cx="60" cy="60" r="37" fill="#17512e" fill-opacity=".18" stroke="#fff0d1" stroke-width="1.5"/>
+  <circle cx="60" cy="60" r="33" fill="#f9f1dd" stroke="#17512e" stroke-opacity=".3" stroke-width="1"/>
+</svg>

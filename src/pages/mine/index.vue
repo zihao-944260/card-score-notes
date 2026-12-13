@@ -11,12 +11,15 @@ import { ensureAuth } from '@/composables/useAuth'
 import { useCardStore } from '@/stores/card'
 import { getMyRooms } from '@/api/card'
 import { formatScore } from '@/utils/format'
-import { readLocalProfile, type LocalProfile } from '@/utils/profile'
+import { readLanProfile, readLocalProfile, type LocalProfile } from '@/utils/profile'
 import RoomSettingsSheet from '@/components/card/RoomSettingsSheet/index.vue'
 import ProfileEditSheet from '@/components/card/ProfileEditSheet/index.vue'
 import BaseTabBar from '@/components/base/BaseTabBar/index.vue'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 import BaseIcon from '@/components/base/BaseIcon/index.vue'
+import { ensureRoomMode, isLanOnlyMode } from '@/utils/roomMode'
+import { listLanRooms } from '@/room/lan/storage'
+import { localMemberId, localRoomItem, localStats } from '@/room/lan/localData'
 
 const { vars } = useThemeVars()
 const { topInset } = useSafeInset()
@@ -38,9 +41,42 @@ const roomsPage = ref(0)
 const roomsTotal = ref(0)
 const roomsHasMore = ref(true)
 const roomsLoading = ref(false)
+const refreshing = ref(false)
+let loadPromise: Promise<void> | null = null
 
 async function loadRooms(reset = true): Promise<void> {
-  if (roomsLoading.value || (!reset && !roomsHasMore.value)) return
+  if (loadPromise) return loadPromise
+  if (!reset && !roomsHasMore.value) return
+  const task = fetchRooms(reset)
+  loadPromise = task
+  try {
+    await task
+  } finally {
+    if (loadPromise === task) loadPromise = null
+  }
+}
+
+async function fetchRooms(reset: boolean): Promise<void> {
+  const mode = await ensureRoomMode()
+  if (mode === 'lan') {
+    const memberId = localMemberId()
+    card.authOpenId = memberId
+    const rooms = listLanRooms()
+    const profile = readLanProfile(memberId)
+    displayName.value = profile.nickName
+    avatarUrl.value = profile.avatarUrl
+    myRooms.value = rooms.map((room) => localRoomItem(room, memberId))
+    roomsTotal.value = myRooms.value.length
+    roomsHasMore.value = false
+    roomsLoading.value = false
+    const summary = localStats(rooms, memberId)
+    stats.value = {
+      totalRounds: summary.totalRounds,
+      winRate: summary.winRate,
+      totalNetCent: summary.totalNetCent,
+    }
+    return
+  }
   if (!(await ensureAuth())) return
   const profile = readLocalProfile(card.authOpenId)
   displayName.value = profile.nickName
@@ -61,6 +97,17 @@ async function loadRooms(reset = true): Promise<void> {
   }
 }
 
+async function refreshRooms(): Promise<void> {
+  if (refreshing.value) return
+  refreshing.value = true
+  try {
+    if (loadPromise) await loadPromise
+    await loadRooms(true)
+  } finally {
+    refreshing.value = false
+  }
+}
+
 function onProfileSaved(profile: LocalProfile): void {
   displayName.value = profile.nickName
   avatarUrl.value = profile.avatarUrl
@@ -70,8 +117,8 @@ function onProfileSaved(profile: LocalProfile): void {
 function openRoom(room: (typeof myRooms.value)[number]): void {
   const url =
     room.status === 'active'
-      ? `/pages/room/index?roomId=${room.roomId}`
-      : `/pages/stats/detail/index?roomId=${room.roomId}`
+      ? `/pages/room/index?roomId=${room.roomId}&mode=${isLanOnlyMode() ? 'lan' : 'server'}`
+      : `/pages/stats/detail/index?roomId=${room.roomId}&mode=${isLanOnlyMode() ? 'lan' : 'server'}`
   uni.navigateTo({ url })
 }
 
@@ -98,6 +145,9 @@ onShow(async () => {
       scroll-y
       :show-scrollbar="false"
       lower-threshold="120"
+      refresher-enabled
+      :refresher-triggered="refreshing"
+      @refresherrefresh="refreshRooms"
       @scrolltolower="loadRooms(false)"
     >
       <view class="mine-content">
@@ -184,6 +234,7 @@ onShow(async () => {
                 <view class="history-room-main"
                   ><view class="room-title-line"
                     ><text class="history-room-title">{{ r.title }}</text
+                    ><text v-if="isLanOnlyMode()" class="badge live">局域网</text
                     ><text :class="['badge', r.status === 'active' ? 'live' : 'done']">{{
                       r.status === 'active' ? '进行中' : '已结算'
                     }}</text></view

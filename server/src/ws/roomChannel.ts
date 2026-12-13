@@ -68,6 +68,11 @@ export function init(wss: WebSocketServer): void {
           orderBy: { seq: 'desc' },
         })
         const members = await prisma.cardMember.findMany({ where: { roomId } })
+        const potHands = await prisma.cardPotHand.findMany({
+          where: { roomId, roomRound: room.round },
+          orderBy: { handNo: 'desc' },
+          take: 2,
+        })
         const claimsAsLedger: Claim[] = claims.map((c) => ({
           fromOpenId: c.fromOpenId,
           toOpenId: c.toOpenId,
@@ -89,6 +94,10 @@ export function init(wss: WebSocketServer): void {
               ownerOpenId: room.ownerOpenId,
               conversionRate: room.conversionRate,
               conversionRateLocked: room.conversionRateLocked,
+              potEnabled: room.potEnabled,
+              potStakeCent: room.potStakeCent,
+              currentPot: potHands.find((hand) => hand.status === 'open') ?? null,
+              lastPot: potHands.find((hand) => hand.status === 'claimed') ?? null,
               members: members.map((m) => ({
                 openId: m.openId,
                 nickName: m.nickName,

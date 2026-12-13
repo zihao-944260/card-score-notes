@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>筹码 SVG 预览 · CSS 3D 柱体</title>
+    <style>
+      :root {
+        --bg: #0f2b22;
+        --ink: #f4ead6;
+        --muted: #9fc3b2;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 32px 24px 72px;
+        background: radial-gradient(circle at 50% 0%, #1b4a3a, var(--bg) 62%);
+        color: var(--ink);
+        font: 14px/1.6 -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 20px;
+      }
+      h2 {
+        margin: 36px 0 12px;
+        font-size: 15px;
+        color: #cfe6d8;
+      }
+      p.note {
+        margin: 0 0 8px;
+        max-width: 760px;
+        color: var(--muted);
+      }
+      code {
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.08);
+        font-size: 12px;
+      }
+      .grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px;
+      }
+      .grid figure {
+        margin: 0;
+        text-align: center;
+      }
+      .grid img {
+        display: block;
+        width: 96px;
+        height: 96px;
+      }
+      .grid figcaption {
+        margin-top: 6px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .stage {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 72px;
+        height: 300px;
+        padding: 24px;
+        border-radius: 16px;
+        background: linear-gradient(180deg, #17463a, var(--bg));
+        overflow: hidden;
+      }
+      .stage--tall {
+        height: 360px;
+      }
+      /* 每个演示自带 perspective，筹码必须是它的直接子元素才有纵深 */
+      .demo {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 26px;
+        perspective: 900px;
+      }
+      .floor-shadow {
+        width: 118px;
+        height: 16px;
+        border-radius: 50%;
+        background: #082c20;
+        opacity: 0.5;
+        filter: blur(8px);
+      }
+
+      /* ── 筹码柱体 ──────────────────────────────────────────
+         上下盖 = 平面 SVG（正面朝 +Z，底盖翻 180°）
+         侧壁   = 24 段竖条，每段 15°，绕 Z 轴排一圈
+         厚度   = --chip-h，侧壁半径 = SVG 圆盘外沿（120 里占 59） */
+      .chip3d {
+        --chip-size: 120px;
+        --chip-h: 16px;
+        --chip-r: 59px;
+        --seg-deg: 15deg;
+        position: relative;
+        width: var(--chip-size);
+        height: var(--chip-size);
+        transform-style: preserve-3d;
+      }
+      .chip3d__cap {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .chip3d__cap--top {
+        transform: translateZ(0);
+      }
+      .chip3d__cap--bottom {
+        transform: translateZ(calc(var(--chip-h) * -1)) rotateX(180deg);
+      }
+      .chip3d__wall {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: var(--seg-w);
+        height: var(--chip-h);
+        margin: calc(var(--chip-h) / -2) 0 0 calc(var(--seg-w) / -2);
+        background-color: var(--chip-rim);
+        /* 竖条本地 y 轴 = 柱体 z 轴：0deg 的起点落在筹码顶面，所以从顶面提亮、到底面压暗 */
+        background-image: linear-gradient(0deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0) 38%, rgba(0, 0, 0, 0.32));
+        transform: rotateZ(calc(var(--i) * var(--seg-deg))) translateY(calc(var(--chip-r) * -1))
+          translateZ(calc(var(--chip-h) / -2)) rotateX(90deg);
+      }
+      /* 嵌条在 0/45/90…°，正好是每 3 段里的第 1 段 */
+      .chip3d__wall.is-inlay {
+        background-color: var(--chip-inlay);
+      }
+
+      /* ① 自转：绕自身竖轴转，能看清侧壁和两面的切换 */
+      .chip3d--spin {
+        animation: chip-spin 7s linear infinite;
+      }
+      @keyframes chip-spin {
+        from {
+          transform: rotateX(16deg) rotateY(0deg);
+        }
+        to {
+          transform: rotateX(16deg) rotateY(360deg);
+        }
+      }
+
+      /* ② 环绕：8 枚围一圈，rotateY + translateZ 摆位 */
+      .ring {
+        position: relative;
+        width: 120px;
+        height: 120px;
+        transform-style: preserve-3d;
+        animation: ring-orbit 14s linear infinite;
+      }
+      .ring .item {
+        position: absolute;
+        inset: 0;
+        transform-style: preserve-3d;
+        transform: rotateY(calc(var(--i) * 45deg)) translateZ(150px);
+      }
+      @keyframes ring-orbit {
+        from {
+          transform: rotateX(-14deg) rotateY(0deg);
+        }
+        to {
+          transform: rotateX(-14deg) rotateY(360deg);
+        }
+      }
+
+      /* ③ 侧壁特写：压低视角看嵌条贯穿侧边 */
+      .chip3d--peek {
+        animation: chip-peek 6s ease-in-out infinite alternate;
+      }
+      @keyframes chip-peek {
+        from {
+          transform: rotateX(46deg) rotateZ(-24deg);
+        }
+        to {
+          transform: rotateX(66deg) rotateZ(-24deg);
+        }
+      }
+      .demo em {
+        font-style: normal;
+        font-size: 12px;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>筹码 SVG 预览</h1>
+    <p class="note">
+      SVG 本身仍是<strong>纯正面平面</strong>（120×120，圆心 (60,60)，背景透明）。厚度由 CSS 补：上下盖用同一张图，侧壁用 24 段竖条围成圆柱，每段
+      <code>15°</code>，其中每 3 段有 1 段填米色，正好对齐图上 8 个嵌条。厚度改 <code>--chip-h</code>，侧壁半径改 <code>--chip-r</code>。
+    </p>
+
+    <h2>平面稿（8 色）</h2>
+    <div class="grid">
+      <figure><img src="chip-white.svg" alt="白色筹码" /><figcaption>white</figcaption></figure>
+      <figure><img src="chip-red.svg" alt="红色筹码" /><figcaption>red</figcaption></figure>
+      <figure><img src="chip-blue.svg" alt="蓝色筹码" /><figcaption>blue</figcaption></figure>
+      <figure><img src="chip-green.svg" alt="绿色筹码" /><figcaption>green</figcaption></figure>
+      <figure><img src="chip-black.svg" alt="黑色筹码" /><figcaption>black</figcaption></figure>
+      <figure><img src="chip-purple.svg" alt="紫色筹码" /><figcaption>purple</figcaption></figure>
+      <figure><img src="chip-gold.svg" alt="金色筹码" /><figcaption>gold</figcaption></figure>
+      <figure><img src="chip-pink.svg" alt="粉色筹码" /><figcaption>pink</figcaption></figure>
+    </div>
+
+    <h2>① 自转（rotateY）</h2>
+    <div class="stage">
+      <div class="demo">
+        <div class="chip3d chip3d--spin" data-chip="gold"></div>
+        <span class="floor-shadow"></span>
+      </div>
+    </div>
+
+    <h2>② 空间环绕（rotateY + translateZ）</h2>
+    <div class="stage stage--tall">
+      <div class="demo">
+        <div class="ring">
+          <div class="item" style="--i: 0"><div class="chip3d" data-chip="white"></div></div>
+          <div class="item" style="--i: 1"><div class="chip3d" data-chip="red"></div></div>
+          <div class="item" style="--i: 2"><div class="chip3d" data-chip="blue"></div></div>
+          <div class="item" style="--i: 3"><div class="chip3d" data-chip="green"></div></div>
+          <div class="item" style="--i: 4"><div class="chip3d" data-chip="black"></div></div>
+          <div class="item" style="--i: 5"><div class="chip3d" data-chip="purple"></div></div>
+          <div class="item" style="--i: 6"><div class="chip3d" data-chip="gold"></div></div>
+          <div class="item" style="--i: 7"><div class="chip3d" data-chip="pink"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <h2>③ 侧壁特写（厚度可调）</h2>
+    <div class="stage">
+      <div class="demo">
+        <div class="chip3d chip3d--peek" data-chip="red"></div>
+        <span class="floor-shadow"></span>
+        <em>--chip-h: 16px</em>
+      </div>
+      <div class="demo">
+        <div class="chip3d chip3d--peek" data-chip="black" style="--chip-h: 30px"></div>
+        <span class="floor-shadow"></span>
+        <em>--chip-h: 30px</em>
+      </div>
+      <div class="demo">
+        <div class="chip3d chip3d--peek" data-chip="blue" style="--chip-h: 8px"></div>
+        <span class="floor-shadow"></span>
+        <em>--chip-h: 8px</em>
+      </div>
+    </div>
+
+    <script>
+      // 侧壁颜色 = 各色 SVG 的描边色；嵌条色与图上保持一致
+      const CHIP = {
+        white: { rim: '#a89b84', inlay: '#3b3b43' },
+        red: { rim: '#7d2424', inlay: '#f4ead6' },
+        blue: { rim: '#173b68', inlay: '#f4ead6' },
+        green: { rim: '#17512e', inlay: '#f4ead6' },
+        black: { rim: '#121216', inlay: '#f4ead6' },
+        purple: { rim: '#402369', inlay: '#f4ead6' },
+        gold: { rim: '#79551e', inlay: '#f4ead6' },
+        pink: { rim: '#8a2848', inlay: '#f4ead6' },
+      }
+      const SEGMENTS = 24 // 15°/段；改成 48 段更圆，但节点翻倍
+
+      document.querySelectorAll('[data-chip]').forEach((el) => {
+        const name = el.dataset.chip
+        const { rim, inlay } = CHIP[name]
+        // 读 CSS 变量而不是 offsetWidth：筹码处在隐藏容器里时 offsetWidth 是 0，量出来会崩
+        const size = parseFloat(getComputedStyle(el).getPropertyValue('--chip-size')) || 120
+        const r = (size * 59) / 120 // SVG 圆盘外沿在 120 画布里的半径是 59
+        // 弦长 2r·tan(π/N)，多留 0.5px 防止相邻段之间出现发丝缝
+        const segW = 2 * r * Math.tan(Math.PI / SEGMENTS) + 0.5
+        el.style.setProperty('--chip-r', `${r}px`)
+        el.style.setProperty('--seg-w', `${segW}px`)
+        el.style.setProperty('--seg-deg', `${360 / SEGMENTS}deg`)
+        el.style.setProperty('--chip-rim', rim)
+        el.style.setProperty('--chip-inlay', inlay)
+
+        for (const face of ['top', 'bottom']) {
+          const img = document.createElement('img')
+          img.className = `chip3d__cap chip3d__cap--${face}`
+          img.src = `chip-${name}.svg`
+          img.alt = ''
+          el.appendChild(img)
+        }
+        for (let i = 0; i < SEGMENTS; i++) {
+          const seg = document.createElement('span')
+          seg.className = i % 3 === 0 ? 'chip3d__wall is-inlay' : 'chip3d__wall'
+          seg.style.setProperty('--i', i)
+          el.appendChild(seg)
+        }
+      })
+    </script>
+  </body>
+</html>

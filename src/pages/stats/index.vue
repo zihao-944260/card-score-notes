@@ -13,6 +13,9 @@ import { formatScore, formatDateTime } from '@/utils/format'
 import BaseTabBar from '@/components/base/BaseTabBar/index.vue'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 import BaseIcon from '@/components/base/BaseIcon/index.vue'
+import { ensureRoomMode, isLanOnlyMode } from '@/utils/roomMode'
+import { listLanRooms } from '@/room/lan/storage'
+import { localMemberId, localStats } from '@/room/lan/localData'
 
 const { vars } = useThemeVars()
 const { topInset } = useSafeInset()
@@ -20,6 +23,8 @@ const { topInset } = useSafeInset()
 const rootStyle = computed(() => `${vars.value}; padding-top: calc(${topInset.value} + 44px);`)
 const tabbar = useTabBarStore()
 const loading = ref(false)
+const refreshing = ref(false)
+let loadPromise: Promise<void> | null = null
 const hasMore = ref(true)
 const page = ref(0)
 const totalRecords = ref(0)
@@ -30,7 +35,31 @@ const totalNetLabel = ref('¥0')
 const rooms = ref<import('@/api/card').MyStatsRes['rooms']>([])
 
 async function load(reset = true): Promise<void> {
-  if (loading.value || (!reset && !hasMore.value)) return
+  if (loadPromise) return loadPromise
+  if (!reset && !hasMore.value) return
+  const task = fetchStats(reset)
+  loadPromise = task
+  try {
+    await task
+  } finally {
+    if (loadPromise === task) loadPromise = null
+  }
+}
+
+async function fetchStats(reset: boolean): Promise<void> {
+  const mode = await ensureRoomMode()
+  if (mode === 'lan') {
+    const summary = localStats(listLanRooms(), localMemberId())
+    totalRounds.value = summary.totalRounds
+    winRate.value = `${Math.round(summary.winRate * 100)}%`
+    totalNetLabel.value = formatScore(summary.totalNetCent)
+    rooms.value = summary.rooms
+    page.value = 1
+    totalRecords.value = summary.total
+    hasMore.value = false
+    loading.value = false
+    return
+  }
   if (!(await ensureAuth())) return
   loading.value = true
   try {
@@ -54,8 +83,21 @@ async function load(reset = true): Promise<void> {
   }
 }
 
+async function refreshStats(): Promise<void> {
+  if (refreshing.value) return
+  refreshing.value = true
+  try {
+    if (loadPromise) await loadPromise
+    await load(true)
+  } finally {
+    refreshing.value = false
+  }
+}
+
 function openDetail(roomId: string): void {
-  uni.navigateTo({ url: `/pages/stats/detail/index?roomId=${roomId}` })
+  uni.navigateTo({
+    url: `/pages/stats/detail/index?roomId=${roomId}&mode=${isLanOnlyMode() ? 'lan' : 'server'}`,
+  })
 }
 
 function gameTimeLabel(iso: string): string {
@@ -109,6 +151,9 @@ onShow(() => {
         scroll-y
         :show-scrollbar="false"
         lower-threshold="100"
+        refresher-enabled
+        :refresher-triggered="refreshing"
+        @refresherrefresh="refreshStats"
         @scrolltolower="load(false)"
       >
         <view class="games-list">
