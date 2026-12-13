@@ -394,14 +394,14 @@ html.dark .glass-control[data-glass-ready] {
   font-weight: 500;
 }
 
-/* 分页：激活页墨黑 */
+/* 分页：选中页使用主题反色，覆盖 Element Plus 默认白字 */
 .el-pager li,
 .el-pagination button {
   border-radius: 8px;
   background: transparent;
 }
 
-.el-pager li.is-active {
+.el-pagination.is-background .el-pager li.is-active {
   background: var(--shell-ink);
   color: var(--shell-on-ink);
 }

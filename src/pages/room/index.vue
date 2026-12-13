@@ -8,6 +8,7 @@ import { onLoad, onUnload, onShow, onHide } from '@dcloudio/uni-app'
 import { useThemeVars } from '@/composables/useThemeVars'
 import { useSafeInset } from '@/composables/useSafeInset'
 import { useRoomSocket } from '@/composables/useRoomSocket'
+import { guardRoomEntry } from '@/utils/roomMode'
 import { ensureAuth } from '@/composables/useAuth'
 import { useCardStore } from '@/stores/card'
 import {
@@ -95,7 +96,7 @@ const roomSocket = useRoomSocket(roomId, {
 })
 
 /** 当前房间状态 */
-const room = computed(() => card.currentRoom)
+const room = computed(() => (card.currentRoom?.roomId === roomId.value ? card.currentRoom : null))
 const myOpenId = computed(() => card.authOpenId)
 
 // 等待本房间的实际状态，避免沿用上一桌的设置或在后续同步时重复弹出。
@@ -206,7 +207,7 @@ const claimLines = computed(() => {
 // 局域网流水只追加，撤回仅更新状态。进房、切换筛选和返回前台只更新已有笔数。
 let lanClaimCount = 0
 async function loadClaims(liveUpdate = false): Promise<void> {
-  if (!roomId.value) return
+  if (disposed || !card.isCurrentRoom(roomId.value)) return
   if (roomMode.value === 'lan') {
     const local = loadLanRoom(roomId.value)
     const items = local ? localRoomClaims(local) : []
@@ -237,7 +238,8 @@ async function loadClaims(liveUpdate = false): Promise<void> {
   claimsLoading.value = true
   try {
     const res = await listClaims(roomId.value, 1, 50, claimFilter.value)
-    if (request === claimsRequest) claims.value = res.items
+    if (!disposed && request === claimsRequest && card.isCurrentRoom(roomId.value))
+      claims.value = res.items
   } catch {
     // toast 已处理
   } finally {
@@ -269,10 +271,7 @@ async function confirmPotClaim(): Promise<void> {
   }
 }
 
-function onPotSettingsChanged(enabled: boolean, stakeCent: number): void {
-  if (!card.currentRoom) return
-  card.currentRoom.potEnabled = enabled
-  card.currentRoom.potStakeCent = stakeCent
+function onPotSettingsChanged(): void {
   void Promise.all([refreshRoomState(), loadClaims()])
 }
 
@@ -308,37 +307,35 @@ async function initRoom(): Promise<void> {
     await loadClaims()
     return
   }
-  await ensureAuth()
   await Promise.all([refreshRoomState(), loadClaims()])
   roomSocket.connect()
 }
 
 /** 转积分后无条件拉最新全量净额，保证头像下数值不受 WS/版本对账时序影响。 */
 async function refreshRoomState(): Promise<void> {
-  if (!roomId.value) return
+  if (disposed || !card.isCurrentRoom(roomId.value)) return
   if (roomMode.value === 'lan') {
     const local = loadLanRoom(roomId.value)
     if (!local) {
       uni.showToast({ title: '本机没有这个局域网房间', icon: 'none' })
       return
     }
-    card.currentRoom = localRoomState(local) as unknown as import('@/stores/card').RoomState
-    card.lastKnownVersion = local.state.stateVersion
+    if (!card.beginRoomRead(roomId.value)(localRoomState(local))) return
     if (roomVisible && awaitingLanSettlement && local.state.status === 'archived') {
       const settlement = localRoomSettlement(local)
       if (settlement) {
         awaitingLanSettlement = false
         card.authOpenId = getLanIdentity().memberId
-        card.settlement = { ...settlement, roomId: roomId.value }
+        card.archiveRoom({ ...settlement, roomId: roomId.value })
         navigateToSettlement(true)
       }
     }
     return
   }
   try {
+    const apply = card.beginRoomRead(roomId.value)
     const state = await getRoomState(roomId.value)
-    card.currentRoom = state as unknown as import('@/stores/card').RoomState
-    card.lastKnownVersion = state.stateVersion
+    if (!disposed) apply(state)
   } catch {
     // request layer displays the error
   }
@@ -379,7 +376,7 @@ async function onWithdraw(claim: ListClaimsRes['items'][number]): Promise<void> 
 }
 
 function navigateToSettlement(playIntro = false): void {
-  if (settleNavigated.value) return
+  if (disposed || !card.isCurrentRoom(roomId.value) || settleNavigated.value) return
   const snapshot = card.settlement
   const settlementId = snapshot?.roomId === roomId.value ? snapshot.settlementId : ''
   const intro = playIntro && card.prepareSettlementIntro(roomId.value, settlementId)
@@ -419,21 +416,22 @@ async function settleRoom(
   }
   settling.value = true
   try {
+    const active = card.captureRoomSession(roomId.value)
     const res = await settle(roomId.value, { expectedPot })
-    card.settlement = {
-      settlementId: res.settlementId,
-      roomId: roomId.value,
-      round: res.round,
-      balances: res.balances,
-      plan: res.plan,
-      matrix: res.matrix,
-      claimCount: claims.value.length,
-      createdAt: new Date().toISOString(),
-    }
-    if (card.currentRoom) {
-      card.currentRoom.status = 'archived'
-      card.currentRoom.currentPot = null
-    }
+    if (disposed || !active()) return
+    if (
+      !card.archiveRoom({
+        settlementId: res.settlementId,
+        roomId: roomId.value,
+        round: res.round,
+        balances: res.balances,
+        plan: res.plan,
+        matrix: res.matrix,
+        claimCount: claims.value.length,
+        createdAt: new Date().toISOString(),
+      })
+    )
+      return
     navigateToSettlement(true)
   } catch (error) {
     if ((error as { code?: number })?.code === 6012) await refreshRoomState()
@@ -557,11 +555,17 @@ function copyRoomCode(): void {
   })
 }
 
-onLoad((query) => {
+let disposed = false
+onLoad(async (query) => {
   const id = query?.roomId ?? query?.id ?? ''
   if (id) {
+    const mode = await guardRoomEntry(id, query?.mode)
+    if (!mode || disposed) return
+    if (mode === 'server' && (!(await ensureAuth()) || disposed)) return
+    card.selectRoom(id)
+    roomMode.value = mode
     roomId.value = id
-    roomMode.value = query?.mode === 'lan' ? 'lan' : 'server'
+    if (mode === 'lan') syncLanMember(id)
     withdrawTimer = setInterval(() => {
       nowMs.value = Date.now()
     }, 1_000)
@@ -587,6 +591,7 @@ onHide(() => {
 })
 
 onUnload(() => {
+  disposed = true
   unsubscribeLan?.()
   roomSocket.dispose()
   potSceneActive.value = false
@@ -595,7 +600,7 @@ onUnload(() => {
 </script>
 
 <template>
-  <view class="room-page" :style="rootStyle">
+  <view v-if="roomId" class="room-page" :style="rootStyle">
     <BaseNavbar :title="room?.title || '房间'" show-back />
     <view class="room-meta">
       <view class="room-code" @tap="copyRoomCode"
@@ -744,7 +749,7 @@ onUnload(() => {
             :class="['claim-row', { 'claim-row--withdrawn': c.status === 'reversed' }]"
           >
             <view v-if="c.type === 'pot'" class="claim-pair claim-pair--pot">
-              <view class="claim-pot-icon">池</view>
+              <view class="claim-pot-icon">底</view>
             </view>
             <view v-else class="claim-pair">
               <view

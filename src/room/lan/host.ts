@@ -99,7 +99,8 @@ async function createLanHostInternal(title: string, saved?: LanRoomRecord): Prom
     invite,
     transport,
     peers: new Map(),
-    processedOperations: new Set(),
+    // 已撤回的记分也已处理，恢复后重放原请求不能再次入账。
+    processedOperations: new Set(state.claims.map((claim) => claim.operationId)),
   }
   hosts.set(roomId, host)
   transport.onMessage((message, endpoint) => {
@@ -296,7 +297,7 @@ export function applyLanCommand(
   if (host.processedOperations.has(operationId))
     return { settled: host.state.status === 'archived' }
   if (!memberExists(host.state, memberId)) throw new Error('成员不存在')
-  if (host.state.status !== 'active' && command.kind !== 'withdraw') throw new Error('房间已结束')
+  if (host.state.status !== 'active') throw new Error('房间已结束')
   if (command.kind === 'profile') {
     const nickName = typeof command.nickName === 'string' ? command.nickName.trim() : ''
     if (!nickName || nickName.length > 12 || !PROFILE_AVATARS.includes(command.avatarUrl))

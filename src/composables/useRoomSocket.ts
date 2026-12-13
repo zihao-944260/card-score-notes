@@ -11,6 +11,7 @@
 import { isRef, onUnmounted, ref, type Ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { useCardStore } from '@/stores/card'
+import { isServerMode } from '@/utils/roomMode'
 import { getRoomState } from '@/api/card'
 import { ErrorCode } from '@/constants/error-code'
 import { logger } from '@/utils/logger'
@@ -81,12 +82,13 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
 
   /** 连接 WS（代际 gen 保证旧连接/过期重连不会污染新连接） */
   function connect(): void {
-    if (disposed || stopped) return
+    if (disposed || stopped || !isServerMode()) return
     const room = rid()
     if (!room) {
       logger.warn('useRoomSocket', 'roomId 为空，跳过连接')
       return
     }
+    if (!card.isCurrentRoom(room)) return
     const token = card.getToken()
     if (!token) {
       logger.warn('useRoomSocket', '无 token，跳过 WS 连接')
@@ -122,11 +124,19 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
       startHeartbeat()
     })
 
+    const active = card.captureRoomSession(room)
+    const applyInitial = card.beginRoomRead(room)
     socketTask.onMessage((res) => {
-      if (myGen !== gen) return
+      if (myGen !== gen || rid() !== room || !active()) return
       try {
         const msg = JSON.parse(res.data as string) as WsEvent
-        handleEvent(msg)
+        if (msg.event === 'room.state') {
+          const state = msg.payload as unknown as import('@/stores/card').RoomState
+          if (applyInitial(state)) {
+            options.onClaimCreated?.(state.claims)
+            checkUnreadTransfers()
+          }
+        } else handleEvent(msg)
       } catch {
         logger.warn('useRoomSocket', 'WS 消息解析失败')
       }
@@ -151,27 +161,26 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
   /** 处理服务端事件 */
   function handleEvent(msg: WsEvent): void {
     switch (msg.event) {
-      case 'room.state':
-        handleRoomState(msg.payload)
-        break
       case 'claim.created':
         handleClaimCreated(msg.payload, true)
         break
-      case 'room.conversion-rate.updated':
-        if (card.currentRoom) {
-          card.currentRoom.conversionRate = Number(msg.payload.conversionRate) || 1
-          card.currentRoom.conversionRateLocked = msg.payload.conversionRateLocked === true
-          card.lastKnownVersion = Number(msg.payload.stateVersion) || card.lastKnownVersion
-        }
+      case 'room.conversion-rate.updated': {
+        const version = Number(msg.payload.stateVersion)
+        if (msg.payload.conversionRateLocked === true)
+          card.confirmRoomRate(rid(), Number(msg.payload.conversionRate), version)
+        if (!Number.isSafeInteger(version) || version > card.lastKnownVersion) void syncState(true)
         break
+      }
       case 'room.pot.updated':
-        void syncState(true).then(() => options.onClaimCreated?.())
+        void syncState(true)
         break
       case 'claim.withdrawn':
         handleClaimCreated(msg.payload, false)
         break
       case 'member.joined':
       case 'member.left':
+        void syncState(true)
+        break
       case 'member.updated':
         handleMemberChange(msg.payload)
         break
@@ -187,17 +196,6 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     }
   }
 
-  /** 首推全量态（§6.3 room.state） */
-  function handleRoomState(payload: Record<string, unknown>): void {
-    const state = payload as unknown as import('@/stores/card').RoomState
-    card.currentRoom = state
-    card.lastKnownVersion = state.stateVersion
-    options.onClaimCreated?.(state.claims)
-
-    // 离线/断线错过补提示（§8.4）：检查是否有未读的转送
-    checkUnreadTransfers()
-  }
-
   /** 流水创建（§6.3 claim.created → 驱动语音播报与净额榜） */
   function handleClaimCreated(payload: Record<string, unknown>, showTransferToast: boolean): void {
     const { from, fromName, to, amountCent } = payload as {
@@ -209,17 +207,20 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
 
     const roomState = payload.roomState as import('@/stores/card').RoomState | undefined
     const claims = payload.claims as RoomClaimsSnapshot | undefined
-    if (roomState && (!card.lastKnownVersion || roomState.stateVersion >= card.lastKnownVersion)) {
-      card.currentRoom = roomState
-      card.lastKnownVersion = roomState.stateVersion
-      options.onClaimCreated?.(claims)
+    if (roomState?.roomId && roomState.roomId !== rid()) return
+    if (roomState && Number.isSafeInteger(roomState.stateVersion) && roomState.roomId) {
+      // 同一笔可能已通过 REST 对账，重复快照不能覆盖此后单独更新的成员资料。
+      if (!card.currentRoom || roomState.stateVersion > card.lastKnownVersion) {
+        if (card.beginRoomRead(rid())(roomState)) options.onClaimCreated?.(claims)
+      } else if (roomState.stateVersion === card.lastKnownVersion) {
+        options.onClaimCreated?.(claims)
+      }
     } else {
-      // 兼容旧服务端事件或异常快照：退回 REST 对账。
-      syncState(true)
-      options.onClaimCreated?.()
+      // 旧服务端可能只发送流水事件，不携带快照。
+      void syncState(true)
     }
 
-    if (!showTransferToast || !to || from === to) return
+    if (!showTransferToast || !to || from === to || card.currentRoom?.status === 'archived') return
     if (to !== card.authOpenId && to !== uni.getStorageSync('card_openid')) return
     notifyTransfer(String(payload.claimId || ''), from, amountCent, fromName)
   }
@@ -264,36 +265,19 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
       nickName?: string
       avatarUrl?: string
     }
-    const members = card.currentRoom?.members
-    if (members && openId) {
-      const member = members.find((item) => item.openId === openId)
-      if (member) {
-        if (nickName !== undefined) member.nickName = nickName
-        if (avatarUrl !== undefined) member.avatarUrl = avatarUrl
-        return
-      }
-    }
-    syncState(true)
+    if (openId && card.updateRoomMember(rid(), openId, nickName, avatarUrl)) return
+    void syncState(true)
   }
 
   /** 结算事件（终态：结算即整场结束，房间归档） */
   function handleRoundSettled(payload: Record<string, unknown>): void {
-    const { balances, plan, matrix, round, status } = payload as {
+    const { balances, plan, matrix, round } = payload as {
       balances: Array<{ openId: string; netCent: number }>
       plan: Array<{ from: string; to: string; amountCent: number }>
       matrix: Array<{ from: string; to: string; netCent: number }>
       round: number
-      status?: 'active' | 'archived'
     }
-    // 更新当前房间
-    if (card.currentRoom) {
-      card.currentRoom.balances = balances
-      card.currentRoom.round = round
-      if (status) card.currentRoom.status = status
-      if (status === 'archived') card.currentRoom.currentPot = null
-    }
-    // 存结算快照
-    card.settlement = {
+    const accepted = card.archiveRoom({
       settlementId: String(payload['settlementId'] || ''),
       roomId: rid(),
       round,
@@ -302,21 +286,21 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
       matrix,
       claimCount: 0,
       createdAt: new Date().toISOString(),
-    }
-    options.onRoundSettled?.()
+    })
+    if (accepted) options.onRoundSettled?.()
   }
 
   /** REST 对账（断线重连后 / sinceVersion 变化时） */
   async function syncState(force = false): Promise<void> {
     const room = rid()
-    if (!room) return
+    if (disposed || !card.isCurrentRoom(room)) return
+    const myGen = gen
+    const apply = card.beginRoomRead(room)
     try {
       const state = await getRoomState(room, force ? undefined : card.lastKnownVersion || undefined)
-      if ('changed' in state && !state.changed) return // 短路
-
-      const roomState = state as unknown as import('@/stores/card').RoomState
-      card.currentRoom = roomState
-      card.lastKnownVersion = roomState.stateVersion
+      if (disposed || myGen !== gen || room !== rid() || ('changed' in state && !state.changed))
+        return
+      if (apply(state)) options.onClaimCreated?.()
     } catch (err) {
       logger.warn('useRoomSocket', 'syncState 失败', err)
     }
@@ -415,12 +399,17 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
   async function maybeReconnect(): Promise<void> {
     if (disposed || stopped) return
     const room = rid()
-    if (!room) return
+    if (!card.isCurrentRoom(room)) return
+    const myGen = gen
+    const apply = card.beginRoomRead(room)
+    const inRoom = card.captureRoomSession(room)
+    const active = () => !disposed && myGen === gen && room === rid() && inRoom()
     try {
-      const s = await getRoomState(room, undefined, true)
-      card.currentRoom = s as unknown as import('@/stores/card').RoomState
-      card.lastKnownVersion = s.stateVersion
+      const state = await getRoomState(room, undefined, true)
+      if (!active()) return
+      if (apply(state)) options.onClaimCreated?.()
     } catch (err) {
+      if (!active()) return
       const code = (err as { code?: number }).code
       if (code === ErrorCode.ROOM_NOT_FOUND || code === ErrorCode.NOT_MEMBER) {
         logger.warn('useRoomSocket', `房间已失效(code=${code})，停止重连`)

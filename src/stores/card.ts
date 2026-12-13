@@ -1,3 +1,4 @@
+import { createRoomState } from './roomState'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { createSettlementIntroGate } from '@/utils/settlementIntro'
@@ -77,18 +78,14 @@ export const DEFAULT_SETTINGS: RoomSettings = {
 }
 
 export const useCardStore = defineStore('card', () => {
-  const currentRoom = ref<RoomState | null>(null)
+  const roomState = createRoomState()
   // 仅用于建房成功后的首次进入，不写入本地存储或分享链接。
   const newRoomSettingsId = ref('')
-  const settlement = ref<SettlementItem | null>(null)
   // Session-only grants: revisiting a history URL or reopening the app must not replay.
   const settlementIntroGate = createSettlementIntroGate()
   // P0 #1：openId 冷启动从 storage 惰性恢复（与 token 同处），保证 to==我 判断在清内存场景仍成立
   const authOpenId = ref(uni.getStorageSync('card_openid') || '')
   const authToken = ref('')
-
-  /** WS 对账用：最后已知的 stateVersion */
-  const lastKnownVersion = ref(0)
 
   /** 未读转送计数（离线/断线错过的） */
   const unreadTransferCount = ref(0)
@@ -155,9 +152,7 @@ export const useCardStore = defineStore('card', () => {
   function clearAuth(): void {
     authToken.value = ''
     authOpenId.value = ''
-    currentRoom.value = null
-    settlement.value = null
-    lastKnownVersion.value = 0
+    roomState.selectRoom('')
     uni.removeStorageSync('card_token')
     uni.removeStorageSync('card_openid')
     uni.removeStorageSync('card_api_target')
@@ -177,14 +172,12 @@ export const useCardStore = defineStore('card', () => {
   }
 
   return {
-    currentRoom,
+    ...roomState,
     newRoomSettingsId,
-    settlement,
     prepareSettlementIntro,
     consumeSettlementIntro,
     authOpenId,
     settings,
-    lastKnownVersion,
     unreadTransferCount,
     activeTransferToast,
     setToken,

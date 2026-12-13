@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 import BaseButton from '@/components/base/BaseButton/index.vue'
 import { post } from '@/api/request'
+import { ensureRoomMode } from '@/utils/roomMode'
 import { ensureAuth } from '@/composables/useAuth'
 import { useSafeInset } from '@/composables/useSafeInset'
 import { useThemeVars } from '@/composables/useThemeVars'
@@ -79,6 +80,7 @@ async function submit() {
     lastDraft = draft
   }
   try {
+    if ((await ensureRoomMode()) === 'lan') throw new Error('局域网模式暂不支持提交反馈')
     if (!(await ensureAuth())) throw new Error('请先登录后重试')
     const images = await Promise.all(photos.value.map(readPhoto))
     await post('/feedback', { ...fields, images, clientToken }, { timeout: 60000 })

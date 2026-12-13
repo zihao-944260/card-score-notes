@@ -175,12 +175,20 @@ export function joinLanRoom(
         return
       }
       if (message.type !== 'welcome' || message.operationId !== operationId || !timer) return
+      const incoming = (message.payload as { state: LanRoomState }).state
+      if (incoming.roomId !== invite.roomId) return
+      // welcome 可能晚于广播到达。更新重连地址，但不能回退本机已确认的账本。
+      const previous = loadLanRoom(invite.roomId)?.state
+      const state =
+        previous &&
+        (previous.status === 'archived' || previous.stateVersion >= incoming.stateVersion)
+          ? previous
+          : incoming
       sessions.get(invite.roomId)?.transport.close()
       sessions.set(invite.roomId, { transport, endpoint, secret: invite.secret, pending })
       clearTimeout(timer)
       timer = undefined
       if (helloRetryTimer) clearInterval(helloRetryTimer)
-      const state = (message.payload as { state: LanRoomState }).state
       const record: LanRoomRecord = {
         ref: { mode: 'lan', roomId: invite.roomId },
         state,

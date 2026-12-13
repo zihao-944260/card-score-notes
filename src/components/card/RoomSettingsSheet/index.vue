@@ -100,11 +100,10 @@ async function confirmRate(): Promise<void> {
   try {
     if (props.mode === 'lan' || isLanOnlyMode())
       await sendLanCommand(props.roomId, { kind: 'conversion-rate', conversionRate: rate })
-    else await setRoomConversionRate(props.roomId, rate)
-    if (card.currentRoom && card.currentRoom.roomId === props.roomId) {
-      card.currentRoom.conversionRate = rate
-      card.currentRoom.conversionRateLocked = true
-      card.lastKnownVersion += 1
+    else {
+      const id = props.roomId
+      const result = await setRoomConversionRate(id, rate)
+      card.confirmRoomRate(id, result.conversionRate, result.stateVersion)
     }
   } catch {
     // request layer or LAN command displays the error

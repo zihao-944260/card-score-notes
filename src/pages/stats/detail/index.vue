@@ -19,14 +19,13 @@ import {
 import { formatScore, formatDateTime } from '@/utils/format'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 import ClaimFilterSelect from '@/components/card/ClaimFilterSelect/index.vue'
-import { ensureRoomMode } from '@/utils/roomMode'
+import { guardRoomEntry } from '@/utils/roomMode'
 import { loadLanRoom } from '@/room/lan/storage'
 import {
   localMemberId,
   localRoomClaims,
   localRoomMembers,
   localRoomSettlement,
-  localRoomState,
 } from '@/room/lan/localData'
 
 const { vars } = useThemeVars()
@@ -86,9 +85,7 @@ async function load(): Promise<void> {
     const localSettlement = local ? localRoomSettlement(local) : null
     if (local) {
       card.authOpenId = localMemberId()
-      const state = localRoomState(local)
       members.value = localRoomMembers(local)
-      card.currentRoom = state as unknown as import('@/stores/card').RoomState
       settlements.value = localSettlement ? [localSettlement] : []
       claims.value = localRoomClaims(local)
     }
@@ -104,9 +101,6 @@ async function load(): Promise<void> {
       listClaims(roomId.value, 1, 100, claimFilter.value).catch(() => ({ items: [], total: 0 })),
     ])
     members.value = state?.members ?? []
-    card.currentRoom = state
-      ? (state as unknown as import('@/stores/card').RoomState)
-      : card.currentRoom
     settlements.value = sets
     claims.value = claimRes.items
   } finally {
@@ -114,7 +108,9 @@ async function load(): Promise<void> {
   }
 }
 
+let filterRequest = 0
 async function onClaimFilterChange(filter: ClaimFilter): Promise<void> {
+  const request = ++filterRequest
   claimFilter.value = filter
   if (lanRoom) {
     const local = loadLanRoom(roomId.value)
@@ -136,7 +132,7 @@ async function onClaimFilterChange(filter: ClaimFilter): Promise<void> {
     items: [],
     total: 0,
   }))
-  claims.value = claimRes.items
+  if (request === filterRequest) claims.value = claimRes.items
 }
 
 function goBack(): void {
@@ -152,8 +148,10 @@ function openSettlement(): void {
 onLoad(async (query) => {
   const id = query?.roomId ?? query?.id ?? ''
   if (id) {
+    const mode = await guardRoomEntry(id, query?.mode)
+    if (!mode) return
     roomId.value = id
-    lanRoom = query?.mode === 'lan' || (await ensureRoomMode()) === 'lan'
+    lanRoom = mode === 'lan'
     uni.setNavigationBarTitle({ title: '对局明细' })
     await load()
   }
@@ -235,7 +233,7 @@ onLoad(async (query) => {
               :key="c.id"
               :class="['history-claim', { 'history-claim--withdrawn': c.status === 'reversed' }]"
             >
-              <view v-if="c.type === 'pot_out'" class="claim-pot-mark">池</view>
+              <view v-if="c.type === 'pot_out'" class="claim-pot-mark">底</view>
               <view v-else class="claim-pair">
                 <view
                   :class="[
@@ -293,7 +291,9 @@ onLoad(async (query) => {
               </view>
               <view class="claim-copy"
                 ><text class="claim-names"
-                  ><text class="bold">{{ nameOf(c.toOpenId) }}</text
+                  ><text class="bold">{{
+                    nameOf(c.type === 'pot_out' ? c.toOpenId : c.fromOpenId)
+                  }}</text
                   ><template v-if="c.type === 'pot_out'"> 领取</template
                   ><template v-else>
                     给 <text class="bold">{{ nameOf(c.toOpenId) }}</text></template

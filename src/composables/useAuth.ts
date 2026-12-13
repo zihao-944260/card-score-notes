@@ -3,6 +3,7 @@
  * 启动时确保有 token；页面按需 ensureAuth 后再调 REST。
  */
 import { ref } from 'vue'
+import { ensureRoomMode } from '@/utils/roomMode'
 import { login } from '@/api/card'
 import { useCardStore } from '@/stores/card'
 import { logger } from '@/utils/logger'
@@ -25,6 +26,7 @@ function getCode(): Promise<string> {
 
 /** 确保已登录（幂等，避免并发重复登录）。返回是否持有有效 token。 */
 export async function ensureAuth(): Promise<boolean> {
+  if ((await ensureRoomMode()) !== 'server') return false
   const card = useCardStore()
   if (card.getToken()) return true
   if (_authPromise) {

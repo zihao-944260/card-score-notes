@@ -13,7 +13,7 @@ import { debuggerRouter } from './debugger'
 
 // 显式开启，使用本机 MySQL；仅创建和清理本测试自己的房间。
 const enabled = process.env.POT_INTEGRATION === '1'
-describe.skipIf(!enabled)('底池接口与真实数据库事务', () => {
+describe.skipIf(!enabled)('房间账本与真实数据库事务', () => {
   let server: Server
   let base: string
   const rooms: string[] = []
@@ -90,6 +90,83 @@ describe.skipIf(!enabled)('底池接口与真实数据库事务', () => {
   async function current(roomId: string) {
     return getPrisma().cardPotHand.findFirstOrThrow({ where: { roomId, status: 'open' } })
   }
+
+  it('两人同时互转时逐笔递增序号和版本，同一请求并发重试只记一次', async () => {
+    const roomId = await createRoom()
+    const db = getPrisma()
+    const payment = { toOpenId: peer, amountCent: 10, clientToken: randomUUID() }
+    const results = await Promise.all([
+      post(roomId, 'claims', payment),
+      post(roomId, 'claims', { toOpenId: owner, amountCent: 20, clientToken: randomUUID() }, peer),
+      post(roomId, 'claims', payment),
+    ])
+    expect(results.map((r) => r.code).sort()).toEqual([0, 0, 6007])
+    const rows = await db.cardClaim.findMany({ where: { roomId }, orderBy: { seq: 'asc' } })
+    expect(rows.map((row) => row.seq)).toEqual([1, 2])
+    expect(results.find((r) => r.code === 6007)?.data).toMatchObject({
+      claimId: rows.find((row) => row.creatorOpenId === owner)!.id,
+    })
+    for (const [index, row] of rows.entries()) {
+      expect(results.filter((r) => r.code === 0).map((r) => r.data)).toContainEqual({
+        claimId: row.id,
+        seq: index + 1,
+        stateVersion: index + 1,
+      })
+    }
+    expect((await post(roomId, 'settle')).code).toBe(0)
+    const stored = await db.cardSettlement.findFirstOrThrow({ where: { roomId } })
+    expect(JSON.parse(stored.balances as string)).toEqual(
+      expect.arrayContaining([
+        { openId: owner, netCent: 10 },
+        { openId: peer, netCent: -10 },
+      ]),
+    )
+  })
+
+  it('并发撤回只生效一次，后续记分从已撤回的最大序号继续', async () => {
+    const roomId = await createRoom()
+    const db = getPrisma()
+    const pay = () =>
+      post(roomId, 'claims', { toOpenId: peer, amountCent: 10, clientToken: randomUUID() })
+    expect((await pay()).code).toBe(0)
+    const first = await db.cardClaim.findFirstOrThrow({ where: { roomId } })
+    // 模拟旧账本序号不连续。
+    await db.cardClaim.update({ where: { id: first.id }, data: { seq: 5 } })
+    const withdraw = () => post(roomId, `claims/${first.id}/withdraw`)
+    const results = await Promise.all([withdraw(), withdraw()])
+    expect(results.map((r) => r.code).sort()).toEqual([0, 6010])
+    expect(await pay()).toMatchObject({ code: 0, data: { seq: 6, stateVersion: 3 } })
+  })
+
+  it.each(['记分', '撤回'])('%s和结算并发时，归档净额与有效流水一致', async (action) => {
+    const roomId = await createRoom()
+    const db = getPrisma()
+    const pay = () =>
+      post(roomId, 'claims', { toOpenId: peer, amountCent: 10, clientToken: randomUUID() })
+    expect((await pay()).code).toBe(0)
+    const first = await db.cardClaim.findFirstOrThrow({ where: { roomId } })
+    const withdraw = () => post(roomId, `claims/${first.id}/withdraw`)
+    const [write, settle] = await Promise.all([
+      action === '记分' ? pay() : withdraw(),
+      post(roomId, 'settle'),
+    ])
+    expect(settle.code).toBe(0)
+    expect([0, 6008]).toContain(write.code)
+    expect((await pay()).code).toBe(6008)
+    expect((await withdraw()).code).toBe(6008)
+    const count = write.code === 6008 ? 1 : action === '记分' ? 2 : 0
+    expect(await db.cardClaim.count({ where: { roomId, status: 'active' } })).toBe(count)
+    const stored = await db.cardSettlement.findFirstOrThrow({ where: { roomId } })
+    expect(stored.claimCount).toBe(count)
+    expect(JSON.parse(stored.balances as string)).toEqual(
+      count
+        ? expect.arrayContaining([
+            { openId: owner, netCent: -10 * count },
+            { openId: peer, netCent: 10 * count },
+          ])
+        : [],
+    )
+  })
 
   it('新建房间默认比例和底注均为 1，不自动开启底池', async () => {
     const response = await fetch(base, {

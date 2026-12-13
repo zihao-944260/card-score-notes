@@ -4,3 +4,6 @@
 
 [INFO] 16:48:38 ts-node-dev ver. 2.0.0 (using ts-node ver. 10.9.2, typescript ver. 5.9.3)
 [card-score-notes] listening on :3000
+[feedback] 邮箱未配置，反馈将保留待发送
+[card-score-notes] listening on :3000
+[admin:login] 登录成功 username=duanzihao ip=::ffff:127.0.0.1

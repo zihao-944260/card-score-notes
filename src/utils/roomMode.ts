@@ -1,29 +1,23 @@
-import { getCapabilities } from '@/api/card'
+import { callOnce } from '@/api/http'
+import type { RoomMode } from '@/room/contracts'
 
-type RoomMode = 'server' | 'lan'
-
-// 模式只在当前小程序运行期间有效，不写入 storage。
+// 整次运行共用同一个探测结果，房间链接和扫码均不能切换模式。
 let currentMode: RoomMode | null = null
 let modePromise: Promise<RoomMode> | null = null
 
-export async function ensureRoomMode(): Promise<RoomMode> {
-  if (currentMode) return currentMode
-  if (modePromise) return modePromise
-
-  modePromise = getCapabilities()
-    .then((capabilities) => {
-      currentMode = capabilities.serverRoomsAvailable ? 'server' : 'lan'
-      return currentMode
+export function ensureRoomMode(): Promise<RoomMode> {
+  if (!modePromise) {
+    modePromise = callOnce<{ serverRoomsAvailable: boolean }>('GET', '/capabilities', undefined, {
+      noAuth: true,
+      silent: true,
     })
-    .catch(() => {
-      // 能力探测失败时按离线局域网处理，避免触发登录阻断本地功能。
-      currentMode = 'lan'
-      return currentMode
-    })
-    .finally(() => {
-      modePromise = null
-    })
-
+      .then((data): RoomMode => (data.serverRoomsAvailable === true ? 'server' : 'lan'))
+      .catch((): RoomMode => 'lan')
+      .then((mode) => {
+        currentMode = mode
+        return mode
+      })
+  }
   return modePromise
 }
 
@@ -31,6 +25,18 @@ export function isLanOnlyMode(): boolean {
   return currentMode === 'lan'
 }
 
-export function setRoomMode(mode: RoomMode): void {
-  currentMode = mode
+export function isServerMode(): boolean {
+  return currentMode === 'server'
+}
+
+export async function guardRoomEntry(roomId: string, requested?: string): Promise<RoomMode | null> {
+  const mode = await ensureRoomMode()
+  // 旧链接没有 mode。局域网 ID 由 createLanRoomId 生成，服务端使用 UUID。
+  const origin = roomId.startsWith('lan_') ? 'lan' : 'server'
+  if (mode === origin && (requested === undefined || requested === mode)) return mode
+  uni.switchTab({
+    url: '/pages/home/index',
+    complete: () => uni.showToast({ title: '当前模式无法打开该房间', icon: 'none' }),
+  })
+  return null
 }

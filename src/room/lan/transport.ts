@@ -4,6 +4,7 @@ import {
   encodePackets,
   type LanMessage,
 } from './protocol'
+import { isLanOnlyMode } from '@/utils/roomMode'
 import { writeLanLog } from './debug'
 
 export interface LanEndpoint {
@@ -138,6 +139,7 @@ async function bindAvailablePort(): Promise<number> {
 
 // 微信只允许一个 UDP 实例。开房、发现、扫码都复用同一个可发现的端口。
 export function createLanTransport(): LanTransport {
+  if (!isLanOnlyMode()) throw new Error('当前未启用局域网模式')
   let listener: ((message: LanMessage, endpoint: LanEndpoint) => void) | null = null
   let closed = false
   let bound = false

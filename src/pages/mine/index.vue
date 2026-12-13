@@ -122,7 +122,11 @@ function openRoom(room: (typeof myRooms.value)[number]): void {
   uni.navigateTo({ url })
 }
 
-function openFeedback(): void {
+async function openFeedback(): Promise<void> {
+  if ((await ensureRoomMode()) === 'lan') {
+    uni.showToast({ title: '局域网模式暂不支持提交反馈', icon: 'none' })
+    return
+  }
   uni.navigateTo({ url: '/pages/feedback/index' })
 }
 

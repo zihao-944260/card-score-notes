@@ -41,7 +41,7 @@ onLoad(async (query) => {
     if (!(await ensureAuth())) throw new Error('登录失败')
     const result = await joinRoom({ code })
     message.value = '已加入，正在进入房间…'
-    uni.redirectTo({ url: `/pages/room/index?roomId=${result.roomId}` })
+    uni.redirectTo({ url: `/pages/room/index?roomId=${result.roomId}&mode=server` })
   } catch {
     message.value = '加入失败，请返回后手动输入房号'
   }

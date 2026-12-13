@@ -8,6 +8,7 @@ import { onLoad, onHide, onUnload } from '@dcloudio/uni-app'
 import { useThemeVars } from '@/composables/useThemeVars'
 import { useSafeInset } from '@/composables/useSafeInset'
 import { useRoomSocket } from '@/composables/useRoomSocket'
+import { guardRoomEntry } from '@/utils/roomMode'
 import { ensureAuth } from '@/composables/useAuth'
 import { useCardStore } from '@/stores/card'
 import {
@@ -24,7 +25,7 @@ import BaseIcon from '@/components/base/BaseIcon/index.vue'
 import ClaimFilterSelect from '@/components/card/ClaimFilterSelect/index.vue'
 import { loadLanRoom } from '@/room/lan/storage'
 import { getLanIdentity } from '@/room/lan/identity'
-import { localRoomClaims } from '@/room/lan/localData'
+import { localRoomClaims, localRoomState } from '@/room/lan/localData'
 
 const { vars } = useThemeVars()
 const { topInset } = useSafeInset()
@@ -58,6 +59,7 @@ let expectedSettlementId = ''
 let canPlayIntro = false
 let disposed = false
 let requestGeneration = 0
+let filterRequest = 0
 let introWatchdog: ReturnType<typeof setTimeout> | null = null
 
 const roomSocket = useRoomSocket(roomId, { autoConnect: false })
@@ -66,7 +68,9 @@ const showPlan = computed(() => result.value)
 
 const planRows = computed(() => showPlan.value?.plan ?? [])
 const conversionRate = computed(() =>
-  card.currentRoom?.conversionRate && card.currentRoom.conversionRate > 0
+  card.currentRoom?.roomId === roomId.value &&
+  card.currentRoom.conversionRate &&
+  card.currentRoom.conversionRate > 0
     ? card.currentRoom.conversionRate
     : 1,
 )
@@ -130,20 +134,23 @@ function startIntroIfReady(): void {
 }
 
 async function loadDetails(): Promise<void> {
-  if (!roomId.value) return
+  if (!roomId.value || roomMode.value === 'lan') return
   const generation = ++requestGeneration
   const active = (): boolean => !disposed && generation === requestGeneration
   detailsLoading.value = true
   loading.value = true
   loadError.value = ''
   // Fetch independently: a slow claims request must not delay a recovered intro/result.
+  const initialFilter = filterRequest
+  const apply = card.beginRoomRead(roomId.value)
   const tasks = [
     getRoomState(roomId.value).then((state) => {
       if (!active()) return
-      members.value = state.members
-      balances.value = state.balances
-      card.currentRoom = state as unknown as import('@/stores/card').RoomState
-      card.lastKnownVersion = state.stateVersion
+      apply(state)
+      const room = card.currentRoom
+      if (room?.roomId !== roomId.value) return
+      members.value = room.members
+      balances.value = room.balances
     }),
     listSettlements(roomId.value).then((history) => {
       if (!active()) return
@@ -159,7 +166,8 @@ async function loadDetails(): Promise<void> {
     listClaims(roomId.value, 1, 100, { scope: 'all' }).then((claims) => {
       if (active()) {
         allClaimItems.value = claims.items
-        claimItems.value = claims.items
+        if (initialFilter === filterRequest && claimFilter.value.scope === 'all')
+          claimItems.value = claims.items
       }
     }),
   ]
@@ -174,6 +182,7 @@ async function loadDetails(): Promise<void> {
 }
 
 async function onClaimFilterChange(filter: ClaimFilter): Promise<void> {
+  const request = ++filterRequest
   claimFilter.value = filter
   if (roomMode.value === 'lan') {
     const local = loadLanRoom(roomId.value)
@@ -195,12 +204,11 @@ async function onClaimFilterChange(filter: ClaimFilter): Promise<void> {
     items: [],
     total: 0,
   }))
-  if (!disposed) claimItems.value = claims.items
+  if (!disposed && request === filterRequest) claimItems.value = claims.items
 }
 
 onLoad(async (query) => {
   roomId.value = query?.roomId ?? query?.id ?? ''
-  roomMode.value = query?.mode === 'lan' ? 'lan' : 'server'
   expectedSettlementId = query?.settlementId ?? ''
   if (!roomId.value) {
     detailsLoading.value = false
@@ -211,9 +219,11 @@ onLoad(async (query) => {
   // Consume synchronously; onHide during auth/network waits cannot re-enable playback.
   canPlayIntro =
     query?.intro === '1' && card.consumeSettlementIntro(roomId.value, expectedSettlementId)
-  const cachedRoom = card.currentRoom
-  if (cachedRoom?.roomId === roomId.value) members.value = cachedRoom.members
+  const mode = await guardRoomEntry(roomId.value, query?.mode)
+  if (!mode || disposed) return
+  roomMode.value = mode
   if (roomMode.value === 'lan') {
+    card.selectRoom(roomId.value)
     const local = loadLanRoom(roomId.value)
     const settlement = local?.state.settlement
     if (!local || !settlement) {
@@ -222,6 +232,7 @@ onLoad(async (query) => {
       finishIntro()
       return
     }
+    card.beginRoomRead(roomId.value)(localRoomState(local))
     card.authOpenId = getLanIdentity().memberId
     members.value = local.state.members.map((member) => ({
       openId: member.memberId,
@@ -257,6 +268,8 @@ onLoad(async (query) => {
   try {
     if (!(await ensureAuth())) throw new Error('未登录')
     if (disposed) return
+    card.selectRoom(roomId.value)
+    if (card.currentRoom) members.value = card.currentRoom.members
     const snapshot = card.settlement
     if (
       snapshot?.roomId === roomId.value &&
@@ -469,7 +482,7 @@ onUnload(() => {
             :key="c.id"
             :class="['history-claim', { 'history-claim--withdrawn': c.status === 'reversed' }]"
           >
-            <view v-if="c.type === 'pot_out'" class="claim-pot-mark">池</view>
+            <view v-if="c.type === 'pot_out'" class="claim-pot-mark">底</view>
             <view v-else class="claim-pair">
               <view
                 :class="[
@@ -529,7 +542,9 @@ onUnload(() => {
             </view>
             <view class="claim-copy"
               ><text class="claim-names"
-                ><text class="bold">{{ nameOf(c.toOpenId) }}</text
+                ><text class="bold">{{
+                  nameOf(c.type === 'pot_out' ? c.toOpenId : c.fromOpenId)
+                }}</text
                 ><template v-if="c.type === 'pot_out'"> 领取</template
                 ><template v-else>
                   给 <text class="bold">{{ nameOf(c.toOpenId) }}</text></template

@@ -26,6 +26,7 @@ async function openRoom(mode, { owner = false, create = false } = {}) {
   const timers = new Set()
   const state = {
     status: 'active',
+    stateVersion: 1,
     roomId: 'r',
     ownerMemberId: owner ? 'me' : 'sender',
     balances: [],
@@ -41,6 +42,7 @@ async function openRoom(mode, { owner = false, create = false } = {}) {
     ],
   }
   const card = vue.reactive({
+    ...require('./room-state.cjs').createRoomState(),
     authOpenId: 'me',
     getToken: () => 'token',
     prepareSettlementIntro: () => true,
@@ -52,7 +54,11 @@ async function openRoom(mode, { owner = false, create = false } = {}) {
   const dependencies = {
     vue: { ...vue, onUnmounted() {}, onBeforeUnmount() {} },
     '@/stores/tabbar': { useTabBarStore: () => ({}) },
-    '@/utils/roomMode': { ensureRoomMode: async () => mode },
+    '@/utils/roomMode': {
+      ensureRoomMode: async () => mode,
+      isServerMode: () => mode === 'server',
+      guardRoomEntry: async (_, requested) => (requested === mode ? mode : null),
+    },
     '@dcloudio/uni-app': {
       onLoad: (fn) => {
         hooks.load = fn
@@ -75,6 +81,8 @@ async function openRoom(mode, { owner = false, create = false } = {}) {
       createRoom: async () => ({ roomId: 'r' }),
       getRoomState: async () => ({
         roomId: 'r',
+        stateVersion: 0,
+        members: [],
         ownerOpenId: state.ownerMemberId,
         status: 'active',
       }),
@@ -84,7 +92,7 @@ async function openRoom(mode, { owner = false, create = false } = {}) {
     '@/composables/useThemeVars': { useThemeVars: () => ({}) },
     '@/composables/useSafeInset': { useSafeInset: () => ({}) },
     '@/utils/runtimeEnvironment': { usesLocalApi: () => true },
-    '@/utils/logger': { logger: { debug() {}, warn() {} } },
+    '@/utils/logger': { logger: { info() {}, debug() {}, warn() {} } },
     '@/room/lan/identity': { getLanIdentity: () => ({ memberId: 'me' }) },
     '@/room/lan/host': {
       createLanHost: async () => ({ state }),
@@ -99,6 +107,7 @@ async function openRoom(mode, { owner = false, create = false } = {}) {
       },
     },
     '@/room/lan/client': {
+      syncLanMember() {},
       syncLanProfile: async () => {},
       sendLanCommand: async (id, data) => submissions.push({ id, mode: 'lan', data }),
       reconnectLanMember: async () => {},
@@ -123,7 +132,9 @@ async function openRoom(mode, { owner = false, create = false } = {}) {
               hooks.message = fn
             },
             onOpen() {},
-            onClose() {},
+            onClose(fn) {
+              hooks.close = fn
+            },
             onError() {},
           }
         },
@@ -150,9 +161,19 @@ async function openRoom(mode, { owner = false, create = false } = {}) {
   await new Promise((resolve) => setImmediate(resolve))
   const push = (id, fields = {}) => {
     state.claims.push({ ...state.claims[0], operationId: id, ...fields })
+    state.stateVersion++
     hooks.update('r')
   }
-  return { hooks, card, timers, push, page, submissions, vibrations: () => vibrations }
+  return {
+    api: dependencies['@/api/card'],
+    hooks,
+    card,
+    timers,
+    push,
+    page,
+    submissions,
+    vibrations: () => vibrations,
+  }
 }
 
 test('局域网只对新增收款长震动，不受流水筛选影响，遵守提醒和震动开关', async () => {
@@ -223,7 +244,7 @@ for (const mode of ['lan', 'server']) {
       stakeCent: 5,
       participants: [{}, {}],
     }
-    card.currentRoom = { ownerOpenId: 'me', currentPot: hand, status: 'active' }
+    card.currentRoom = { roomId: 'r', ownerOpenId: 'me', currentPot: hand, status: 'active' }
     await page.onSettle()
     assert.equal(page.settlementPrompt.value.count, 2)
     assert.equal(page.settlementPrompt.value.totalCent, 10)
@@ -246,7 +267,7 @@ for (const mode of ['lan', 'server']) {
 
   test(mode + ' 没有底池时沿用原结算流程', async () => {
     const { page, card, submissions, hooks } = await openRoom(mode)
-    card.currentRoom = { ownerOpenId: 'me', currentPot: null, status: 'active' }
+    card.currentRoom = { roomId: 'r', ownerOpenId: 'me', currentPot: null, status: 'active' }
     await page.onSettle()
     assert.equal(page.settlementPrompt.value, null)
     if (mode === 'server') {
@@ -276,3 +297,123 @@ for (const mode of ['lan', 'server']) {
     }
   })
 }
+
+function snapshot(version, name = '小林') {
+  return {
+    roomId: 'r',
+    stateVersion: version,
+    status: 'active',
+    members: [{ openId: 'sender', nickName: name }],
+    balances: [{ openId: 'me', netCent: version * 10 }],
+    currentPot: { id: 'hand-' + version },
+  }
+}
+
+function emitRoomEvent(hooks, event, payload) {
+  hooks.message({ data: JSON.stringify({ event, payload }) })
+}
+
+test('刷新和首次推送晚于记分，保留最新余额、底池和同版本资料', async () => {
+  const { page, hooks, card, api } = await openRoom('server')
+  let resolve
+  api.getRoomState = () =>
+    new Promise((done) => {
+      resolve = done
+    })
+  const pending = page.refreshRoomState()
+  emitRoomEvent(hooks, 'claim.created', { roomState: snapshot(11) })
+  emitRoomEvent(hooks, 'room.state', snapshot(10))
+  assert.equal(card.lastKnownVersion, 11)
+  resolve(snapshot(9))
+  await pending
+  assert.equal(card.currentRoom.balances[0].netCent, 110)
+  assert.equal(card.currentRoom.currentPot.id, 'hand-11')
+  const slow = card.beginRoomRead('r')
+  const equal = page.refreshRoomState()
+  emitRoomEvent(hooks, 'member.updated', { openId: 'sender', nickName: '新昵称' })
+  resolve(snapshot(11))
+  await equal
+  emitRoomEvent(hooks, 'claim.created', { roomState: snapshot(11) })
+  assert.equal(card.currentRoom.members[0].nickName, '新昵称')
+  assert.equal(slow(snapshot(12)), true)
+  assert.equal(card.currentRoom.members[0].nickName, '新昵称')
+  assert.equal(card.currentRoom.balances[0].netCent, 120)
+  hooks.unload()
+})
+
+test('断线对账过程中换房，旧响应和推送均不能覆盖新房间', async () => {
+  const { hooks, card, api } = await openRoom('server')
+  let resolve
+  api.getRoomState = () =>
+    new Promise((done) => {
+      resolve = done
+    })
+  hooks.close({ code: 1006 })
+  card.selectRoom('other')
+  assert.equal(card.lastKnownVersion, 0)
+  card.beginRoomRead('other')({ ...snapshot(1), roomId: 'other' })
+  resolve(snapshot(99))
+  await new Promise((done) => setImmediate(done))
+  emitRoomEvent(hooks, 'round.settled', { settlementId: 'old', balances: [] })
+  assert.equal(card.currentRoom.roomId, 'other')
+  assert.equal(card.lastKnownVersion, 1)
+  assert.equal(card.settlement, null)
+  hooks.unload()
+})
+
+test('房间归档后不能被进行中快照重新打开，换算比例回包不重复增加版本', async () => {
+  const { hooks, card } = await openRoom('server')
+  emitRoomEvent(hooks, 'room.state', snapshot(2))
+  emitRoomEvent(hooks, 'room.conversion-rate.updated', {
+    conversionRate: 3,
+    conversionRateLocked: true,
+    stateVersion: 3,
+  })
+  card.confirmRoomRate('r', 3, 3)
+  assert.equal(card.lastKnownVersion, 3)
+  emitRoomEvent(hooks, 'room.conversion-rate.updated', {
+    conversionRate: 1,
+    conversionRateLocked: true,
+    stateVersion: 1,
+  })
+  assert.equal(card.currentRoom.conversionRate, 3)
+  emitRoomEvent(hooks, 'round.settled', {
+    settlementId: 'final',
+    round: 1,
+    balances: [{ openId: 'me', netCent: 55 }],
+    plan: [],
+    matrix: [],
+    status: 'archived',
+  })
+  emitRoomEvent(hooks, 'claim.withdrawn', { roomState: snapshot(4) })
+  assert.equal(card.currentRoom.status, 'archived')
+  assert.equal(card.currentRoom.currentPot, null)
+  assert.equal(card.currentRoom.balances[0].netCent, 55)
+  assert.equal(card.beginRoomRead('r')({ ...snapshot(5), status: 'archived' }), true)
+  assert.equal(card.lastKnownVersion, 5)
+  assert.equal(card.currentRoom.balances[0].netCent, 55)
+  hooks.unload()
+})
+
+test('同房间重复进入后拒绝上次会话的响应，仍接受当前请求的高版本', async () => {
+  const { card, hooks, page, api } = await openRoom('server')
+  const previous = card.beginRoomRead('r')
+  card.selectRoom('other')
+  card.selectRoom('r')
+  assert.equal(previous(snapshot(99)), false)
+  emitRoomEvent(hooks, 'claim.created', { roomState: snapshot(99) })
+  assert.equal(card.lastKnownVersion, 0)
+  const earlier = card.beginRoomRead('r')
+  card.beginRoomRead('r')(snapshot(4))
+  assert.equal(earlier(snapshot(5)), true)
+  let resolve
+  api.getRoomState = () =>
+    new Promise((done) => {
+      resolve = done
+    })
+  const pending = page.refreshRoomState()
+  hooks.unload()
+  resolve(snapshot(6))
+  await pending
+  assert.equal(card.lastKnownVersion, 5)
+})

@@ -3,6 +3,8 @@
  * POST /rooms/:id/claims — 记一笔（幂等 clientToken，creator==from 强校验）
  * GET  /rooms/:id/claims — 流水明细（分页）
  */
+import type { CardRoom, Prisma } from '@prisma/client'
+import { withRoomTransaction } from '../services/roomTransaction'
 import { Router } from 'express'
 import { authMiddleware, getOpenId } from '../auth/middleware'
 import { getPrisma } from '../db/prisma'
@@ -16,17 +18,15 @@ const MAX_AMOUNT_CENT = 1_000_000
 const WITHDRAW_WINDOW_MS = 15_000
 
 /** 构建广播给所有在线用户的完整房间快照。流水保留 active/reversed，净额只计算 active。 */
-async function buildClaimSnapshot(roomId: string, round: number) {
-  const prisma = getPrisma()
-  const [room, members, allClaims] = await Promise.all([
-    prisma.cardRoom.findUnique({ where: { id: roomId } }),
+async function buildClaimSnapshot(prisma: Prisma.TransactionClient, room: CardRoom) {
+  const { id: roomId, round } = room
+  const [members, allClaims] = await Promise.all([
     prisma.cardMember.findMany({ where: { roomId } }),
     prisma.cardClaim.findMany({
       where: { roomId, round, status: { in: ['active', 'reversed'] } },
       orderBy: { seq: 'desc' },
     }),
   ])
-  if (!room) throw new Error('房间不存在')
 
   const activeClaims = allClaims.filter((item) => item.status === 'active')
   const balances = computeBalances(
@@ -75,12 +75,24 @@ async function buildClaimSnapshot(roomId: string, round: number) {
   }
 }
 
+// 广播在提交后执行。推送失败不能把已入账的请求报告为失败。
+function publishClaim(
+  roomId: string,
+  event: 'claim.created' | 'claim.withdrawn',
+  payload: Record<string, unknown>,
+): void {
+  try {
+    broadcastToRoom(roomId, event, payload)
+  } catch (error) {
+    console.error('[claims] 房间广播失败', roomId, event, error)
+  }
+}
+
 // POST /rooms/:id/claims — 记一笔流水
 claimRouter.post('/:id/claims', authMiddleware, async (req, res) => {
   const openId = getOpenId(req)
   const { id: roomId } = req.params
   const { toOpenId, amountCent, note, clientToken } = req.body || {}
-  const prisma = getPrisma()
 
   // 输入校验
   if (!toOpenId || !Number.isInteger(amountCent) || amountCent <= 0) {
@@ -98,105 +110,99 @@ claimRouter.post('/:id/claims', authMiddleware, async (req, res) => {
   }
 
   try {
-    // 校验成员身份
-    const room = await prisma.cardRoom.findUnique({ where: { id: roomId } })
-    if (!room) {
-      res
-        .status(404)
-        .json({ code: 6001, data: null, message: '房间不存在', serverTime: Date.now() })
-      return
-    }
+    const result = await withRoomTransaction(roomId, async (prisma) => {
+      // 校验成员身份
+      const room = await prisma.cardRoom.findUnique({ where: { id: roomId } })
+      if (!room) {
+        return { status: 404, body: { code: 6001, data: null, message: '房间不存在' } }
+      }
 
-    // 结算 = 终态：房间归档后不可再记分（需求变更 2026-12-05）
-    if (room.status === 'archived') {
-      res
-        .status(400)
-        .json({ code: 6008, data: null, message: '房间已结束，不可再记分', serverTime: Date.now() })
-      return
-    }
+      // 结算 = 终态：房间归档后不可再记分（需求变更 2026-12-05）
+      if (room.status === 'archived') {
+        return { status: 400, body: { code: 6008, data: null, message: '房间已结束，不可再记分' } }
+      }
 
-    const member = await prisma.cardMember.findUnique({
-      where: { roomId_openId: { roomId, openId } },
-    })
-    if (!member) {
-      res
-        .status(403)
-        .json({ code: 6003, data: null, message: '非本房间成员', serverTime: Date.now() })
-      return
-    }
+      const member = await prisma.cardMember.findUnique({
+        where: { roomId_openId: { roomId, openId } },
+      })
+      if (!member) {
+        return { status: 403, body: { code: 6003, data: null, message: '非本房间成员' } }
+      }
 
-    // creator == from 强校验（§2.3）：仅本人支出
-    // 这里 from = req.openId（JWT 里的 openid），creator 也是 req.openId
-    // toOpenId 必须是房间内另一成员
-    const toMember = await prisma.cardMember.findUnique({
-      where: { roomId_openId: { roomId, openId: toOpenId } },
-    })
-    if (!toMember) {
-      res
-        .status(400)
-        .json({ code: 6006, data: null, message: '收款方不是本房间成员', serverTime: Date.now() })
-      return
-    }
+      // creator == from 强校验（§2.3）：仅本人支出
+      // 这里 from = req.openId（JWT 里的 openid），creator 也是 req.openId
+      // toOpenId 必须是房间内另一成员
+      const toMember = await prisma.cardMember.findUnique({
+        where: { roomId_openId: { roomId, openId: toOpenId } },
+      })
+      if (!toMember) {
+        return { status: 400, body: { code: 6006, data: null, message: '收款方不是本房间成员' } }
+      }
 
-    if (toOpenId === openId) {
-      res
-        .status(400)
-        .json({ code: 6006, data: null, message: '不能向自己转积分', serverTime: Date.now() })
-      return
-    }
+      if (toOpenId === openId) {
+        return { status: 400, body: { code: 6006, data: null, message: '不能向自己转积分' } }
+      }
 
-    // 幂等检查：(roomId, creatorOpenId, clientToken) 唯一
-    if (clientToken) {
-      const existing = await prisma.cardClaim.findUnique({
-        where: {
-          roomId_creatorOpenId_clientToken: {
-            roomId,
-            creatorOpenId: openId,
-            clientToken,
+      // 幂等检查：(roomId, creatorOpenId, clientToken) 唯一
+      if (clientToken) {
+        const existing = await prisma.cardClaim.findUnique({
+          where: {
+            roomId_creatorOpenId_clientToken: {
+              roomId,
+              creatorOpenId: openId,
+              clientToken,
+            },
           },
+        })
+        if (existing) {
+          return {
+            status: 200,
+            body: {
+              code: 6007,
+              data: { claimId: existing.id, seq: existing.seq, stateVersion: room.stateVersion },
+              message: '幂等命中，返回原结果',
+            },
+          }
+        }
+      }
+
+      // 流水 seq 自增
+      const last = await prisma.cardClaim.findFirst({
+        orderBy: { seq: 'desc' },
+        select: { seq: true },
+        where: { roomId, round: room.round },
+      })
+      const seq = (last?.seq ?? 0) + 1
+
+      const claim = await prisma.cardClaim.create({
+        data: {
+          roomId,
+          round: room.round,
+          seq,
+          type: 'pay',
+          fromOpenId: openId,
+          toOpenId,
+          amountCent,
+          creatorOpenId: openId,
+          clientToken: clientToken || `auto-${Date.now()}`,
+          note: note || null,
         },
       })
-      if (existing) {
-        res.json({
-          code: 6007,
-          data: { claimId: existing.id, seq: existing.seq, stateVersion: room.stateVersion },
-          message: '幂等命中，返回原结果',
-          serverTime: Date.now(),
-        })
-        return
-      }
+
+      // stateVersion+1
+      const updated = await prisma.cardRoom.update({
+        where: { id: roomId },
+        data: { stateVersion: { increment: 1 } },
+      })
+
+      return { claim, snapshot: await buildClaimSnapshot(prisma, updated) }
+    })
+    if (result.body) {
+      res.status(result.status).json({ ...result.body, serverTime: Date.now() })
+      return
     }
-
-    // 流水 seq 自增
-    const claimCount = await prisma.cardClaim.count({
-      where: { roomId, round: room.round },
-    })
-    const seq = claimCount + 1
-
-    const claim = await prisma.cardClaim.create({
-      data: {
-        roomId,
-        round: room.round,
-        seq,
-        type: 'pay',
-        fromOpenId: openId,
-        toOpenId,
-        amountCent,
-        creatorOpenId: openId,
-        clientToken: clientToken || `auto-${Date.now()}`,
-        note: note || null,
-      },
-    })
-
-    // stateVersion+1
-    await prisma.cardRoom.update({
-      where: { id: roomId },
-      data: { stateVersion: { increment: 1 } },
-    })
-
-    // 广播完整房间快照：所有在线客户端可直接更新净额、头像积分和本局流水，避免再发 REST 对账请求。
-    const snapshot = await buildClaimSnapshot(roomId, room.round)
-    broadcastToRoom(roomId, 'claim.created', {
+    const { claim, snapshot } = result
+    publishClaim(roomId, 'claim.created', {
       claimId: claim.id,
       from: openId,
       fromName: snapshot.members.find((item) => item.openId === openId)?.nickName || '用户',
@@ -210,7 +216,7 @@ claimRouter.post('/:id/claims', authMiddleware, async (req, res) => {
 
     res.json({
       code: 0,
-      data: { claimId: claim.id, seq, stateVersion: snapshot.roomState.stateVersion },
+      data: { claimId: claim.id, seq: claim.seq, stateVersion: snapshot.roomState.stateVersion },
       serverTime: Date.now(),
     })
   } catch (err) {
@@ -222,76 +228,62 @@ claimRouter.post('/:id/claims', authMiddleware, async (req, res) => {
 claimRouter.post('/:id/claims/:claimId/withdraw', authMiddleware, async (req, res) => {
   const openId = getOpenId(req)
   const { id: roomId, claimId } = req.params
-  const prisma = getPrisma()
 
   try {
-    const [room, claim] = await Promise.all([
-      prisma.cardRoom.findUnique({ where: { id: roomId } }),
-      prisma.cardClaim.findUnique({ where: { id: claimId } }),
-    ])
-    if (!room || !claim || claim.roomId !== roomId) {
-      res
-        .status(404)
-        .json({ code: 6001, data: null, message: '流水不存在', serverTime: Date.now() })
-      return
-    }
-    if (claim.type.startsWith('pot_')) {
-      res
-        .status(400)
-        .json({ code: 6011, data: null, message: '底池领取不可撤销', serverTime: Date.now() })
-      return
-    }
-    if (room.status === 'archived') {
-      res
-        .status(400)
-        .json({ code: 6008, data: null, message: '房间已结束，不可撤回', serverTime: Date.now() })
-      return
-    }
-    if (claim.creatorOpenId !== openId || claim.fromOpenId !== openId) {
-      res
-        .status(403)
-        .json({ code: 6003, data: null, message: '只能撤回自己赠予的积分', serverTime: Date.now() })
-      return
-    }
-    if (claim.round !== room.round || claim.status !== 'active') {
-      res
-        .status(400)
-        .json({ code: 6010, data: null, message: '该流水已不可撤回', serverTime: Date.now() })
-      return
-    }
-    if (Date.now() - claim.createdAt.getTime() > WITHDRAW_WINDOW_MS) {
-      res
-        .status(400)
-        .json({ code: 6010, data: null, message: '撤回时间已超过 15 秒', serverTime: Date.now() })
-      return
-    }
+    const result = await withRoomTransaction(roomId, async (prisma) => {
+      const [room, claim] = await Promise.all([
+        prisma.cardRoom.findUnique({ where: { id: roomId } }),
+        prisma.cardClaim.findUnique({ where: { id: claimId } }),
+      ])
+      if (!room || !claim || claim.roomId !== roomId) {
+        return { status: 404, body: { code: 6001, data: null, message: '流水不存在' } }
+      }
+      if (claim.type.startsWith('pot_')) {
+        return { status: 400, body: { code: 6011, data: null, message: '底池领取不可撤销' } }
+      }
+      if (room.status === 'archived') {
+        return { status: 400, body: { code: 6008, data: null, message: '房间已结束，不可撤回' } }
+      }
+      if (claim.creatorOpenId !== openId || claim.fromOpenId !== openId) {
+        return { status: 403, body: { code: 6003, data: null, message: '只能撤回自己赠予的积分' } }
+      }
+      if (claim.round !== room.round || claim.status !== 'active') {
+        return { status: 400, body: { code: 6010, data: null, message: '该流水已不可撤回' } }
+      }
+      if (Date.now() - claim.createdAt.getTime() > WITHDRAW_WINDOW_MS) {
+        return { status: 400, body: { code: 6010, data: null, message: '撤回时间已超过 15 秒' } }
+      }
 
-    const updated = await prisma.$transaction(async (tx) => {
-      const changed = await tx.cardClaim.updateMany({
+      const changed = await prisma.cardClaim.updateMany({
         where: { id: claim.id, status: 'active' },
         data: { status: 'reversed' },
       })
       if (changed.count !== 1) throw new Error('流水已被处理')
-      return tx.cardRoom.update({
+      const updated = await prisma.cardRoom.update({
         where: { id: roomId },
         data: { stateVersion: { increment: 1 } },
       })
+      return { claim, snapshot: await buildClaimSnapshot(prisma, updated) }
     })
-    const snapshot = await buildClaimSnapshot(roomId, room.round)
-    broadcastToRoom(roomId, 'claim.withdrawn', {
+    if (result.body) {
+      res.status(result.status).json({ ...result.body, serverTime: Date.now() })
+      return
+    }
+    const { claim, snapshot } = result
+    publishClaim(roomId, 'claim.withdrawn', {
       claimId: claim.id,
       from: claim.fromOpenId,
       to: claim.toOpenId,
       amountCent: claim.amountCent,
       fromName:
         snapshot.members.find((item) => item.openId === claim.fromOpenId)?.nickName || '用户',
-      stateVersion: updated.stateVersion,
+      stateVersion: snapshot.roomState.stateVersion,
       roomState: snapshot.roomState,
       claims: snapshot.claims,
     })
     res.json({
       code: 0,
-      data: { claimId: claim.id, stateVersion: updated.stateVersion },
+      data: { claimId: claim.id, stateVersion: snapshot.roomState.stateVersion },
       serverTime: Date.now(),
     })
   } catch (err) {

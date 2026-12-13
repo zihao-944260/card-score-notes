@@ -37,12 +37,15 @@ function page({ score = 128, grant = true, cached = true, local = null } = {}) {
     state = deferred(),
     history = deferred(),
     claims = deferred()
-  const card = {
+  const roomState = require('./room-state.cjs').createRoomState()
+  roomState.selectRoom('room')
+  const card = vue.reactive({
+    ...roomState,
     authOpenId: 'alice',
-    currentRoom: { roomId: 'room', members: [], conversionRate: 1 },
-    settlement: cached ? snapshot(score) : null,
     consumeSettlementIntro: () => grant,
-  }
+  })
+  card.currentRoom = { roomId: 'room', stateVersion: 0, members: [], conversionRate: 1 }
+  card.settlement = cached ? snapshot(score) : null
   const socket = { connect() {}, dispose() {} }
   const dependencies = {
     vue,
@@ -61,9 +64,13 @@ function page({ score = 128, grant = true, cached = true, local = null } = {}) {
     '@/composables/useSafeInset': { useSafeInset: () => ({ topInset: vue.ref('0px') }) },
     '@/composables/useRoomSocket': { useRoomSocket: () => socket },
     '@/composables/useAuth': { ensureAuth: async () => true },
+    '@/utils/roomMode': { guardRoomEntry: async () => (local ? 'lan' : 'server') },
     '@/room/lan/storage': { loadLanRoom: () => local },
     '@/room/lan/identity': { getLanIdentity: () => ({ memberId: 'alice' }) },
-    '@/room/lan/localData': { localRoomClaims: (record) => record.items },
+    '@/room/lan/localData': {
+      localRoomClaims: (record) => record.items,
+      localRoomState: () => ({ roomId: 'room', stateVersion: 1, status: 'archived', members: [] }),
+    },
     '@/stores/card': { useCardStore: () => card },
     '@/api/card': {
       getRoomState: () => state.promise,
@@ -96,7 +103,13 @@ function page({ score = 128, grant = true, cached = true, local = null } = {}) {
   const instance = exports.default.setup({}, { expose() {} })
   const start = () => hooks.load({ roomId: 'room', settlementId: 'settled', intro: '1' })
   const complete = () => {
-    state.resolve({ roomId: 'room', members: [], balances: [], stateVersion: 1 })
+    state.resolve({
+      roomId: 'room',
+      status: 'archived',
+      members: [],
+      balances: [],
+      stateVersion: 1,
+    })
     history.resolve([snapshot(score)])
     claims.resolve({ items: [] })
   }
@@ -209,3 +222,28 @@ test('局域网结算从本机快照读取本人得分和底池流水', async ()
   assert.equal(p.instance.relatedClaimCount.value, 1)
   p.instance.finishIntro()
 })
+
+for (const path of ['settle', 'stats/detail']) {
+  test(`${path} 同时互转时分别显示付款人和收款人，底池只显示领取人`, () => {
+    const template = parse(fs.readFileSync(`src/pages/${path}/index.vue`, 'utf8')).descriptor
+      .template
+    const names = template.content.match(
+      /<text class="claim-names"[\s\S]*?(?=<text class="claim-time")/,
+    )[0]
+    const render = vue.compile(names)
+    const readText = (node) => {
+      if (Array.isArray(node)) return node.map(readText).join('')
+      if (typeof node === 'string') return node
+      return !node || node.type === vue.Comment ? '' : readText(node.children)
+    }
+    const common = { type: 'claim', amountCent: 10, createdAt: '2026-12-13T12:13:00Z', note: '' }
+    const claims = [
+      { ...common, fromOpenId: 'alice', toOpenId: 'bob' },
+      { ...common, fromOpenId: 'bob', toOpenId: 'alice' },
+      { ...common, type: 'pot_out', fromOpenId: 'pot:1', toOpenId: 'bob', note: '第1把底池' },
+    ]
+    const nameOf = (id) => ({ alice: '甲', bob: '乙' })[id]
+    const labels = claims.map((c) => readText(render({ c, nameOf })).replace(/\s/g, ''))
+    assert.deepEqual(labels, ['甲给乙', '乙给甲', '乙领取·第1把底池'])
+  })
+}

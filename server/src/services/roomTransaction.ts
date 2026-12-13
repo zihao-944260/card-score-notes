@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { getPrisma } from '../db/prisma'
 
-/** 底池设置、开把、领取和结算共用房间行锁，校验和写入使用同一事务快照。 */
+/** 进房、记分、撤回、底池和结算共用房间行锁，校验和写入使用同一事务快照。 */
 export function withRoomTransaction<T>(
   roomId: string,
   work: (tx: Prisma.TransactionClient) => Promise<T>,

@@ -4,15 +4,6 @@
 import { get, post } from './request'
 import { DEFAULT_PROFILE, readLocalProfile, type LocalProfile } from '@/utils/profile'
 
-export interface CapabilitiesRes {
-  serverRoomsAvailable: boolean
-  reason?: string
-}
-
-export function getCapabilities(): Promise<CapabilitiesRes> {
-  return get<CapabilitiesRes>('/capabilities', { noAuth: true, silent: true })
-}
-
 function currentProfile(): LocalProfile {
   const openId = uni.getStorageSync('card_openid') || ''
   return readLocalProfile(openId)

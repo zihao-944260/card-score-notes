@@ -10,6 +10,7 @@ const bundle = buildSync({
     resolveDir: require('node:path').resolve(__dirname, '../src/room/lan'),
   },
   platform: 'node',
+  external: ['@/utils/roomMode'],
   bundle: true,
   write: false,
 }).outputFiles[0].text
@@ -18,6 +19,10 @@ const bundle = buildSync({
 function device(network, ip, storage = new Map(), createSocket) {
   const context = {
     module: {},
+    require(id) {
+      assert.equal(id, '@/utils/roomMode')
+      return { isLanOnlyMode: () => true }
+    },
     setTimeout,
     clearTimeout,
     setInterval,
@@ -221,6 +226,62 @@ test('微信未返回 UDP 实例或提示实例已存在时，开房和查找房
   }
 })
 
+test('房主恢复后忽略已记账、已撤回和领池请求的重放，允许另记同额流水', async () => {
+  const network = new Map()
+  const storage = new Map()
+  const owner = device(network, '192.168.1.1', storage)
+  const peer = device(network, '192.168.1.2')
+  const host = await owner.createLanHost()
+  await peer.joinLanRoom(host.invite, '甲')
+  const { roomId, ownerMemberId, members } = host.state
+  const claim = { kind: 'claim', toMemberId: members[1].memberId, amountCent: 10 }
+  owner.applyLanCommand(host, ownerMemberId, 'first', claim)
+  owner.applyLanCommand(host, ownerMemberId, 'second', claim)
+  await owner.sendLanCommand(roomId, { kind: 'withdraw', claimId: 'second' })
+  await owner.sendLanCommand(roomId, { kind: 'pot-settings', enabled: true, stakeCent: 5 })
+  const pot = { kind: 'pot-claim', handId: host.state.currentPot.id }
+  owner.applyLanCommand(host, ownerMemberId, 'winner', pot)
+
+  const restarted = device(new Map(), '192.168.1.1', storage)
+  const restored = await restarted.resumeLanHost(restarted.loadLanRoom(roomId))
+  const before = restarted.loadLanRoom(roomId)
+  restarted.applyLanCommand(restored, ownerMemberId, 'first', claim)
+  restarted.applyLanCommand(restored, ownerMemberId, 'second', claim)
+  restarted.applyLanCommand(restored, ownerMemberId, 'winner', pot)
+  assert.deepEqual(structuredClone(restored.state), before.state)
+  assert.deepEqual(restarted.loadLanRoom(roomId), before)
+
+  restarted.applyLanCommand(restored, ownerMemberId, 'third', claim)
+  const after = restarted.loadLanRoom(roomId).state
+  assert.equal(after.claims.length, before.state.claims.length + 1)
+  assert.equal(after.balances[0].netCent, before.state.balances[0].netCent - 10)
+  assert.equal(after.balances[1].netCent, before.state.balances[1].netCent + 10)
+})
+
+test('房主本机可撤回进行中的普通流水，结算后即使未满 15 秒也不能撤回', async () => {
+  const network = new Map()
+  const owner = device(network, '192.168.1.1')
+  const peer = device(network, '192.168.1.2')
+  const host = await owner.createLanHost()
+  const { roomId, members } = host.state
+  await peer.joinLanRoom(host.invite, '甲')
+  const claim = { kind: 'claim', toMemberId: members[1].memberId, amountCent: 10 }
+  const withdraw = (claimId) => owner.sendLanCommand(roomId, { kind: 'withdraw', claimId })
+
+  await owner.sendLanCommand(roomId, claim)
+  await withdraw(host.state.claims[0].operationId)
+  assert.equal(host.state.claims[0].status, 'reversed')
+
+  await owner.sendLanCommand(roomId, claim)
+  const claimId = host.state.claims[1].operationId
+  await owner.sendLanCommand(roomId, { kind: 'settle' })
+  const archived = owner.loadLanRoom(roomId)
+  assert.equal(archived.state.status, 'archived')
+  await assert.rejects(withdraw(claimId), /房间已结束/)
+  assert.deepEqual(structuredClone(host.state), archived.state)
+  assert.deepEqual(owner.loadLanRoom(roomId), archived)
+})
+
 test('局域网结算只退当前把，人数变化后须重新确认，重复结算不再退分', async () => {
   const network = new Map()
   const owner = device(network, '192.168.1.1')
@@ -311,4 +372,34 @@ test('局域网默认资料独立持久化，房主与成员从房间和我的�
   assert.deepEqual({ ...restarted.readLanProfile(ownerMemberId) }, first)
   assert.equal(storage.get('card_profile_server_nickName'), '线上昵称')
   assert.equal(storage.get('card_profile_server_avatarUrl'), 'server.jpg')
+})
+
+test('局域网入房确认晚于记分广播时，入房结果和本机账本都保留最新积分', async () => {
+  const network = new Map()
+  const owner = device(network, '192.168.1.1')
+  const guest = device(network, '192.168.1.2')
+  const host = await owner.createLanHost()
+  const socket = network.get(host.hostIp)
+  const send = socket.send.bind(socket)
+  let release
+  socket.send = (packet) => {
+    if (!release) release = () => send(packet)
+    else send(packet)
+  }
+  const pending = guest.joinLanRoom(host.invite, '甲')
+  await new Promise((resolve) => setImmediate(resolve))
+  await owner.sendLanCommand(host.state.roomId, {
+    kind: 'claim',
+    toMemberId: guest.localMemberId(),
+    amountCent: 10,
+  })
+  release()
+  const joined = await pending
+  for (const record of [joined, guest.loadLanRoom(host.state.roomId)]) {
+    assert.equal(record.state.stateVersion, host.state.stateVersion)
+    assert.deepEqual(
+      Array.from(record.state.balances, (b) => b.netCent),
+      [-10, 10],
+    )
+  }
 })
