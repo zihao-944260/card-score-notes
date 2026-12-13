@@ -78,6 +78,8 @@ export const DEFAULT_SETTINGS: RoomSettings = {
 
 export const useCardStore = defineStore('card', () => {
   const currentRoom = ref<RoomState | null>(null)
+  // 仅用于建房成功后的首次进入，不写入本地存储或分享链接。
+  const newRoomSettingsId = ref('')
   const settlement = ref<SettlementItem | null>(null)
   // Session-only grants: revisiting a history URL or reopening the app must not replay.
   const settlementIntroGate = createSettlementIntroGate()
@@ -176,6 +178,7 @@ export const useCardStore = defineStore('card', () => {
 
   return {
     currentRoom,
+    newRoomSettingsId,
     settlement,
     prepareSettlementIntro,
     consumeSettlementIntro,

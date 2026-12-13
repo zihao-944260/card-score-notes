@@ -60,12 +60,13 @@ export interface LanSnapshotPayload {
 }
 
 export type LanCommandPayload =
+  | { kind: 'profile'; nickName: string; avatarUrl: string }
   | { kind: 'claim'; toMemberId: string; amountCent: number; note?: string }
   | { kind: 'withdraw'; claimId: string }
   | { kind: 'conversion-rate'; conversionRate: number }
   | { kind: 'pot-settings'; enabled: boolean; stakeCent: number }
   | { kind: 'pot-claim'; handId: string }
-  | { kind: 'settle' }
+  | { kind: 'settle'; expectedPot?: { handId: string; totalCent: number } | null }
 
 const HEADER = 12
 const CHUNK = LAN_MAX_PACKET_BYTES - HEADER

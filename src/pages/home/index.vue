@@ -14,9 +14,8 @@ import { createRoom, joinRoom, getMyActiveRooms } from '@/api/card'
 import { createLanHost, inviteText } from '@/room/lan/host'
 import { listLanRooms, type LanRoomRecord } from '@/room/lan/storage'
 import { decodeInvite } from '@/room/lan/protocol'
-import { discoverLanRoom, joinLanRoom } from '@/room/lan/client'
+import { discoverLanRoom, joinLanRoomWithProfile } from '@/room/lan/client'
 import { localMemberId } from '@/room/lan/localData'
-import { DEFAULT_PROFILE, readLocalProfile } from '@/utils/profile'
 import { ensureRoomMode } from '@/utils/roomMode'
 import BaseTabBar from '@/components/base/BaseTabBar/index.vue'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
@@ -173,6 +172,7 @@ async function onCreateRoom(): Promise<void> {
       )
       if (ownedActiveRoom) return goRoom(ownedActiveRoom.roomId)
       const res = await createRoom({ memberLimit: 8 })
+      card.newRoomSettingsId = res.roomId
       return goRoom(res.roomId)
     }
     lanRooms.value = listLanRooms()
@@ -191,6 +191,7 @@ async function onCreateRoom(): Promise<void> {
           duration: 2500,
         }),
     })
+    card.newRoomSettingsId = host.state.roomId
     goRoom(host.state.roomId, 'lan')
   } catch (error) {
     uni.showToast({
@@ -223,9 +224,8 @@ async function onJoinByCode(): Promise<void> {
     }
     busy.value = true
     try {
-      const profile = readLocalProfile(uni.getStorageSync('card_openid') || '') || DEFAULT_PROFILE
       const invite = await discoverLanRoom(code)
-      const joined = await joinLanRoom(invite, profile.nickName, profile.avatarUrl)
+      const joined = await joinLanRoomWithProfile(invite)
       lanRooms.value = listLanRooms()
       closeJoinModal()
       await goRoom(joined.state.roomId, 'lan')
@@ -269,10 +269,8 @@ async function onScan(): Promise<void> {
               room.state.ownerMemberId === localMemberId(),
           )
           if (local) return goRoom(local.state.roomId, 'lan')
-          const profile =
-            readLocalProfile(uni.getStorageSync('card_openid') || '') || DEFAULT_PROFILE
           try {
-            const joined = await joinLanRoom(lanInvite, profile.nickName, profile.avatarUrl)
+            const joined = await joinLanRoomWithProfile(lanInvite)
             lanRooms.value = listLanRooms()
             goRoom(joined.state.roomId, 'lan')
           } catch (error) {
@@ -304,10 +302,8 @@ async function onScan(): Promise<void> {
             return
           }
           try {
-            const profile =
-              readLocalProfile(uni.getStorageSync('card_openid') || '') || DEFAULT_PROFILE
             const invite = await discoverLanRoom(code)
-            const joined = await joinLanRoom(invite, profile.nickName, profile.avatarUrl)
+            const joined = await joinLanRoomWithProfile(invite)
             lanRooms.value = listLanRooms()
             await goRoom(joined.state.roomId, 'lan')
           } catch (error) {

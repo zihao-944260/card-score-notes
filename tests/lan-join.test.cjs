@@ -6,7 +6,7 @@ const { buildSync } = require('esbuild')
 const bundle = buildSync({
   stdin: {
     contents:
-      "export * from './client'; export * from './host'; export * from './protocol'; export * from './storage'; export * from './localData'",
+      "export * from './client'; export * from './host'; export * from './protocol'; export * from './storage'; export * from './localData'; export * from '../../utils/profile'",
     resolveDir: require('node:path').resolve(__dirname, '../src/room/lan'),
   },
   platform: 'node',
@@ -97,7 +97,7 @@ test('备用端口开房、重启恢复、扫码与四位房号加入并同步�
   for (const app of [restarted, scanner, guest]) {
     assert.deepEqual(
       app.loadLanRoom(id).state.members.map((m) => m.nickName),
-      ['房主', '扫码🃏', '房号'],
+      [room.state.members[0].nickName, '扫码🃏', '房号'],
     )
   }
 })
@@ -219,4 +219,96 @@ test('微信未返回 UDP 实例或提示实例已存在时，开房和查找房
     await assert.rejects(app.discoverLanRoom('1234'), expected)
     assert.equal(attempts, 2)
   }
+})
+
+test('局域网结算只退当前把，人数变化后须重新确认，重复结算不再退分', async () => {
+  const network = new Map()
+  const owner = device(network, '192.168.1.1')
+  const peer = device(network, '192.168.1.2')
+  const host = await owner.createLanHost()
+  const id = host.state.roomId
+  await owner.sendLanCommand(id, { kind: 'pot-settings', enabled: true, stakeCent: 5 })
+  const handId = host.state.currentPot.id
+  await peer.joinLanRoom(host.invite, '甲')
+  const settle = (totalCent) =>
+    owner.sendLanCommand(id, { kind: 'settle', expectedPot: { handId, totalCent } })
+  await assert.rejects(settle(5), /底池已变化/)
+  assert.deepEqual(
+    owner.loadLanRoom(id).state.balances.map((b) => b.netCent),
+    [-5, -5],
+  )
+  await settle(10)
+  await assert.rejects(settle(10), /房间已结束/)
+  for (const app of [owner, peer]) {
+    const result = app.loadLanRoom(id).state.settlement
+    assert.deepEqual(
+      result.balances.map((b) => b.netCent),
+      [0, 0],
+    )
+    assert.equal(result.plan.length, 0)
+  }
+})
+
+test('新建局域网房间底注和比例均为 1，预选底注不会扣分', async () => {
+  const owner = device(new Map(), '192.168.1.1')
+  const { state } = await owner.createLanHost()
+  assert.equal(state.conversionRate, 1)
+  assert.equal(state.potStakeCent, 1)
+  assert.equal(state.potEnabled, false)
+  assert.equal(state.balances[0].netCent, 0)
+  await owner.sendLanCommand(state.roomId, { kind: 'pot-settings', enabled: false, stakeCent: 5 })
+  assert.equal(owner.loadLanRoom(state.roomId).state.potStakeCent, 5)
+  assert.equal(state.balances[0].netCent, 0)
+})
+
+test('局域网默认资料独立持久化，房主与成员从房间和我的修改后同步，积分不变', async () => {
+  const network = new Map()
+  const storage = new Map([
+    ['card_openid', 'server'],
+    ['card_profile_server_nickName', '线上昵称'],
+    ['card_profile_server_avatarUrl', 'server.jpg'],
+  ])
+  const owner = device(network, '192.168.1.1', storage)
+  const guest = device(network, '192.168.1.2')
+  const host = await owner.createLanHost()
+  const { roomId, ownerMemberId, members } = host.state
+  assert.match(members[0].nickName, /^牌友\d{4}$/)
+  assert.ok(owner.PROFILE_AVATARS.includes(members[0].avatarUrl))
+  const profile = owner.readLanProfile(ownerMemberId)
+  assert.equal(profile.avatarUrl, members[0].avatarUrl)
+  assert.equal(profile.nickName, members[0].nickName)
+  await guest.joinLanRoomWithProfile(await guest.discoverLanRoom(host.state.displayCode))
+  assert.ok(guest.PROFILE_AVATARS.includes(members[1].avatarUrl))
+  await owner.sendLanCommand(roomId, { kind: 'pot-settings', enabled: true, stakeCent: 5 })
+  const before = structuredClone(host.state.balances)
+  const first = { nickName: '阿明', avatarUrl: owner.PROFILE_AVATARS[7] }
+  const second = { nickName: '小月', avatarUrl: guest.PROFILE_AVATARS[3] }
+  await owner.saveLanProfile(first, roomId)
+  await guest.saveLanProfile(second, roomId)
+  for (const app of [owner, guest]) {
+    const state = app.loadLanRoom(roomId).state
+    assert.deepEqual(
+      state.members.map(({ nickName, avatarUrl }) => ({ nickName, avatarUrl })),
+      [first, second],
+    )
+    assert.deepEqual(
+      state.currentPot.participants.map((m) => m.nickName),
+      ['阿明', '小月'],
+    )
+    assert.equal(state.currentPot.totalCent, 10)
+    assert.deepEqual(state.balances, before)
+    assert.equal(state.claims.length, 0)
+  }
+  await assert.rejects(
+    guest.saveLanProfile({ ...first, avatarUrl: 'bad' }, roomId),
+    /昵称或头像无效/,
+  )
+  assert.equal(guest.readLanProfile(members[1].memberId).nickName, '小月')
+  await guest.saveLanProfile({ ...second, nickName: '月月' })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(members[1].nickName, '月月')
+  const restarted = device(new Map(), '192.168.1.1', storage)
+  assert.deepEqual({ ...restarted.readLanProfile(ownerMemberId) }, first)
+  assert.equal(storage.get('card_profile_server_nickName'), '线上昵称')
+  assert.equal(storage.get('card_profile_server_avatarUrl'), 'server.jpg')
 })

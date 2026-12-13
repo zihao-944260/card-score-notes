@@ -5,13 +5,20 @@ import { updateMyProfile } from '@/api/card'
 import {
   DEFAULT_PROFILE,
   PROFILE_AVATARS,
+  readLanProfile,
   readLocalProfile,
   saveLocalProfile,
   type LocalProfile,
 } from '@/utils/profile'
 import { isLanOnlyMode } from '@/utils/roomMode'
 
-const props = defineProps<{ visible: boolean }>()
+import { getLanIdentity } from '@/room/lan/identity'
+import { saveLanProfile } from '@/room/lan/client'
+
+const props = defineProps<{ visible: boolean; roomMode?: 'lan' | 'server'; roomId?: string }>()
+function isLan(): boolean {
+  return props.roomMode ? props.roomMode === 'lan' : isLanOnlyMode()
+}
 const emit = defineEmits<{
   close: []
   saved: [profile: LocalProfile]
@@ -26,7 +33,9 @@ watch(
   () => props.visible,
   (visible) => {
     if (!visible) return
-    const profile = readLocalProfile(card.authOpenId)
+    const profile = isLan()
+      ? readLanProfile(getLanIdentity().memberId)
+      : readLocalProfile(card.authOpenId)
     draftName.value = profile.nickName
     draftAvatar.value = profile.avatarUrl
   },
@@ -46,13 +55,20 @@ async function saveProfile(): Promise<void> {
   profileSaving.value = true
   try {
     const profile = { nickName, avatarUrl: draftAvatar.value }
-    if (!isLanOnlyMode()) await updateMyProfile(profile)
-    saveLocalProfile(card.authOpenId, profile)
+    if (isLan()) await saveLanProfile(profile, props.roomId)
+    else {
+      await updateMyProfile(profile)
+      saveLocalProfile(card.authOpenId, profile)
+    }
     emit('saved', profile)
     emit('close')
     uni.showToast({ title: '资料已保存', icon: 'success' })
-  } catch {
-    // ApiError 已 toast
+  } catch (error) {
+    if (isLan())
+      uni.showToast({
+        title: error instanceof Error ? error.message : '资料保存失败',
+        icon: 'none',
+      })
   } finally {
     profileSaving.value = false
   }

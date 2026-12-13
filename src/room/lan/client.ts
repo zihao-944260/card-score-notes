@@ -1,6 +1,7 @@
 import type { LanRoomState } from '@/room/contracts'
 import { getLanIdentity } from './identity'
-import { loadLanRoom, saveLanRoom, type LanRoomRecord } from './storage'
+import { readLanProfile, saveLocalProfile, type LocalProfile } from '../../utils/profile'
+import { listLanRooms, loadLanRoom, saveLanRoom, type LanRoomRecord } from './storage'
 import { createLanTransport, getLocalIp } from './transport'
 import {
   LAN_DISCOVERY_PORTS,
@@ -91,6 +92,11 @@ export function discoverLanRoom(displayCode: string): Promise<LanInvite> {
       })
       .catch((error) => finish(error instanceof Error ? error : new Error('局域网发现失败')))
   })
+}
+
+export function joinLanRoomWithProfile(invite: LanInvite): Promise<LanRoomRecord> {
+  const profile = readLanProfile(getLanIdentity().memberId)
+  return joinLanRoom(invite, profile.nickName, profile.avatarUrl)
 }
 
 /** 成员入房的最小握手：服务端/房主确认后才落本地副本。 */
@@ -317,4 +323,28 @@ export function sendLanCommand(roomId: string, payload: LanCommandPayload): Prom
       payload,
     })
   })
+}
+
+export async function syncLanProfile(roomId: string): Promise<void> {
+  const state = loadLanRoom(roomId)?.state
+  if (state?.status !== 'active') return
+  const { memberId } = getLanIdentity()
+  const me = state.members.find((member) => member.memberId === memberId)
+  if (!me) return
+  const profile = readLanProfile(memberId)
+  if (me.nickName === profile.nickName && me.avatarUrl === profile.avatarUrl) return
+  await sendLanCommand(roomId, { kind: 'profile', ...profile })
+}
+
+export async function saveLanProfile(profile: LocalProfile, roomId?: string): Promise<void> {
+  // 房间内先等房主确认。「我的」离线也可保存，未连接的房间在下次进入时补同步。
+  if (roomId) await sendLanCommand(roomId, { kind: 'profile', ...profile })
+  saveLocalProfile(getLanIdentity().memberId, profile)
+  for (const { state } of listLanRooms()) {
+    const id = state.roomId
+    if (id === roomId || (!sessions.has(id) && !getLanHost(id))) continue
+    void syncLanProfile(id).catch((error) =>
+      writeLanLog('warn', 'profile.sync_failed', String(error)),
+    )
+  }
 }

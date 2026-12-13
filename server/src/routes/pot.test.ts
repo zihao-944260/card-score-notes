@@ -91,6 +91,26 @@ describe.skipIf(!enabled)('底池接口与真实数据库事务', () => {
     return getPrisma().cardPotHand.findFirstOrThrow({ where: { roomId, status: 'open' } })
   }
 
+  it('新建房间默认比例和底注均为 1，不自动开启底池', async () => {
+    const response = await fetch(base, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${signJwt(owner)}` },
+      body: JSON.stringify({ memberLimit: 8 }),
+    })
+    const result = (await response.json()) as { code: number; data: { roomId: string } }
+    expect(result.code).toBe(0)
+    const id = result.data.roomId
+    rooms.push(id)
+    const room = await getPrisma().cardRoom.findUniqueOrThrow({ where: { id } })
+    expect(room).toMatchObject({
+      conversionRate: 1,
+      potStakeCent: 1,
+      potEnabled: false,
+      conversionRateLocked: false,
+    })
+    expect(await getPrisma().cardClaim.count({ where: { roomId: id } })).toBe(0)
+  })
+
   it('开启即扣底注，重复开启和重复进房不会重复扣分，领取自动续把', async () => {
     const room = await createRoom()
     expect((await post(room, 'pot-settings', { enabled: true, stakeCent: 5 }, peer)).code).toBe(
@@ -164,13 +184,27 @@ describe.skipIf(!enabled)('底池接口与真实数据库事务', () => {
     const room = await createRoom(true)
     expect((await post(room, 'pot-settings', { enabled: true, stakeCent: 10 })).code).toBe(0)
     expect((await current(room)).totalCent).toBe(10)
+    const handId = (await current(room)).id
     expect((await join(room, peer)).code).toBe(0)
     expect((await current(room)).totalCent).toBe(20)
-    expect((await post(room, 'settle')).code).toBe(0)
+    for (const expectedPot of [null, { handId, totalCent: 10 }, { handId: 'old', totalCent: 20 }]) {
+      expect((await post(room, 'settle', { expectedPot })).code).toBe(6012)
+    }
+    expect(
+      await getPrisma().cardClaim.count({ where: { potHandId: handId, status: 'active' } }),
+    ).toBe(2)
+    expect((await post(room, 'settle', { expectedPot: { handId, totalCent: 20 } })).code).toBe(0)
+    expect((await post(room, 'settle')).code).toBe(6008)
     const settlement = await getPrisma().cardSettlement.findFirstOrThrow({
       where: { roomId: room },
     })
-    expect(JSON.parse(settlement.balances as string)).toEqual([])
+    expect(JSON.parse(settlement.balances as string)).toEqual(
+      expect.arrayContaining([
+        { openId: owner, netCent: 0 },
+        { openId: peer, netCent: 0 },
+      ]),
+    )
+    expect(JSON.parse(settlement.plan as string)).toEqual([])
   })
 
   it('开启与加入并发时每人恰好投入一次', async () => {

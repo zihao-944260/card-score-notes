@@ -235,6 +235,7 @@ export function listClaims(
 // ─── 结算 ─────────────────────────────────────────────────
 
 export interface SettleReq {
+  expectedPot?: { handId: string; totalCent: number } | null
   paidMarks?: Array<{ from: string; to: string; amountCent: number }>
 }
 export interface SettleRes {

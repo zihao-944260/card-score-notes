@@ -35,7 +35,12 @@ import { loadLanRoom, subscribeLanRooms } from '@/room/lan/storage'
 import { encodeInvite } from '@/room/lan/protocol'
 import { getLanIdentity } from '@/room/lan/identity'
 import { resumeLanHost } from '@/room/lan/host'
-import { reconnectLanMember, sendLanCommand, syncLanMember } from '@/room/lan/client'
+import {
+  reconnectLanMember,
+  sendLanCommand,
+  syncLanMember,
+  syncLanProfile,
+} from '@/room/lan/client'
 import { localRoomClaims, localRoomSettlement, localRoomState } from '@/room/lan/localData'
 import { createQrImage } from '@/utils/qr'
 
@@ -62,6 +67,13 @@ const settling = ref(false)
 const settleNavigated = ref(false)
 let roomVisible = true
 const potSceneActive = ref(true)
+const settlementPrompt = ref<{
+  handId: string
+  handNo: number
+  totalCent: number
+  stakeCent: number
+  count: number
+} | null>(null)
 const conversionPromptVisible = ref(false)
 const nowMs = ref(Date.now())
 const withdrawingClaimId = ref('')
@@ -85,6 +97,14 @@ const roomSocket = useRoomSocket(roomId, {
 /** 当前房间状态 */
 const room = computed(() => card.currentRoom)
 const myOpenId = computed(() => card.authOpenId)
+
+// 等待本房间的实际状态，避免沿用上一桌的设置或在后续同步时重复弹出。
+watch([room, myOpenId], ([state, me]) => {
+  if (!state || state.roomId !== roomId.value || card.newRoomSettingsId !== state.roomId) return
+  if (!me) return
+  card.newRoomSettingsId = ''
+  if (state.ownerOpenId === me && state.status === 'active') settingsVisible.value = true
+})
 /** 结算 = 终态：房间归档后整场结束 */
 const isArchived = computed(() => room.value?.status === 'archived')
 const members = computed(() => room.value?.members ?? [])
@@ -183,11 +203,28 @@ const claimLines = computed(() => {
     })
 })
 
-async function loadClaims(): Promise<void> {
+// 局域网流水只追加，撤回仅更新状态。进房、切换筛选和返回前台只更新已有笔数。
+let lanClaimCount = 0
+async function loadClaims(liveUpdate = false): Promise<void> {
   if (!roomId.value) return
   if (roomMode.value === 'lan') {
     const local = loadLanRoom(roomId.value)
     const items = local ? localRoomClaims(local) : []
+    const added = items.length - lanClaimCount
+    lanClaimCount = items.length
+    if (liveUpdate && roomVisible && local?.state.status === 'active' && added > 0) {
+      // localRoomClaims 按新到旧排列。先处理收款，再按界面筛选流水。
+      for (const item of items.slice(0, added).reverse()) {
+        if (
+          item.type !== 'claim' ||
+          item.status !== 'active' ||
+          item.toOpenId !== myOpenId.value ||
+          item.fromOpenId === myOpenId.value
+        )
+          continue
+        roomSocket.notifyTransfer(item.id, item.fromOpenId, item.amountCent)
+      }
+    }
     const filter = claimFilter.value
     const who = filter.scope === 'peer' ? filter.peerOpenId : myOpenId.value
     claims.value =
@@ -248,14 +285,18 @@ async function initRoom(): Promise<void> {
     unsubscribeLan = subscribeLanRooms((id) => {
       if (id !== roomId.value || !roomVisible) return
       void refreshRoomState()
-      void loadClaims()
+      void loadClaims(true)
     })
     const local = loadLanRoom(roomId.value)
+    lanClaimCount = local?.state.claims.length ?? 0
     awaitingLanSettlement = local?.state.status === 'active'
     if (local?.state.status === 'active') {
       try {
         if (local.state.ownerMemberId === card.authOpenId) await resumeLanHost(local)
         else await reconnectLanMember(local)
+        void syncLanProfile(local.state.roomId).catch(() =>
+          uni.showToast({ title: '资料同步失败，请稍后重试', icon: 'none' }),
+        )
       } catch (error) {
         uni.showToast({
           title: error instanceof Error ? error.message : '局域网连接失败',
@@ -353,7 +394,9 @@ function navigateToSettlement(playIntro = false): void {
   })
 }
 
-async function settleRoom(): Promise<void> {
+async function settleRoom(
+  expectedPot: { handId: string; totalCent: number } | null = null,
+): Promise<void> {
   if (!roomId.value || isArchived.value || settling.value) return
   if (roomMode.value === 'lan') {
     if (room.value?.ownerOpenId !== myOpenId.value) {
@@ -363,7 +406,7 @@ async function settleRoom(): Promise<void> {
     settling.value = true
     try {
       // 房主与成员共用本地存储更新通知，统一处理结算跳转。
-      await sendLanCommand(roomId.value, { kind: 'settle' })
+      await sendLanCommand(roomId.value, { kind: 'settle', expectedPot })
     } catch (error) {
       uni.showToast({
         title: error instanceof Error ? error.message : '局域网结算失败',
@@ -376,7 +419,7 @@ async function settleRoom(): Promise<void> {
   }
   settling.value = true
   try {
-    const res = await settle(roomId.value)
+    const res = await settle(roomId.value, { expectedPot })
     card.settlement = {
       settlementId: res.settlementId,
       roomId: roomId.value,
@@ -387,9 +430,13 @@ async function settleRoom(): Promise<void> {
       claimCount: claims.value.length,
       createdAt: new Date().toISOString(),
     }
-    if (card.currentRoom) card.currentRoom.status = 'archived'
+    if (card.currentRoom) {
+      card.currentRoom.status = 'archived'
+      card.currentRoom.currentPot = null
+    }
     navigateToSettlement(true)
-  } catch {
+  } catch (error) {
+    if ((error as { code?: number })?.code === 6012) await refreshRoomState()
     // 即使 HTTP 回包丢失，已收到的结算广播仍是服务端成功的凭据。
     if (isArchived.value && card.settlement?.roomId === roomId.value) navigateToSettlement(true)
   } finally {
@@ -397,17 +444,44 @@ async function settleRoom(): Promise<void> {
   }
 }
 
+const needsConversion = computed(
+  () => roomMode.value === 'server' && room.value?.conversionRateLocked !== true,
+)
+
 async function onSettle(): Promise<void> {
-  if (!roomId.value || isArchived.value || settling.value) return
-  if (roomMode.value === 'lan') {
-    await settleRoom()
+  if (!roomId.value || isArchived.value || settling.value || !room.value) return
+  if (room.value.ownerOpenId !== myOpenId.value) {
+    uni.showToast({ title: '请等待房主结算', icon: 'none' })
     return
   }
-  if (room.value?.ownerOpenId === myOpenId.value && room.value?.conversionRateLocked !== true) {
+  const hand = room.value.currentPot
+  if (hand?.status === 'open' && hand.totalCent > 0) {
+    settlementPrompt.value = {
+      handId: hand.id,
+      handNo: hand.handNo,
+      totalCent: hand.totalCent,
+      stakeCent: hand.stakeCent,
+      count: hand.participants.length,
+    }
+    return
+  }
+  if (needsConversion.value) {
     conversionPromptVisible.value = true
     return
   }
   await settleRoom()
+}
+
+async function confirmPotRefund(): Promise<void> {
+  const confirmed = settlementPrompt.value
+  settlementPrompt.value = null
+  if (!confirmed || settling.value || isArchived.value) return
+  const hand = room.value?.currentPot
+  if (hand?.id !== confirmed.handId || hand.totalCent !== confirmed.totalCent) {
+    uni.showToast({ title: '底池已变化，请重新确认结算', icon: 'none' })
+    return
+  }
+  await settleRoom({ handId: confirmed.handId, totalCent: confirmed.totalCent })
 }
 
 async function openQr(): Promise<void> {
@@ -452,6 +526,7 @@ async function openQr(): Promise<void> {
 }
 
 function openConversionSettings(): void {
+  settlementPrompt.value = null
   conversionPromptVisible.value = false
   settingsVisible.value = true
 }
@@ -462,6 +537,10 @@ function openRoomSettings(): void {
 
 function settleWithoutConversion(): void {
   conversionPromptVisible.value = false
+  if (room.value?.currentPot?.status === 'open' && room.value.currentPot.totalCent > 0) {
+    void onSettle()
+    return
+  }
   void settleRoom()
 }
 
@@ -503,6 +582,7 @@ onShow(() => {
 
 onHide(() => {
   roomVisible = false
+  roomSocket.clearTransferToast()
   potSceneActive.value = false
 })
 
@@ -541,7 +621,9 @@ onUnload(() => {
         <view class="ring-card card">
           <view class="card-cap"
             ><text class="card-title">房间成员</text
-            ><text class="card-hint">点头像，向 TA 记一笔</text></view
+            ><text class="card-hint">{{
+              roomMode === 'lan' ? '点自己改资料，点别人记分' : '点头像，向 TA 记一笔'
+            }}</text></view
           >
           <MemberRing
             v-if="members.length"
@@ -759,6 +841,8 @@ onUnload(() => {
 
     <ProfileEditSheet
       :visible="profileEditVisible"
+      :room-mode="roomMode"
+      :room-id="roomId"
       @close="profileEditVisible = false"
       @saved="onProfileSaved"
     />
@@ -798,6 +882,26 @@ onUnload(() => {
       </view>
     </BasePopup>
 
+    <BasePopup :visible="!!settlementPrompt" position="center" @close="settlementPrompt = null">
+      <view v-if="settlementPrompt" class="conversion-prompt">
+        <text class="conversion-prompt__title">退还底池并结算？</text>
+        <text class="conversion-prompt__copy"
+          >第 {{ settlementPrompt.handNo }} 把底池还有
+          {{ settlementPrompt.totalCent }} 分未领取。确认后，本把投入底注的
+          {{ settlementPrompt.count }} 人将各收回
+          {{ settlementPrompt.stakeCent }} 分底注，再按退还后的积分结算。</text
+        >
+        <view v-if="needsConversion" class="refund-rate" @tap="openConversionSettings">
+          <text>当前换算比例 ×{{ room?.conversionRate ?? 1 }}</text>
+          <text class="refund-rate__edit">修改比例</text>
+        </view>
+        <view class="conversion-prompt__actions">
+          <view class="conversion-prompt__cancel" @tap="settlementPrompt = null">取消</view>
+          <view class="conversion-prompt__confirm" @tap="confirmPotRefund">退还并结算</view>
+        </view>
+      </view>
+    </BasePopup>
+
     <BasePopup
       :visible="conversionPromptVisible"
       position="center"
@@ -822,7 +926,7 @@ onUnload(() => {
       :visible="!!card.activeTransferToast"
       :message="
         card.activeTransferToast
-          ? `收到 ${card.activeTransferToast.fromName} 向我转积分 ${card.activeTransferToast.amountCent}`
+          ? `收到 ${card.activeTransferToast.fromName} 转来的 ${card.activeTransferToast.amountCent} 分`
           : ''
       "
     />
@@ -1574,6 +1678,16 @@ onUnload(() => {
   box-shadow:
     0 8rpx 18rpx rgba(25, 75, 170, 0.2),
     0 16rpx 36rpx rgba(43, 109, 232, 0.32);
+}
+.refund-rate {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 20rpx;
+  color: #52586a;
+  font-size: 25rpx;
+}
+.refund-rate__edit {
+  color: #2b6de8;
 }
 .conversion-prompt {
   width: 100%;

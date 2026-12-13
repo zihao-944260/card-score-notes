@@ -11,7 +11,7 @@ import { ensureAuth } from '@/composables/useAuth'
 import { useCardStore } from '@/stores/card'
 import { getMyRooms } from '@/api/card'
 import { formatScore } from '@/utils/format'
-import { readLocalProfile, type LocalProfile } from '@/utils/profile'
+import { readLanProfile, readLocalProfile, type LocalProfile } from '@/utils/profile'
 import RoomSettingsSheet from '@/components/card/RoomSettingsSheet/index.vue'
 import ProfileEditSheet from '@/components/card/ProfileEditSheet/index.vue'
 import BaseTabBar from '@/components/base/BaseTabBar/index.vue'
@@ -62,12 +62,7 @@ async function fetchRooms(reset: boolean): Promise<void> {
     const memberId = localMemberId()
     card.authOpenId = memberId
     const rooms = listLanRooms()
-    const me = rooms
-      .map((room) => room.state.members.find((member) => member.memberId === memberId))
-      .find(Boolean)
-    const profile = me
-      ? { nickName: me.nickName, avatarUrl: me.avatarUrl || '' }
-      : readLocalProfile(memberId)
+    const profile = readLanProfile(memberId)
     displayName.value = profile.nickName
     avatarUrl.value = profile.avatarUrl
     myRooms.value = rooms.map((room) => localRoomItem(room, memberId))

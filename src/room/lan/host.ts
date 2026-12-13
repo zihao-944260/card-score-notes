@@ -9,6 +9,7 @@ import {
   type LanInvite,
   type LanMessage,
 } from './protocol'
+import { PROFILE_AVATARS, readLanProfile } from '../../utils/profile'
 import { writeLanLog } from './debug'
 
 export interface LanHost extends LanRoomRecord {
@@ -58,12 +59,19 @@ async function createLanHostInternal(title: string, saved?: LanRoomRecord): Prom
     stateVersion: 1,
     status: 'active',
     ownerMemberId: identity.memberId,
-    members: [{ memberId: identity.memberId, nickName: '房主', seatNo: 1, role: 'owner' }],
+    members: [
+      {
+        memberId: identity.memberId,
+        ...readLanProfile(identity.memberId),
+        seatNo: 1,
+        role: 'owner',
+      },
+    ],
     balances: [{ memberId: identity.memberId, netCent: 0 }],
     conversionRate: 1,
     conversionRateLocked: false,
     potEnabled: false,
-    potStakeCent: 0,
+    potStakeCent: 1,
     currentPot: null,
     lastPot: null,
     claims: [],
@@ -289,7 +297,18 @@ export function applyLanCommand(
     return { settled: host.state.status === 'archived' }
   if (!memberExists(host.state, memberId)) throw new Error('成员不存在')
   if (host.state.status !== 'active' && command.kind !== 'withdraw') throw new Error('房间已结束')
-  if (command.kind === 'claim') {
+  if (command.kind === 'profile') {
+    const nickName = typeof command.nickName === 'string' ? command.nickName.trim() : ''
+    if (!nickName || nickName.length > 12 || !PROFILE_AVATARS.includes(command.avatarUrl))
+      throw new Error('昵称或头像无效')
+    const profile = { nickName, avatarUrl: command.avatarUrl }
+    const member = host.state.members.find((item) => item.memberId === memberId)!
+    Object.assign(member, profile)
+    for (const hand of [host.state.currentPot, host.state.lastPot]) {
+      const participant = hand?.participants.find((item) => item.memberId === memberId)
+      if (participant) Object.assign(participant, profile)
+    }
+  } else if (command.kind === 'claim') {
     if (!Number.isInteger(command.amountCent) || command.amountCent <= 0)
       throw new Error('积分必须为正整数')
     if (!memberExists(host.state, command.toMemberId) || command.toMemberId === memberId)
@@ -331,7 +350,7 @@ export function applyLanCommand(
     if (!Number.isInteger(command.stakeCent) || command.stakeCent < 1 || command.stakeCent > 10000)
       throw new Error('底注无效')
     host.state.potEnabled = command.enabled
-    host.state.potStakeCent = command.enabled ? command.stakeCent : 0
+    host.state.potStakeCent = command.stakeCent
     host.state.currentPot = command.enabled ? nextPot(host.state) : null
   } else if (command.kind === 'pot-claim') {
     const hand = host.state.currentPot
@@ -357,6 +376,14 @@ export function applyLanCommand(
     host.state.currentPot = nextPot(host.state)
   } else if (command.kind === 'settle') {
     if (host.state.ownerMemberId !== memberId) throw new Error('仅房主可以结算')
+    const hand = host.state.currentPot
+    const { expectedPot } = command
+    if (
+      expectedPot !== undefined &&
+      (expectedPot?.handId !== hand?.id || expectedPot?.totalCent !== hand?.totalCent)
+    ) {
+      throw new Error('底池已变化，请重新确认结算')
+    }
     settleLanHost(host)
     host.processedOperations.add(operationId)
     return { settled: true }
