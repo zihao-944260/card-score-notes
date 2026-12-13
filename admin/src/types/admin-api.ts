@@ -175,3 +175,27 @@ export interface MiniProgramConfig {
   updatedAt: string | null
   updatedBy: string | null
 }
+
+export type FeedbackStatus = 'new' | 'reading' | 'resolved' | 'ignored'
+interface FeedbackBase {
+  id: string
+  openId: string
+  title: string | null
+  category: string | null
+  status: FeedbackStatus
+  createdAt: string
+  notifiedAt: string | null
+  attempts: number
+  imageCount: number
+}
+export interface FeedbackRow extends FeedbackBase {
+  nickName: string
+  summary: string
+}
+export interface FeedbackDetail extends FeedbackBase {
+  content: string
+  imageUrls: string[]
+  handledAt: string | null
+  handledBy: string | null
+  adminNote: string | null
+}

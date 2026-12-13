@@ -241,6 +241,10 @@ a {
   }
 }
 
+.el-radio-button {
+  --el-radio-button-checked-text-color: var(--shell-on-ink);
+}
+
 .el-button--primary:not(.is-plain):not(.is-link):not(.is-text) {
   background: var(--shell-ink);
   border-color: var(--shell-ink);

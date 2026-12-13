@@ -124,3 +124,17 @@ export interface LoginResult extends AdminSession {
   token: string
   admin: AdminAccount
 }
+
+export async function getImageBlob(path: string, signal: AbortSignal): Promise<Blob> {
+  try {
+    const response = await instance.get<Blob>(path, {
+      responseType: 'blob',
+      signal,
+      headers: { Authorization: `Bearer ${tokenGetter()}` },
+    })
+    return response.data
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.status === 401) notifyUnauthorized()
+    throw error
+  }
+}

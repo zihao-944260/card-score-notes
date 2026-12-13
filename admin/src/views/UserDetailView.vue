@@ -2,8 +2,8 @@
 /**
  * 用户详情（技术方案 §6.4）
  * 上半：资料 + 统计；主体：功能二的房间记录表（复用 AdminTable，不再改组件）。
- * 意见反馈 tab 只占位并给出说明，避免出现"点了报错"的中间态（附录 A 落地时替换视图）。
  */
+import FeedbackList from '@/components/FeedbackList.vue'
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -150,12 +150,7 @@ function openRoom(row: AdminUserRoomRow) {
           />
         </el-tab-pane>
         <el-tab-pane label="意见反馈" name="feedbacks">
-          <el-empty description="意见反馈尚未接入">
-            <p class="empty__hint">
-              该功能依赖 <code>codex/feedback-email</code> 分支合入后落地（技术方案附录 A），
-              本期只保留入口，不请求后端接口。
-            </p>
-          </el-empty>
+          <FeedbackList v-if="tab === 'feedbacks'" :key="openId" :open-id="openId" />
         </el-tab-pane>
       </el-tabs>
     </template>
@@ -213,13 +208,5 @@ function openRoom(row: AdminUserRoomRow) {
 
 .tabs {
   margin-top: 8px;
-}
-
-.empty__hint {
-  max-width: 520px;
-  margin: 0 auto;
-  color: var(--shell-muted);
-  font-size: 12px;
-  line-height: 1.7;
 }
 </style>

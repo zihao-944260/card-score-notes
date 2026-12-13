@@ -15,18 +15,19 @@ const TOKEN_KEY = 'admin_token'
 export const useAdminStore = defineStore('admin', () => {
   const token = ref<string>(sessionStorage.getItem(TOKEN_KEY) ?? '')
   const profile = ref<AdminAccount | null>(null)
-  /** 守卫等待 profile 校验时用来挡重复请求 */
-  const verifying = ref(false)
+  let pending: Promise<AdminAccount | null> | undefined
 
   const isAuthed = computed(() => token.value.length > 0)
 
   function setSession(nextToken: string, account: AdminAccount): void {
+    pending = undefined
     token.value = nextToken
     profile.value = account
     sessionStorage.setItem(TOKEN_KEY, nextToken)
   }
 
   function clear(): void {
+    pending = undefined
     token.value = ''
     profile.value = null
     sessionStorage.removeItem(TOKEN_KEY)
@@ -37,28 +38,36 @@ export const useAdminStore = defineStore('admin', () => {
     setSession(session.token, session.admin)
   }
 
-  /** 守卫用：有 token 无 profile 时先验一次有效性（§6.1），失败即清会话 */
+  // 同一会话的并发导航等待同一次校验，切换账号后忽略旧响应。
   async function ensureProfile(): Promise<AdminAccount | null> {
     if (!token.value) return null
     if (profile.value) return profile.value
-    if (verifying.value) return profile.value
-    verifying.value = true
-    try {
-      const account = await adminApi.profile({ silent: true })
-      profile.value = account
-      return account
-    } catch (error) {
-      const unauthorized = error instanceof ApiError && (error.code === 401 || error.code === 7003)
-      if (unauthorized || error instanceof TypeError) clear()
-      throw error
-    } finally {
-      verifying.value = false
-    }
+    if (pending) return pending
+    const request = adminApi
+      .profile({ silent: true })
+      .then((account) => {
+        if (pending === request) profile.value = account
+        return profile.value
+      })
+      .catch((error: unknown) => {
+        if (
+          pending === request &&
+          error instanceof ApiError &&
+          (error.httpStatus === 401 || error.code === 401 || error.code === 7003)
+        )
+          clear()
+        throw error
+      })
+      .finally(() => {
+        if (pending === request) pending = undefined
+      })
+    pending = request
+    return request
   }
 
   async function logout(): Promise<void> {
     clear()
   }
 
-  return { token, profile, isAuthed, verifying, setSession, clear, login, ensureProfile, logout }
+  return { token, profile, isAuthed, setSession, clear, login, ensureProfile, logout }
 })

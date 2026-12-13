@@ -55,3 +55,14 @@ export const POT_HAND_STATUS_TAG: Record<string, { text: string; type: TagType }
   claimed: { text: '已领取', type: 'success' },
   cancelled: { text: '已取消', type: 'info' },
 }
+
+export const FEEDBACK_STATUS_TAG = {
+  new: { text: '待处理', type: 'warning' },
+  reading: { text: '处理中', type: 'primary' },
+  resolved: { text: '已解决', type: 'success' },
+  ignored: { text: '已忽略', type: 'info' },
+} as const
+
+export function mailStatus(row: { notifiedAt: string | null; attempts: number }) {
+  return row.notifiedAt ? '已通知' : row.attempts ? `重试 ${row.attempts} 次` : '待发送'
+}

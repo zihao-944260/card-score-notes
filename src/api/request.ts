@@ -42,6 +42,7 @@ export class ApiError extends Error {
 
 export interface RequestOptions {
   silent?: boolean
+  timeout?: number
   noAuth?: boolean
 }
 
@@ -80,7 +81,7 @@ function rawRequest<T>(
       method,
       data: (body as Record<string, unknown>) ?? undefined,
       header: finalHeaders,
-      timeout: TIMEOUT,
+      timeout: options.timeout ?? TIMEOUT,
       success: (res) => {
         const result = res.data as ApiResult<T>
         if (!result || typeof result.code !== 'number') {
