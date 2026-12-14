@@ -38,13 +38,15 @@ const script = buildSync({
 }).outputFiles[0].text
 
 // 每次创建独立的小程序运行环境，保留服务端 token 和同号的局域网房间。
-function launch() {
+function launch({ hosted = false } = {}) {
   const calls = []
+  const joins = []
   let probe, scan
   const uni = {
     request(options) {
       const path = options.url.split('/api/').pop()
       calls.push(path)
+      if (path === 'rooms/join') joins.push(JSON.parse(JSON.stringify(options.data)))
       if (path === 'capabilities') {
         probe = options
         return
@@ -57,6 +59,9 @@ function launch() {
     },
     getStorageSync: (key) => (key === 'card_lan_identity_v1' ? { memberId: 'me' } : ''),
     onKeyboardHeightChange() {},
+    hideKeyboard() {
+      calls.push('hideKeyboard')
+    },
     showToast: () => calls.push('toast'),
     switchTab: () => calls.push('home'),
     connectSocket: () => calls.push('socket'),
@@ -68,6 +73,7 @@ function launch() {
   }
   const state = {
     roomId: 'lan_saved',
+    ownerMemberId: hosted ? 'me' : 'owner',
     displayCode: '1234',
     members: [],
     balances: [],
@@ -113,6 +119,7 @@ function launch() {
     api,
     page,
     calls,
+    joins,
     resolve(value) {
       if (value === 'timeout') return probe.fail({ errMsg: 'timeout' })
       const statusCode = value === 404 ? 404 : 200
@@ -183,3 +190,76 @@ for (const value of [false, 404, 'timeout']) {
     ])
   })
 }
+
+test('首页并发加载复用同一请求，下拉刷新等待后重新读取，扫码兼容旧房号和房间 ID', async () => {
+  const { page, calls, joins, resolve, scan } = launch()
+  const pending = Promise.all([
+    page.loadMyRooms(),
+    page.loadMyRooms(),
+    page.refreshRooms(),
+    page.refreshRooms(),
+  ])
+  resolve(true)
+  await pending
+  assert.deepEqual(calls, ['capabilities', 'stats/me/rooms', 'stats/me/rooms'])
+  assert.equal(page.refreshing.value, false)
+  await scan('https://host/?scene=code%3D0007&roomId=old')
+  await scan('?roomId=old-123')
+  await scan('5678')
+  await scan('?scene=%ZZ')
+  assert.deepEqual(
+    joins.map(({ code, roomId }) => (code ? { code } : { roomId })),
+    [{ code: '0007' }, { roomId: 'old-123' }, { code: '5678' }],
+  )
+  assert.equal(calls.at(-1), 'toast')
+  page.joinVisible.value = true
+  page.codeInput.value = ' 1234 '
+  await page.onJoinByCode()
+  assert.equal(page.joinVisible.value, false)
+  assert.equal(page.codeInput.value, '')
+  assert.deepEqual(calls.slice(-3), [
+    'rooms/join',
+    'hideKeyboard',
+    '/pages/room/index?roomId=online&mode=server',
+  ])
+})
+
+test('房主开房、输入本机房号和扫描原邀请都回到原房，密钥不符仍向房主请求', async () => {
+  const { page, resolve, calls, scan } = launch({ hosted: true })
+  const creating = page.onCreateRoom()
+  resolve(false)
+  await creating
+  page.codeInput.value = '1234'
+  await page.onJoinByCode()
+  await scan(invitation)
+  const target = '/pages/room/index?roomId=lan_saved&mode=lan'
+  assert.deepEqual(calls, [
+    'capabilities',
+    'storage',
+    'storage',
+    target,
+    'hideKeyboard',
+    target,
+    target,
+  ])
+  const other = JSON.parse(decodeURIComponent(invitation.slice('card-score-lan:'.length)))
+  await scan(
+    'card-score-lan:' + encodeURIComponent(JSON.stringify({ ...other, secret: 'different' })),
+  )
+  assert.deepEqual(calls.slice(-3), ['udp', 'storage', target])
+})
+
+test('只允许服务端模式通过分享卡片进入，并沿用 invCode', async () => {
+  for (const mode of [true, false]) {
+    const { page, resolve, calls, joins } = launch()
+    const entering = page.handleShareEntry({ invCode: 'inv-123' })
+    resolve(mode)
+    await entering
+    if (mode) {
+      assert.equal(joins[0].invCode, 'inv-123')
+      assert.equal(calls.at(-1), '/pages/room/index?roomId=online&mode=server')
+    } else {
+      assert.deepEqual(calls, ['capabilities', 'storage', 'toast'])
+    }
+  }
+})

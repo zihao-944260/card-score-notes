@@ -11,11 +11,35 @@ const compile = (source) =>
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText
 const room = parse(fs.readFileSync('src/pages/room/index.vue', 'utf8')).descriptor
-const pageScript = compile(compileScript(room, { id: 'transfer-test' }).content)
+// 页面逻辑拆到 TS 模块后仍然运行实际页面，只有平台和边界依赖使用下方替身。
+function bundlePage(contents) {
+  return require('esbuild').buildSync({
+    stdin: { contents, loader: 'ts', resolveDir: process.cwd() },
+    platform: 'node',
+    bundle: true,
+    write: false,
+    external: [
+      'vue',
+      '*.vue',
+      '@dcloudio/uni-app',
+      '@/stores/*',
+      '@/api/card',
+      '@/utils/roomMode',
+      '@/utils/format',
+      '@/utils/qr',
+      '@/composables/useAuth',
+      '@/composables/useThemeVars',
+      '@/composables/useSafeInset',
+      '@/composables/useRoomSocket',
+      '@/room/lan/*',
+    ],
+  }).outputFiles[0].text
+}
+const pageScript = bundlePage(compileScript(room, { id: 'transfer-test' }).content)
 const socketScript = compile(fs.readFileSync('src/composables/useRoomSocket.ts', 'utf8'))
 const localScript = compile(fs.readFileSync('src/room/lan/localData.ts', 'utf8'))
 
-const homeScript = compile(
+const homeScript = bundlePage(
   compileScript(parse(fs.readFileSync('src/pages/home/index.vue', 'utf8')).descriptor, {
     id: 'home-test',
   }).content,
@@ -50,6 +74,7 @@ async function openRoom(mode, { owner = false, create = false } = {}) {
     settings: { transferReminder: true, transferVibrate: true },
   })
   const submissions = []
+  const navigation = []
   let vibrations = 0
   const dependencies = {
     vue: { ...vue, onUnmounted() {}, onBeforeUnmount() {} },
@@ -66,7 +91,9 @@ async function openRoom(mode, { owner = false, create = false } = {}) {
       onHide: (fn) => {
         hooks.hide = fn
       },
-      onShow() {},
+      onShow(fn) {
+        hooks.show = fn
+      },
       onUnload: (fn) => {
         hooks.unload = fn
       },
@@ -104,6 +131,9 @@ async function openRoom(mode, { owner = false, create = false } = {}) {
       loadLanRoom: () => ({ state }),
       subscribeLanRooms: (fn) => {
         hooks.update = fn
+        return () => {
+          hooks.update = undefined
+        }
       },
     },
     '@/room/lan/client': {
@@ -115,14 +145,18 @@ async function openRoom(mode, { owner = false, create = false } = {}) {
   }
   function load(script) {
     const exports = {}
+    const module = { exports }
     vm.runInNewContext(script, {
       exports,
+      module,
       require: (id) => dependencies[id] || {},
       uni: {
         onKeyboardHeightChange() {},
         setClipboardData() {},
         showToast() {},
-        navigateTo() {},
+        navigateTo({ url }) {
+          navigation.push(url)
+        },
         vibrateLong: () => vibrations++,
         getStorageSync: () => '',
         connectSocket() {
@@ -147,7 +181,7 @@ async function openRoom(mode, { owner = false, create = false } = {}) {
       },
       clearTimeout: (fn) => timers.delete(fn),
     })
-    return exports
+    return module.exports
   }
   dependencies['@/room/lan/localData'] = load(localScript)
   dependencies['@/composables/useRoomSocket'] = load(socketScript)
@@ -172,6 +206,7 @@ async function openRoom(mode, { owner = false, create = false } = {}) {
     push,
     page,
     submissions,
+    navigation,
     vibrations: () => vibrations,
   }
 }
@@ -416,4 +451,146 @@ test('同房间重复进入后拒绝上次会话的响应，仍接受当前请�
   resolve(snapshot(6))
   await pending
   assert.equal(card.lastKnownVersion, 5)
+})
+
+test('局域网后台忽略推送，前台补流水不震动，卸载清理订阅和筹码渲染', async () => {
+  const { hooks, page, push, vibrations } = await openRoom('lan')
+  assert.equal(page.claims.value.length, 1)
+  hooks.hide()
+  assert.equal(page.potSceneActive.value, false)
+  push('hidden')
+  assert.equal(page.claims.value.length, 1)
+  hooks.show()
+  assert.equal(page.claims.value.length, 2)
+  assert.equal(page.potSceneActive.value, true)
+  assert.equal(vibrations(), 0)
+  push('foreground')
+  assert.equal(vibrations(), 1)
+  hooks.unload()
+  assert.equal(page.potSceneActive.value, false)
+  assert.equal(hooks.update, undefined)
+})
+
+test('切换流水筛选丢弃旧回包，撤回仅允许本人有效普通流水并防止重复请求', async () => {
+  const { hooks, page, api } = await openRoom('server')
+  const requests = []
+  api.listClaims = (id, p, size, filter) =>
+    new Promise((resolve) => requests.push({ id, p, size, filter, resolve }))
+  page.claimFilter.value = { scope: 'related' }
+  await vue.nextTick()
+  page.claimFilter.value = { scope: 'peer', peerOpenId: 'sender' }
+  await vue.nextTick()
+  assert.deepEqual(
+    requests.map((r) => [r.id, r.p, r.size, r.filter.scope]),
+    [
+      ['r', 1, 50, 'related'],
+      ['r', 1, 50, 'peer'],
+    ],
+  )
+  const item = {
+    id: 'paid',
+    type: 'pay',
+    status: 'active',
+    fromOpenId: 'me',
+    toOpenId: 'sender',
+    createdAt: new Date().toISOString(),
+  }
+  requests[1].resolve({ items: [item] })
+  await new Promise((resolve) => setImmediate(resolve))
+  requests[0].resolve({ items: [] })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(page.claimLines.value[0].id, 'paid')
+  assert.equal(page.claimsLoading.value, false)
+  assert.equal(page.canWithdraw(item), true)
+  for (const change of [
+    { fromOpenId: 'sender' },
+    { status: 'reversed' },
+    { type: 'pot' },
+    { createdAt: '2000-01-01' },
+  ])
+    assert.equal(page.canWithdraw({ ...item, ...change }), false)
+  let withdrawals = 0
+  api.withdrawClaim = async (id, claimId) => {
+    withdrawals++
+    assert.equal(id, 'r')
+    assert.equal(claimId, 'paid')
+  }
+  api.listClaims = async () => ({ items: [] })
+  await Promise.all([page.onWithdraw(item), page.onWithdraw(item)])
+  assert.equal(withdrawals, 1)
+  assert.equal(page.claims.value.length, 0)
+  hooks.unload()
+})
+
+test('底池换把关闭领取确认，失败后对账，房间码可重试，归档后不可打开', async () => {
+  const { hooks, page, api, card } = await openRoom('server')
+  card.currentRoom = snapshot(4)
+  await vue.nextTick()
+  page.openPotConfirm()
+  assert.equal(page.potConfirmVisible.value, true)
+  card.currentRoom = snapshot(5)
+  await vue.nextTick()
+  assert.equal(page.potConfirmVisible.value, false)
+  const calls = []
+  api.claimPot = async (id, handId) => {
+    calls.push(handId)
+    throw Error('changed')
+  }
+  api.getRoomState = async () => {
+    calls.push('state')
+    return snapshot(6)
+  }
+  api.listClaims = async () => {
+    calls.push('claims')
+    return { items: [] }
+  }
+  await Promise.all([page.confirmPotClaim(), page.confirmPotClaim()])
+  assert.deepEqual(calls, ['hand-5', 'state', 'claims'])
+  assert.equal(page.potBusy.value, false)
+  api.getQrcode = async () => {
+    throw Error('network')
+  }
+  await page.openQr()
+  assert.equal(page.qrFailed.value, true)
+  api.getQrcode = async () => ({ imageUrl: 'qr.jpg' })
+  await page.openQr()
+  assert.equal(page.qrImageUrl.value, 'qr.jpg')
+  assert.equal(page.qrFailed.value, false)
+  page.onQrImageError()
+  assert.equal(page.qrImageUrl.value, '')
+  page.qrVisible.value = false
+  card.currentRoom.status = 'archived'
+  await page.openQr()
+  assert.equal(page.qrVisible.value, false)
+  hooks.unload()
+})
+
+test('房主结算期间广播先到，HTTP 成功后只跳转一次，历史入口不播放动画', async () => {
+  const { hooks, page, api, card, navigation } = await openRoom('server', { owner: true })
+  card.currentRoom.conversionRateLocked = true
+  let finish
+  api.settle = () =>
+    new Promise((resolve) => {
+      finish = resolve
+    })
+  const pending = page.onSettle()
+  const result = {
+    settlementId: 'final',
+    round: 1,
+    balances: [],
+    plan: [],
+    matrix: [],
+    status: 'archived',
+  }
+  emitRoomEvent(hooks, 'round.settled', result)
+  assert.equal(navigation.length, 0)
+  finish(result)
+  await pending
+  assert.deepEqual(navigation, [
+    '/pages/settle/index?roomId=r&mode=server&settlementId=final&intro=1',
+  ])
+  hooks.show()
+  page.navigateToSettlement(false)
+  assert.match(navigation[1], /intro=0$/)
+  hooks.unload()
 })

@@ -4,8 +4,8 @@
  */
 import { ref, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
-import { useThemeVars } from '@/composables/useThemeVars'
-import { useSafeInset } from '@/composables/useSafeInset'
+import { useNavbarPageStyle } from '@/composables/useNavbarPageStyle'
+import { useRoomMembers } from '@/composables/useRoomMembers'
 import { ensureAuth } from '@/composables/useAuth'
 import { useCardStore } from '@/stores/card'
 import {
@@ -22,16 +22,14 @@ import ClaimFilterSelect from '@/components/card/ClaimFilterSelect/index.vue'
 import { guardRoomEntry } from '@/utils/roomMode'
 import { loadLanRoom } from '@/room/lan/storage'
 import {
+  filterLocalClaims,
   localMemberId,
   localRoomClaims,
   localRoomMembers,
   localRoomSettlement,
 } from '@/room/lan/localData'
 
-const { vars } = useThemeVars()
-const { topInset } = useSafeInset()
-/** 主题变量 + 顶部状态栏留白，合并为内联 style 字符串 */
-const rootStyle = computed(() => `${vars.value}; padding-top: calc(${topInset.value} + 44px);`)
+const rootStyle = useNavbarPageStyle()
 const card = useCardStore()
 
 const roomId = ref('')
@@ -70,14 +68,7 @@ function nameOf(id: string): string {
   return nameMap.value.get(id) || id.slice(0, 6)
 }
 
-function avatarFor(id: string): string {
-  const member = members.value.find((item) => item.openId === id)
-  return member?.avatarUrl || ''
-}
-
-function isFakeMember(id: string): boolean {
-  return members.value.find((member) => member.openId === id)?.role === 'fake'
-}
+const { avatarFor, isFakeMember } = useRoomMembers(members)
 
 async function load(): Promise<void> {
   if (lanRoom) {
@@ -115,17 +106,7 @@ async function onClaimFilterChange(filter: ClaimFilter): Promise<void> {
   if (lanRoom) {
     const local = loadLanRoom(roomId.value)
     const all = local ? localRoomClaims(local) : []
-    claims.value =
-      filter.scope === 'all'
-        ? all
-        : filter.scope === 'related'
-          ? all.filter(
-              (claim) => claim.fromOpenId === card.authOpenId || claim.toOpenId === card.authOpenId,
-            )
-          : all.filter(
-              (claim) =>
-                claim.fromOpenId === filter.peerOpenId || claim.toOpenId === filter.peerOpenId,
-            )
+    claims.value = filterLocalClaims(all, filter, card.authOpenId)
     return
   }
   const claimRes = await listClaims(roomId.value, 1, 100, claimFilter.value).catch(() => ({

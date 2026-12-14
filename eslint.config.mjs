@@ -61,6 +61,16 @@ export default [
       ],
     },
   },
+  // page.evaluate 回调由 Chromium 执行。
+  {
+    files: ['scripts/build-settlement-assets.cjs'],
+    languageOptions: { globals: { document: 'readonly', getComputedStyle: 'readonly' } },
+  },
+  // 微信原生组件通过 CommonJS 加载同目录资源。
+  {
+    files: ['src/wxcomponents/**/*.js'],
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
   { files: ['**/*.cjs'], rules: { '@typescript-eslint/no-require-imports': 'off' } },
   { files: ['src/env.d.ts'], rules: { '@typescript-eslint/no-empty-object-type': 'off' } },
   prettier,

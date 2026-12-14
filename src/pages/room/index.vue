@@ -3,24 +3,9 @@
  * 房间主界面：成员头像环 + 可选底池 + 本局流水 + 结算按钮（房主）
  * useRoomSocket 驱动 card.currentRoom / balances，claim.created 自动刷新
  */
-import { ref, computed, watch } from 'vue'
-import { onLoad, onUnload, onShow, onHide } from '@dcloudio/uni-app'
-import { useThemeVars } from '@/composables/useThemeVars'
-import { useSafeInset } from '@/composables/useSafeInset'
+import { ref } from 'vue'
+import { useNavbarPageStyle } from '@/composables/useNavbarPageStyle'
 import { useRoomSocket } from '@/composables/useRoomSocket'
-import { guardRoomEntry } from '@/utils/roomMode'
-import { ensureAuth } from '@/composables/useAuth'
-import { useCardStore } from '@/stores/card'
-import {
-  getRoomState,
-  listClaims,
-  getQrcode,
-  settle,
-  withdrawClaim,
-  claimPot,
-  type ClaimFilter,
-  type ListClaimsRes,
-} from '@/api/card'
 import MemberRing from '@/components/card/MemberRing/index.vue'
 import ClaimSheet from '@/components/card/ClaimSheet/index.vue'
 import ProfileEditSheet from '@/components/card/ProfileEditSheet/index.vue'
@@ -32,56 +17,36 @@ import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 import BaseIcon from '@/components/base/BaseIcon/index.vue'
 import ClaimFilterSelect from '@/components/card/ClaimFilterSelect/index.vue'
 import PotChips3D from '@/components/card/PotChips3D/index.vue'
-import { loadLanRoom, subscribeLanRooms } from '@/room/lan/storage'
-import { encodeInvite } from '@/room/lan/protocol'
-import { getLanIdentity } from '@/room/lan/identity'
-import { resumeLanHost } from '@/room/lan/host'
-import {
-  reconnectLanMember,
-  sendLanCommand,
-  syncLanMember,
-  syncLanProfile,
-} from '@/room/lan/client'
-import { localRoomClaims, localRoomSettlement, localRoomState } from '@/room/lan/localData'
-import { createQrImage } from '@/utils/qr'
 
-const { vars } = useThemeVars()
-const { topInset } = useSafeInset()
-/** 主题变量 + 顶部状态栏留白，合并为内联 style 字符串 */
-const rootStyle = computed(() => `${vars.value}; padding-top: calc(${topInset.value} + 44px);`)
-const card = useCardStore()
+import { useRoomSession } from '@/pages/room/useRoomSession'
+import { useRoomLifecycle } from '@/pages/room/useRoomLifecycle'
+import { useRoomClaims } from '@/pages/room/useRoomClaims'
+import { useRoomPot } from '@/pages/room/useRoomPot'
+import { useRoomSettlement } from '@/pages/room/useRoomSettlement'
+import { useRoomInvite } from '@/pages/room/useRoomInvite'
 
-const roomId = ref('')
-const roomMode = ref<'server' | 'lan'>('server')
-const claims = ref<ListClaimsRes['items']>([])
-const claimsLoading = ref(false)
-const claimSheetVisible = ref(false)
+const rootStyle = useNavbarPageStyle()
+const session = useRoomSession()
+const {
+  card,
+  roomId,
+  roomMode,
+  room,
+  myOpenId,
+  members,
+  balances,
+  isArchived,
+  settingsVisible,
+  openRoomSettings,
+  isFakeMember,
+  navigateToSettlement,
+  refreshRoomState,
+} = session
+
 const profileEditVisible = ref(false)
-const settingsVisible = ref(false)
-const targetMember = ref<{ openId: string; nickName: string; avatarUrl?: string } | null>(null)
-const qrVisible = ref(false)
-const qrImageUrl = ref('')
-let unsubscribeLan: (() => void) | undefined
-const qrLoading = ref(false)
-const qrFailed = ref(false)
-const settling = ref(false)
-const settleNavigated = ref(false)
-let roomVisible = true
-const potSceneActive = ref(true)
-const settlementPrompt = ref<{
-  handId: string
-  handNo: number
-  totalCent: number
-  stakeCent: number
-  count: number
-} | null>(null)
-const conversionPromptVisible = ref(false)
-const nowMs = ref(Date.now())
-const withdrawingClaimId = ref('')
-const potConfirmVisible = ref(false)
-const potBusy = ref(false)
-const claimFilter = ref<ClaimFilter>({ scope: 'all' })
-let withdrawTimer: ReturnType<typeof setInterval> | null = null
+function onProfileSaved(): void {
+  profileEditVisible.value = false
+}
 
 const roomSocket = useRoomSocket(roomId, {
   autoConnect: false,
@@ -90,513 +55,54 @@ const roomSocket = useRoomSocket(roomId, {
   },
   onRoundSettled: () => {
     // 请求中的房主由 REST 完成跳转；其余在线成员共用同一入口。
-    if (settling.value || !roomVisible) return
+    if (settling.value || !session.lifetime.visible) return
     navigateToSettlement(true)
   },
 })
 
-/** 当前房间状态 */
-const room = computed(() => (card.currentRoom?.roomId === roomId.value ? card.currentRoom : null))
-const myOpenId = computed(() => card.authOpenId)
+const {
+  potMemberIds,
+  potConfirmVisible,
+  potBusy,
+  currentWinnerName,
+  lastWinnerAvatar,
+  potScore,
+  memberName,
+  openPotConfirm,
+  confirmPotClaim,
+  onPotSettingsChanged,
+} = useRoomPot(session, () => Promise.all([refreshRoomState(), loadClaims()]))
 
-// 等待本房间的实际状态，避免沿用上一桌的设置或在后续同步时重复弹出。
-watch([room, myOpenId], ([state, me]) => {
-  if (!state || state.roomId !== roomId.value || card.newRoomSettingsId !== state.roomId) return
-  if (!me) return
-  card.newRoomSettingsId = ''
-  if (state.ownerOpenId === me && state.status === 'active') settingsVisible.value = true
-})
-/** 结算 = 终态：房间归档后整场结束 */
-const isArchived = computed(() => room.value?.status === 'archived')
-const members = computed(() => room.value?.members ?? [])
-const potMemberIds = computed(() => members.value.map((member) => member.openId))
-const balances = computed(() => room.value?.balances ?? [])
-watch(
-  () => room.value?.currentPot?.id,
-  () => {
-    potConfirmVisible.value = false
-  },
-)
-const currentWinnerName = computed(
-  () =>
-    members.value.find((p) => p.openId === myOpenId.value)?.nickName ||
-    room.value?.currentPot?.participants.find((p) => p.openId === myOpenId.value)?.nickName ||
-    '我',
-)
-
-function avatarFor(openId: string): string {
-  const member = members.value.find((item) => item.openId === openId)
-  return member?.avatarUrl || ''
-}
-
-function isFakeMember(openId: string): boolean {
-  return members.value.find((member) => member.openId === openId)?.role === 'fake'
-}
-
-function memberName(openId?: string | null): string {
-  return (
-    members.value.find((member) => member.openId === openId)?.nickName ||
-    room.value?.lastPot?.participants.find((member) => member.openId === openId)?.nickName ||
-    '—'
-  )
-}
-
-const lastWinnerAvatar = computed(() => {
-  const hand = room.value?.lastPot
-  if (!hand?.winnerOpenId) return ''
-  return (
-    avatarFor(hand.winnerOpenId) ||
-    hand.participants.find((p) => p.openId === hand.winnerOpenId)?.avatarUrl ||
-    ''
-  )
-})
-
-function potScore(score: number): string {
-  return String(Math.abs(score))
-}
-
-function withdrawRemainingSeconds(claim: ListClaimsRes['items'][number]): number {
-  const deadline = new Date(claim.createdAt).getTime() + 15_000
-  return Math.max(0, Math.ceil((deadline - nowMs.value) / 1000))
-}
-
-function canWithdraw(claim: ListClaimsRes['items'][number]): boolean {
-  return (
-    claim.type !== 'pot' &&
-    claim.status === 'active' &&
-    claim.fromOpenId === myOpenId.value &&
-    !isArchived.value &&
-    withdrawRemainingSeconds(claim) > 0
-  )
-}
-
-watch(
+const ledger = useRoomClaims(session, roomSocket.notifyTransfer)
+const {
+  claims,
+  claimsLoading,
+  claimSheetVisible,
+  targetMember,
   claimFilter,
-  () => {
-    void loadClaims()
-  },
-  { deep: true },
-)
-let claimsRequest = 0
+  claimLines,
+  withdrawRemainingSeconds,
+  canWithdraw,
+  onWithdraw,
+  onMemberSelect,
+  onClaimSuccess,
+  loadClaims,
+} = ledger
 
-const claimLines = computed(() => {
-  const ordinary = claims.value.filter((claim) => !claim.type.startsWith('pot_'))
-  const potClaims = claims.value
-    .filter((claim) => claim.type === 'pot_out')
-    .map((claim) => ({ ...claim, fromOpenId: claim.toOpenId, type: 'pot' }))
-  return [...ordinary, ...potClaims]
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-    .map((c) => {
-      const fromMember = members.value.find((m) => m.openId === c.fromOpenId)
-      const toMember = members.value.find((m) => m.openId === c.toOpenId)
-      const fromName = fromMember?.nickName || '我'
-      const toName = toMember?.nickName || '?'
-      const dir =
-        c.fromOpenId === myOpenId.value ? 'out' : c.toOpenId === myOpenId.value ? 'in' : 'other'
-      return {
-        ...c,
-        fromName,
-        toName,
-        fromAvatar: avatarFor(c.fromOpenId),
-        toAvatar: avatarFor(c.toOpenId),
-        dir,
-      }
-    })
-})
+const {
+  settling,
+  settlementPrompt,
+  conversionPromptVisible,
+  needsConversion,
+  onSettle,
+  confirmPotRefund,
+  openConversionSettings,
+  settleWithoutConversion,
+} = useRoomSettlement(session, claims)
 
-// 局域网流水只追加，撤回仅更新状态。进房、切换筛选和返回前台只更新已有笔数。
-let lanClaimCount = 0
-async function loadClaims(liveUpdate = false): Promise<void> {
-  if (disposed || !card.isCurrentRoom(roomId.value)) return
-  if (roomMode.value === 'lan') {
-    const local = loadLanRoom(roomId.value)
-    const items = local ? localRoomClaims(local) : []
-    const added = items.length - lanClaimCount
-    lanClaimCount = items.length
-    if (liveUpdate && roomVisible && local?.state.status === 'active' && added > 0) {
-      // localRoomClaims 按新到旧排列。先处理收款，再按界面筛选流水。
-      for (const item of items.slice(0, added).reverse()) {
-        if (
-          item.type !== 'claim' ||
-          item.status !== 'active' ||
-          item.toOpenId !== myOpenId.value ||
-          item.fromOpenId === myOpenId.value
-        )
-          continue
-        roomSocket.notifyTransfer(item.id, item.fromOpenId, item.amountCent)
-      }
-    }
-    const filter = claimFilter.value
-    const who = filter.scope === 'peer' ? filter.peerOpenId : myOpenId.value
-    claims.value =
-      filter.scope === 'all'
-        ? items
-        : items.filter((c) => c.fromOpenId === who || c.toOpenId === who)
-    return
-  }
-  const request = ++claimsRequest
-  claimsLoading.value = true
-  try {
-    const res = await listClaims(roomId.value, 1, 50, claimFilter.value)
-    if (!disposed && request === claimsRequest && card.isCurrentRoom(roomId.value))
-      claims.value = res.items
-  } catch {
-    // toast 已处理
-  } finally {
-    if (request === claimsRequest) claimsLoading.value = false
-  }
-}
-
-function openPotConfirm(): void {
-  const hand = room.value?.currentPot
-  if (!hand || potBusy.value || isArchived.value) return
-  potConfirmVisible.value = true
-}
-
-async function confirmPotClaim(): Promise<void> {
-  const hand = room.value?.currentPot
-  if (!hand || !myOpenId.value || !roomId.value || potBusy.value) return
-  potBusy.value = true
-  try {
-    if (roomMode.value === 'lan')
-      await sendLanCommand(roomId.value, { kind: 'pot-claim', handId: hand.id })
-    else await claimPot(roomId.value, hand.id)
-    potConfirmVisible.value = false
-    await Promise.all([refreshRoomState(), loadClaims()])
-  } catch {
-    potConfirmVisible.value = false
-    await Promise.all([refreshRoomState(), loadClaims()])
-  } finally {
-    potBusy.value = false
-  }
-}
-
-function onPotSettingsChanged(): void {
-  void Promise.all([refreshRoomState(), loadClaims()])
-}
-
-// 只在当前房间从进行中变成已结算时自动进入结果页，返回房间或查看历史不重复跳转。
-let awaitingLanSettlement = false
-
-async function initRoom(): Promise<void> {
-  if (roomMode.value === 'lan') {
-    card.authOpenId = getLanIdentity().memberId
-    unsubscribeLan = subscribeLanRooms((id) => {
-      if (id !== roomId.value || !roomVisible) return
-      void refreshRoomState()
-      void loadClaims(true)
-    })
-    const local = loadLanRoom(roomId.value)
-    lanClaimCount = local?.state.claims.length ?? 0
-    awaitingLanSettlement = local?.state.status === 'active'
-    if (local?.state.status === 'active') {
-      try {
-        if (local.state.ownerMemberId === card.authOpenId) await resumeLanHost(local)
-        else await reconnectLanMember(local)
-        void syncLanProfile(local.state.roomId).catch(() =>
-          uni.showToast({ title: '资料同步失败，请稍后重试', icon: 'none' }),
-        )
-      } catch (error) {
-        uni.showToast({
-          title: error instanceof Error ? error.message : '局域网连接失败',
-          icon: 'none',
-        })
-      }
-    }
-    await refreshRoomState()
-    await loadClaims()
-    return
-  }
-  await Promise.all([refreshRoomState(), loadClaims()])
-  roomSocket.connect()
-}
-
-/** 转积分后无条件拉最新全量净额，保证头像下数值不受 WS/版本对账时序影响。 */
-async function refreshRoomState(): Promise<void> {
-  if (disposed || !card.isCurrentRoom(roomId.value)) return
-  if (roomMode.value === 'lan') {
-    const local = loadLanRoom(roomId.value)
-    if (!local) {
-      uni.showToast({ title: '本机没有这个局域网房间', icon: 'none' })
-      return
-    }
-    if (!card.beginRoomRead(roomId.value)(localRoomState(local))) return
-    if (roomVisible && awaitingLanSettlement && local.state.status === 'archived') {
-      const settlement = localRoomSettlement(local)
-      if (settlement) {
-        awaitingLanSettlement = false
-        card.authOpenId = getLanIdentity().memberId
-        card.archiveRoom({ ...settlement, roomId: roomId.value })
-        navigateToSettlement(true)
-      }
-    }
-    return
-  }
-  try {
-    const apply = card.beginRoomRead(roomId.value)
-    const state = await getRoomState(roomId.value)
-    if (!disposed) apply(state)
-  } catch {
-    // request layer displays the error
-  }
-}
-
-function onMemberSelect(m: { openId: string; nickName: string }): void {
-  if (isArchived.value) return // 已结束，不可再记分
-  targetMember.value = {
-    ...m,
-    avatarUrl: members.value.find((member) => member.openId === m.openId)?.avatarUrl,
-  }
-  claimSheetVisible.value = true
-}
-
-function onProfileSaved(): void {
-  profileEditVisible.value = false
-}
-
-async function onClaimSuccess(): Promise<void> {
-  claimSheetVisible.value = false
-  targetMember.value = null
-  await Promise.all([loadClaims(), refreshRoomState()])
-}
-
-async function onWithdraw(claim: ListClaimsRes['items'][number]): Promise<void> {
-  if (!roomId.value || !canWithdraw(claim) || withdrawingClaimId.value) return
-  withdrawingClaimId.value = claim.id
-  try {
-    if (roomMode.value === 'lan')
-      await sendLanCommand(roomId.value, { kind: 'withdraw', claimId: claim.id })
-    else await withdrawClaim(roomId.value, claim.id)
-    await Promise.all([loadClaims(), refreshRoomState()])
-  } catch {
-    // ApiError 已 toast
-  } finally {
-    withdrawingClaimId.value = ''
-  }
-}
-
-function navigateToSettlement(playIntro = false): void {
-  if (disposed || !card.isCurrentRoom(roomId.value) || settleNavigated.value) return
-  const snapshot = card.settlement
-  const settlementId = snapshot?.roomId === roomId.value ? snapshot.settlementId : ''
-  const intro = playIntro && card.prepareSettlementIntro(roomId.value, settlementId)
-  if (playIntro && settlementId && !intro) return
-  settleNavigated.value = true
-  uni.navigateTo({
-    url: `/pages/settle/index?roomId=${encodeURIComponent(roomId.value)}&mode=${roomMode.value}&settlementId=${encodeURIComponent(settlementId)}&intro=${intro ? '1' : '0'}`,
-    fail: () => {
-      settleNavigated.value = false
-      uni.showToast({ title: '结算已完成，请重新打开结果', icon: 'none' })
-    },
-  })
-}
-
-async function settleRoom(
-  expectedPot: { handId: string; totalCent: number } | null = null,
-): Promise<void> {
-  if (!roomId.value || isArchived.value || settling.value) return
-  if (roomMode.value === 'lan') {
-    if (room.value?.ownerOpenId !== myOpenId.value) {
-      uni.showToast({ title: '请等待房主结算', icon: 'none' })
-      return
-    }
-    settling.value = true
-    try {
-      // 房主与成员共用本地存储更新通知，统一处理结算跳转。
-      await sendLanCommand(roomId.value, { kind: 'settle', expectedPot })
-    } catch (error) {
-      uni.showToast({
-        title: error instanceof Error ? error.message : '局域网结算失败',
-        icon: 'none',
-      })
-    } finally {
-      settling.value = false
-    }
-    return
-  }
-  settling.value = true
-  try {
-    const active = card.captureRoomSession(roomId.value)
-    const res = await settle(roomId.value, { expectedPot })
-    if (disposed || !active()) return
-    if (
-      !card.archiveRoom({
-        settlementId: res.settlementId,
-        roomId: roomId.value,
-        round: res.round,
-        balances: res.balances,
-        plan: res.plan,
-        matrix: res.matrix,
-        claimCount: claims.value.length,
-        createdAt: new Date().toISOString(),
-      })
-    )
-      return
-    navigateToSettlement(true)
-  } catch (error) {
-    if ((error as { code?: number })?.code === 6012) await refreshRoomState()
-    // 即使 HTTP 回包丢失，已收到的结算广播仍是服务端成功的凭据。
-    if (isArchived.value && card.settlement?.roomId === roomId.value) navigateToSettlement(true)
-  } finally {
-    settling.value = false
-  }
-}
-
-const needsConversion = computed(
-  () => roomMode.value === 'server' && room.value?.conversionRateLocked !== true,
-)
-
-async function onSettle(): Promise<void> {
-  if (!roomId.value || isArchived.value || settling.value || !room.value) return
-  if (room.value.ownerOpenId !== myOpenId.value) {
-    uni.showToast({ title: '请等待房主结算', icon: 'none' })
-    return
-  }
-  const hand = room.value.currentPot
-  if (hand?.status === 'open' && hand.totalCent > 0) {
-    settlementPrompt.value = {
-      handId: hand.id,
-      handNo: hand.handNo,
-      totalCent: hand.totalCent,
-      stakeCent: hand.stakeCent,
-      count: hand.participants.length,
-    }
-    return
-  }
-  if (needsConversion.value) {
-    conversionPromptVisible.value = true
-    return
-  }
-  await settleRoom()
-}
-
-async function confirmPotRefund(): Promise<void> {
-  const confirmed = settlementPrompt.value
-  settlementPrompt.value = null
-  if (!confirmed || settling.value || isArchived.value) return
-  const hand = room.value?.currentPot
-  if (hand?.id !== confirmed.handId || hand.totalCent !== confirmed.totalCent) {
-    uni.showToast({ title: '底池已变化，请重新确认结算', icon: 'none' })
-    return
-  }
-  await settleRoom({ handId: confirmed.handId, totalCent: confirmed.totalCent })
-}
-
-async function openQr(): Promise<void> {
-  if (!roomId.value || isArchived.value) return
-  if (roomMode.value === 'lan') {
-    const local = loadLanRoom(roomId.value)
-    if (!local) return
-    const invite = encodeInvite({
-      protocolVersion: 1,
-      mode: 'lan',
-      roomId: roomId.value,
-      displayCode: local.state.displayCode,
-      hostIp: local.hostIp,
-      port: local.port,
-      secret: local.secret,
-    })
-    qrVisible.value = true
-    qrLoading.value = true
-    qrFailed.value = false
-    qrImageUrl.value = ''
-    try {
-      qrImageUrl.value = createQrImage(invite)
-    } catch {
-      qrFailed.value = true
-    } finally {
-      qrLoading.value = false
-    }
-    return
-  }
-  qrVisible.value = true
-  qrLoading.value = true
-  qrFailed.value = false
-  qrImageUrl.value = ''
-  try {
-    const qr = await getQrcode(roomId.value)
-    qrImageUrl.value = qr.imageUrl
-  } catch {
-    qrFailed.value = true
-  } finally {
-    qrLoading.value = false
-  }
-}
-
-function openConversionSettings(): void {
-  settlementPrompt.value = null
-  conversionPromptVisible.value = false
-  settingsVisible.value = true
-}
-
-function openRoomSettings(): void {
-  settingsVisible.value = true
-}
-
-function settleWithoutConversion(): void {
-  conversionPromptVisible.value = false
-  if (room.value?.currentPot?.status === 'open' && room.value.currentPot.totalCent > 0) {
-    void onSettle()
-    return
-  }
-  void settleRoom()
-}
-
-function onQrImageError(): void {
-  qrImageUrl.value = ''
-  qrFailed.value = true
-}
-
-function copyRoomCode(): void {
-  if (!room.value?.code) return
-  uni.setClipboardData({
-    data: room.value.code,
-    success: () => uni.showToast({ title: '房号已复制', icon: 'none' }),
-  })
-}
-
-let disposed = false
-onLoad(async (query) => {
-  const id = query?.roomId ?? query?.id ?? ''
-  if (id) {
-    const mode = await guardRoomEntry(id, query?.mode)
-    if (!mode || disposed) return
-    if (mode === 'server' && (!(await ensureAuth()) || disposed)) return
-    card.selectRoom(id)
-    roomMode.value = mode
-    roomId.value = id
-    if (mode === 'lan') syncLanMember(id)
-    withdrawTimer = setInterval(() => {
-      nowMs.value = Date.now()
-    }, 1_000)
-    initRoom()
-  }
-})
-
-onShow(() => {
-  roomVisible = true
-  settleNavigated.value = false
-  if (roomMode.value === 'lan') {
-    syncLanMember(roomId.value)
-    void refreshRoomState()
-    void loadClaims()
-  }
-  potSceneActive.value = true
-})
-
-onHide(() => {
-  roomVisible = false
-  roomSocket.clearTransferToast()
-  potSceneActive.value = false
-})
-
-onUnload(() => {
-  disposed = true
-  unsubscribeLan?.()
-  roomSocket.dispose()
-  potSceneActive.value = false
-  if (withdrawTimer) clearInterval(withdrawTimer)
-})
+const { qrVisible, qrImageUrl, qrLoading, qrFailed, openQr, onQrImageError, copyRoomCode } =
+  useRoomInvite(session)
+const { potSceneActive } = useRoomLifecycle(session, ledger, roomSocket)
 </script>
 
 <template>

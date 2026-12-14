@@ -13,6 +13,10 @@ export type LanMessageType =
   | 'command'
   | 'ack'
   | 'snapshot'
+  | 'delta'
+  | 'snapshot-start'
+  | 'snapshot-request'
+  | 'snapshot-page'
   | 'settled'
   | 'error'
   | 'discover'
@@ -71,6 +75,25 @@ export type LanCommandPayload =
 const HEADER = 12
 const CHUNK = LAN_MAX_PACKET_BYTES - HEADER
 const MAX_PARTS = 256
+export const LAN_MAX_MESSAGE_BYTES = CHUNK * MAX_PARTS
+
+// 与 encodePackets 使用同一 JSON 表示。按 Unicode 码点计 UTF-8 字节，无需创建分片。
+export function jsonBytes(value: unknown): number {
+  return utf8Bytes(JSON.stringify(value))
+}
+
+export function utf8Bytes(text: string): number {
+  // 长流水主要由 ASCII 字段组成，只遍历需要额外字节的码点。
+  let size = text.length
+  const multi = /[\u0080-\u{10ffff}]/gu
+  let match: RegExpExecArray | null
+  while ((match = multi.exec(text))) {
+    const code = match[0].codePointAt(0)!
+    size += code < 0x800 ? 1 : 2
+  }
+  return size
+}
+
 const MAGIC = 0x4c414e31 // LAN1
 let packetId = Math.floor(Math.random() * 0xffffffff)
 

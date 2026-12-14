@@ -1086,8 +1086,10 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
         dt *= goal ? pace.open : pace.close
       }
       // A morphing surface may stay as it is for a moment before it goes back in (MORPH.closeDelay).
-      if (goal) lingered = 0, (rebounding = false)
-      else if (morphs && rewind === null && open.x > 0.004 && lingered < MORPH.closeDelay) {
+      if (goal) {
+        lingered = 0
+        rebounding = false
+      } else if (morphs && rewind === null && open.x > 0.004 && lingered < MORPH.closeDelay) {
         lingered += dt
         return (moving = true)
       }

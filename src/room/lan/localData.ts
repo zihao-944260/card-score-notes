@@ -1,4 +1,5 @@
 import type {
+  ClaimFilter,
   ListClaimsRes,
   MyRoomItem,
   MyStatsRes,
@@ -61,6 +62,16 @@ export function localRoomClaims(record: LanRoomRecord): ListClaimsRes['items'] {
       createdAt: claim.createdAt,
     }))
     .reverse()
+}
+
+export function filterLocalClaims(
+  items: ListClaimsRes['items'],
+  filter: ClaimFilter,
+  myOpenId: string,
+): ListClaimsRes['items'] {
+  if (filter.scope === 'all') return items
+  const who = filter.scope === 'peer' ? filter.peerOpenId : myOpenId
+  return items.filter((c) => c.fromOpenId === who || c.toOpenId === who)
 }
 
 export function localRoomState(record: LanRoomRecord): RoomStateRes {

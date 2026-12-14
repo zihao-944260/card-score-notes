@@ -9,6 +9,7 @@ import { useSafeInset } from '@/composables/useSafeInset'
 import { ensureAuth } from '@/composables/useAuth'
 import { joinRoom } from '@/api/card'
 import { ensureRoomMode } from '@/utils/roomMode'
+import { decodeScene, sceneRoomCode } from '@/room/scene'
 
 const { vars } = useThemeVars()
 const { topInset } = useSafeInset()
@@ -16,18 +17,10 @@ const message = ref('正在读取房间二维码…')
 /** 主题变量 + 顶部状态栏留白，合并为内联 style 字符串 */
 const rootStyle = computed(() => `${vars.value}; padding-top: ${topInset.value};`)
 
-function decodeScene(value: string): string {
-  try {
-    return decodeURIComponent(value)
-  } catch {
-    return value
-  }
-}
-
 onLoad(async (query) => {
   const scene = decodeScene(String(query?.scene || query?.code || query?.invCode || '')).trim()
-  const code = scene.match(/(?:^|&)code=(\d{4})(?:&|$)/)?.[1] || scene
-  if (!/^\d{4}$/.test(code)) {
+  const code = sceneRoomCode(scene)
+  if (!code) {
     message.value = '二维码无效，请让房主重新生成，或手动输入 4 位房号'
     return
   }

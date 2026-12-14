@@ -1,21 +1,37 @@
 import type { LanRoomState, LanPotHand } from '@/room/contracts'
 import { getLanIdentity, createDisplayCode, createLanRoomId, createLanSecret } from './identity'
 import { saveLanRoom, type LanRoomRecord } from './storage'
-import { createLanTransport, getLocalIp, type LanTransport } from './transport'
+import { createLanTransport, getLocalIp, type LanTransport, type LanEndpoint } from './transport'
 import {
   encodeInvite,
+  jsonBytes,
+  LAN_MAX_MESSAGE_BYTES,
   type LanCommandPayload,
   type LanDiscoveryPayload,
   type LanInvite,
   type LanMessage,
 } from './protocol'
 import { PROFILE_AVATARS, readLanProfile } from '../../utils/profile'
+import { createPageSender } from './snapshotPages'
+import { createDelta, type LanDelta } from './delta'
 import { writeLanLog } from './debug'
+
+interface Peer extends LanEndpoint {
+  delta: boolean
+  pages: boolean
+}
+
+// 能力随本次握手或心跳更新，旧版未声明时始终使用快照。
+function capabilities(message: LanMessage) {
+  const payload = message.payload as { deltaVersion?: number; pageVersion?: number }
+  return { delta: payload?.deltaVersion === 1, pages: payload?.pageVersion === 1 }
+}
 
 export interface LanHost extends LanRoomRecord {
   invite: LanInvite
   transport: LanTransport
-  peers: Map<string, { ip: string; port: number }>
+  pages: ReturnType<typeof createPageSender>
+  peers: Map<string, Peer>
   processedOperations: Set<string>
 }
 
@@ -38,12 +54,74 @@ function draftState(state: LanRoomState): LanRoomState {
   }
 }
 
-function commitHost(host: LanHost, state: LanRoomState, operationId?: string): void {
+function stateMessage(
+  secret: string,
+  state: LanRoomState,
+  type: 'snapshot' | 'welcome' | 'settled',
+  memberId: string,
+  operationId: string,
+): LanMessage {
+  return {
+    protocolVersion: 1,
+    type,
+    roomId: state.roomId,
+    memberId,
+    operationId,
+    baseVersion: state.stateVersion,
+    sentAt: Date.now(),
+    auth: secret,
+    payload: { state },
+  }
+}
+
+// v1 的 hello、心跳、广播和结算 ID 均短于 64 个 ASCII 字节，另计请求自带的长 ID。
+const reservedId = 'x'.repeat(64)
+function assertRoomFits(secret: string, state: LanRoomState, requestId = ''): void {
+  // 流水是主要开销，只序列化一次。空数组的两个括号已经计入消息。
+  const historyBytes = jsonBytes(state.claims) - 2
+  const compact = { ...state, claims: [] }
+  const longestMember = state.members.reduce(
+    (id, member) => (jsonBytes(member.memberId) > jsonBytes(id) ? member.memberId : id),
+    state.ownerMemberId,
+  )
+  const operationId = jsonBytes(requestId) > jsonBytes(reservedId) ? requestId : reservedId
+  // snapshot 是三种消息中最长的类型名，同时覆盖重连 welcome 和结算 settled。
+  const check = (candidate: LanRoomState, id: string) => {
+    const envelope = stateMessage(secret, candidate, 'snapshot', longestMember, id)
+    if (historyBytes + jsonBytes(envelope) > LAN_MAX_MESSAGE_BYTES)
+      throw new Error('局域网房间数据过大')
+  }
+  check(compact, operationId)
+  if (state.status === 'active') {
+    // 结算只依赖余额、底池和成员。复用退款和转账逻辑，预留下一版本的归档空间。
+    const archived = settlementDraft(compact, reservedId)
+    archived.stateVersion++
+    check(archived, reservedId)
+  }
+}
+
+function commitHost(
+  host: LanHost,
+  state: LanRoomState,
+  operationId?: string,
+  joining?: LanMessage,
+): void {
   state.stateVersion++
+  // 离线成员也必须能重连。房主重启时沿用上次已提交的能力记录。
+  const members = state.members.filter((m) => m.memberId !== state.ownerMemberId)
+  const pagedMembers = members
+    .map((m) => m.memberId)
+    .filter((id) => {
+      if (joining?.memberId === id) return capabilities(joining).pages
+      return host.peers.get(id)?.pages ?? host.pagedMembers?.includes(id)
+    })
+  if (pagedMembers.length !== members.length)
+    assertRoomFits(host.secret, state, joining?.operationId ?? operationId)
   const updatedAt = state.settlement?.createdAt ?? new Date().toISOString()
   saveLanRoom(
     {
       ref: host.ref,
+      pagedMembers,
       state,
       secret: host.secret,
       hostIp: host.hostIp,
@@ -56,6 +134,7 @@ function commitHost(host: LanHost, state: LanRoomState, operationId?: string): v
       members.splice(0, members.length, ...state.members)
       Object.assign(host.state, state, { members })
       host.updatedAt = updatedAt
+      host.pagedMembers = pagedMembers
       if (operationId) host.processedOperations.add(operationId)
     },
   )
@@ -115,6 +194,7 @@ async function createLanHostInternal(title: string, saved?: LanRoomRecord): Prom
   }
   const record = {
     ref: { mode: 'lan' as const, roomId },
+    pagedMembers: saved?.pagedMembers ?? [],
     state,
     secret,
     hostIp,
@@ -122,6 +202,7 @@ async function createLanHostInternal(title: string, saved?: LanRoomRecord): Prom
     updatedAt: new Date().toISOString(),
   }
   try {
+    if (!saved) assertRoomFits(secret, state)
     saveLanRoom(record)
   } catch (error) {
     transport.close()
@@ -132,6 +213,7 @@ async function createLanHostInternal(title: string, saved?: LanRoomRecord): Prom
     invite,
     transport,
     peers: new Map(),
+    pages: createPageSender(transport),
     // 已撤回的记分也已处理，恢复后重放原请求不能再次入账。
     processedOperations: new Set(state.claims.map((claim) => claim.operationId)),
   }
@@ -156,27 +238,46 @@ async function createLanHostInternal(title: string, saved?: LanRoomRecord): Prom
       return
     }
     if (message.roomId !== roomId || message.auth !== secret) return
+    if (message.type === 'snapshot-request') {
+      if (memberExists(state, message.memberId)) host.pages.respond(endpoint, message)
+      return
+    }
+    if (
+      (message.type === 'hello' || message.type === 'heartbeat') &&
+      !capabilities(message).pages &&
+      memberExists(state, message.memberId)
+    ) {
+      try {
+        assertRoomFits(secret, state, message.operationId)
+      } catch {
+        transport.send(endpoint, {
+          ...message,
+          type: 'error',
+          payload: { message: '请更新小程序后加入长局房间' },
+        })
+        return
+      }
+    }
     if (state.status === 'archived') {
       if (!memberExists(state, message.memberId)) return
       if (message.type === 'ack' && message.operationId === state.settlement?.settlementId) {
         host.peers.delete(message.memberId)
       } else if (message.type === 'heartbeat' || message.type === 'hello') {
-        transport.send(endpoint, {
-          protocolVersion: 1,
-          type: message.type === 'hello' ? 'welcome' : 'settled',
-          roomId,
-          memberId: state.ownerMemberId,
-          operationId: message.operationId,
-          baseVersion: state.stateVersion,
-          sentAt: Date.now(),
-          auth: secret,
-          payload: { state },
-        })
+        host.pages.send(
+          endpoint,
+          stateMessage(
+            secret,
+            state,
+            message.type === 'hello' ? 'welcome' : 'settled',
+            state.ownerMemberId,
+            message.operationId,
+          ),
+        )
       }
       return
     }
     if (message.type === 'heartbeat' && memberExists(state, message.memberId)) {
-      host.peers.set(message.memberId, endpoint)
+      host.peers.set(message.memberId, { ...endpoint, ...capabilities(message) })
       if (message.baseVersion < state.stateVersion) transportSend(host, endpoint)
       return
     }
@@ -188,19 +289,20 @@ async function createLanHostInternal(title: string, saved?: LanRoomRecord): Prom
           message.operationId,
           message.payload as LanCommandPayload,
         )
-        const response: LanMessage = {
-          protocolVersion: 1,
-          type: result.settled ? 'settled' : 'snapshot',
-          roomId,
-          memberId: message.memberId,
-          operationId: message.operationId,
-          baseVersion: host.state.stateVersion,
-          sentAt: Date.now(),
-          auth: secret,
-          payload: { state: host.state },
+        const peer = host.peers.get(message.memberId)
+        if (peer) {
+          // 已提交的操作不能因回执发送失败而向成员报告写入失败。
+          try {
+            // 发起人落后时直接随回执对账，保持原有操作 ID 确认机制。
+            const delta =
+              peer.delta && message.baseVersion === state.stateVersion - 1
+                ? result.delta
+                : undefined
+            host.pages.send(peer, updateMessage(host, message.memberId, message.operationId, delta))
+          } catch (error) {
+            writeLanLog('warn', 'host.response_send_failed', String(error))
+          }
         }
-        const endpoint = host.peers.get(message.memberId)
-        if (endpoint) transport.send(endpoint, response)
       } catch (error) {
         const endpoint = host.peers.get(message.memberId)
         if (endpoint)
@@ -242,7 +344,7 @@ async function createLanHostInternal(title: string, saved?: LanRoomRecord): Prom
           draft.currentPot.totalCent += draft.potStakeCent
           balance(draft, member.memberId).netCent -= draft.potStakeCent
         }
-        commitHost(host, draft)
+        commitHost(host, draft, undefined, message)
       } catch (error) {
         transport.send(endpoint, {
           protocolVersion: 1,
@@ -265,19 +367,9 @@ async function createLanHostInternal(title: string, saved?: LanRoomRecord): Prom
         seatNo: state.members.length,
       })
     }
-    host.peers.set(message.memberId, endpoint)
-    const response: LanMessage = {
-      protocolVersion: 1,
-      type: 'welcome',
-      roomId,
-      memberId: message.memberId,
-      operationId: message.operationId,
-      baseVersion: state.stateVersion,
-      sentAt: Date.now(),
-      auth: secret,
-      payload: { state },
-    }
-    transport.send(endpoint, response)
+    host.peers.set(message.memberId, { ...endpoint, ...capabilities(message) })
+    const response = stateMessage(secret, state, 'welcome', message.memberId, message.operationId)
+    host.pages.send(endpoint, response)
     writeLanLog('info', 'host.welcome_sent', {
       memberId: message.memberId,
       stateVersion: state.stateVersion,
@@ -360,7 +452,7 @@ export function applyLanCommand(
   memberId: string,
   operationId: string,
   command: LanCommandPayload,
-): { settled: boolean } {
+): { settled: boolean; delta?: LanDelta } {
   if (host.processedOperations.has(operationId)) {
     if (command.kind === 'claim' && !hasLanClaim(host.state, memberId, operationId, command))
       throw new Error('记分内容与原请求不一致')
@@ -462,23 +554,45 @@ export function applyLanCommand(
     state.currentPot = nextPot(state)
   }
   commitHost(host, state, operationId)
-  host.peers.forEach((endpoint) => transportSend(host, endpoint))
-  return { settled: false }
+  const delta = createDelta(state, command)
+  host.peers.forEach((peer) => transportSend(host, peer, peer.delta ? delta : undefined))
+  return { settled: false, delta }
 }
 
-function transportSend(host: LanHost, endpoint: { ip: string; port: number }): void {
+function updateMessage(
+  host: LanHost,
+  memberId: string,
+  operationId: string,
+  delta?: LanDelta,
+): LanMessage {
+  const { secret, state } = host
+  if (!delta)
+    return stateMessage(
+      secret,
+      state,
+      state.status === 'archived' ? 'settled' : 'snapshot',
+      memberId,
+      operationId,
+    )
+  return {
+    protocolVersion: 1,
+    type: 'delta',
+    roomId: state.roomId,
+    memberId,
+    operationId,
+    baseVersion: delta.stateVersion - 1,
+    sentAt: Date.now(),
+    auth: secret,
+    payload: delta,
+  }
+}
+
+function transportSend(host: LanHost, endpoint: LanEndpoint, delta?: LanDelta): void {
   try {
-    host.transport.send(endpoint, {
-      protocolVersion: 1,
-      type: 'snapshot',
-      roomId: host.state.roomId,
-      memberId: host.state.ownerMemberId,
-      operationId: `snapshot_${host.state.stateVersion}`,
-      baseVersion: host.state.stateVersion,
-      sentAt: Date.now(),
-      auth: host.secret,
-      payload: { state: host.state },
-    })
+    host.pages.send(
+      endpoint,
+      updateMessage(host, host.state.ownerMemberId, `snapshot_${host.state.stateVersion}`, delta),
+    )
   } catch (error) {
     writeLanLog('warn', 'host.snapshot_send_failed', String(error))
   }
@@ -492,7 +606,10 @@ export function getLanHost(roomId: string): LanHost | null {
   return hosts.get(roomId) || null
 }
 
-function buildSettlement(state: LanRoomState): NonNullable<LanRoomState['settlement']> {
+function buildSettlement(
+  state: LanRoomState,
+  settlementId: string,
+): NonNullable<LanRoomState['settlement']> {
   const balances = state.balances.map((item) => ({ ...item }))
   const debtors = balances
     .filter((item) => item.netCent < 0)
@@ -511,7 +628,7 @@ function buildSettlement(state: LanRoomState): NonNullable<LanRoomState['settlem
     if (creditors[creditor].netCent === 0) creditor += 1
   }
   return {
-    settlementId: `lan_settle_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+    settlementId,
     round: 1,
     balances,
     plan,
@@ -519,12 +636,8 @@ function buildSettlement(state: LanRoomState): NonNullable<LanRoomState['settlem
   }
 }
 
-export function settleLanHost(
-  host: LanHost,
-  operationId?: string,
-): NonNullable<LanRoomState['settlement']> {
-  if (host.state.status === 'archived' && host.state.settlement) return host.state.settlement
-  const state = draftState(host.state)
+function settlementDraft(source: LanRoomState, settlementId: string) {
+  const state = draftState(source)
   // 下一把自动扣下的底注尚未分配，结算前原路退回。
   const hand = state.currentPot
   if (hand?.status === 'open') {
@@ -533,26 +646,32 @@ export function settleLanHost(
     })
     state.currentPot = null
   }
-  const settlement = buildSettlement(state)
-  state.settlement = settlement
-  state.status = 'archived'
+  return { ...state, settlement: buildSettlement(state, settlementId), status: 'archived' as const }
+}
+
+export function settleLanHost(
+  host: LanHost,
+  operationId?: string,
+): NonNullable<LanRoomState['settlement']> {
+  if (host.state.status === 'archived' && host.state.settlement) return host.state.settlement
+  const state = settlementDraft(
+    host.state,
+    `lan_settle_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+  )
+  const { settlement } = state
   commitHost(host, state, operationId)
-  const message: LanMessage = {
-    protocolVersion: 1,
-    type: 'settled',
-    roomId: host.state.roomId,
-    memberId: host.state.ownerMemberId,
-    operationId: settlement.settlementId,
-    baseVersion: host.state.stateVersion,
-    sentAt: Date.now(),
-    auth: host.secret,
-    payload: { state: host.state },
-  }
+  const message = stateMessage(
+    host.secret,
+    host.state,
+    'settled',
+    host.state.ownerMemberId,
+    settlement.settlementId,
+  )
   // 只向尚未确认持久化的成员重发，单个端点异常不影响其他人。
   const deliver = (attempt: number) => {
     host.peers.forEach((endpoint) => {
       try {
-        host.transport.send(endpoint, message)
+        host.pages.send(endpoint, message)
       } catch (error) {
         writeLanLog('warn', 'host.settlement_send_failed', String(error))
       }

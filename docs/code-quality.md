@@ -1,28 +1,41 @@
 # 代码规范与提交
 
 使用 Node.js 22.22.1 或更高的 22.x 版本，以及 Yarn Classic 1.22.21。
-根目录和 server 各自维护 yarn.lock，禁止混用 npm 安装依赖。
+根目录和 server 各自维护 yarn.lock，使用 Yarn 安装依赖。admin 单独维护 package-lock.json，使用 npm ci 安装。
 
 ```sh
 yarn install --frozen-lockfile
 yarn --cwd server install --frozen-lockfile
+npm --prefix admin ci
 ```
 
 根目录安装会通过 prepare 自动启用 Husky；生产环境或不包含 Git 的构建目录可设置 HUSKY=0。
-仅安装 server 依赖可运行服务；开发时需安装根目录依赖以使用统一代码检查。
+仅安装 server 依赖可运行服务；运行统一检查前需安装三端依赖。
 
 ## 日常检查
 
+在仓库根目录执行 `yarn run check` 或 `npm run check`。Yarn Classic 的 `yarn check` 是内置命令，运行项目脚本时需保留 `run`。
+
+| 命令                       | 范围                                                                               |
+| -------------------------- | ---------------------------------------------------------------------------------- |
+| `yarn run check`           | 全仓 ESLint、Vue 模板、文档引用、三端类型检查和三端常规测试                        |
+| `yarn run check:build`     | 完成上述检查，另运行微信小程序、服务端及后台构建，更新各端 dist 产物               |
+| `yarn run check:templates` | 用各端的 Vue 编译器检查 src 和 admin/src 的单文件组件模板                          |
+| `yarn run check:docrefs`   | 检查 docs 内 Markdown 的本地链接、图片、引用定义和文档标题锚点，跳过外链与代码示例 |
+| `yarn test`                | 运行根目录 tests 下全部 *.test.cjs，包含小程序回归和工程脚本自测                   |
+| `yarn test:settlement`     | 只运行结算相关测试                                                                 |
+
+统一检查会继续运行其余步骤，最后列出失败项并返回非零退出码。按步骤标题中的目录和脚本名可以单独复查，例如 `yarn --cwd server type-check`、`npm --prefix admin test`。格式检查用 `yarn format:check`，自动修复用 `yarn lint:fix` 或 `yarn format`。
+
+### 数据库集成测试
+
+两个统一入口都关闭 MySQL 集成测试开关，服务端输出的 skipped 包含房间账本和反馈测试。要运行这两组测试，先把 `DATABASE_URL` 指向已完成迁移的独立本机 MySQL 测试库，再从根目录执行以下命令。测试会写入并清理测试数据。
+
 ```sh
-yarn lint
-yarn lint:fix
-yarn format
-yarn format:check
-yarn type-check
-yarn --cwd server type-check
-yarn --cwd server test
-yarn build:mp-weixin
+POT_INTEGRATION=1 FEEDBACK_DB_TEST=1 yarn --cwd server test
 ```
+
+### 代码规范
 
 ESLint 检查代码问题，Prettier 统一 2 空格、单引号、无分号、100 字符行宽及 LF 换行。
 Vue 页面允许单词名称；历史代码中的 any 暂不禁止，类型检查仍独立执行。
