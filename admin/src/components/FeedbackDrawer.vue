@@ -92,7 +92,15 @@ async function save() {
         {{ row.nickName || '（无昵称）' }} <span class="mono">{{ detail.openId }}</span>
       </div>
       <p>{{ detail.content }}</p>
-      <div v-if="detail.imageCount" class="pictures">
+      <p v-for="img in detail.hostedImages" :key="img.position">
+        <a :href="img.url" target="_blank" rel="noopener noreferrer"
+          >查看图片 {{ img.position + 1 }}</a
+        >
+        <span v-if="img.password">
+          · 访问密码 <code style="user-select: all">{{ img.password }}</code></span
+        >
+      </p>
+      <div v-if="detail.imageUrls.length" class="pictures">
         <template v-for="(path, index) in detail.imageUrls" :key="path">
           <el-image
             v-if="images[index]"

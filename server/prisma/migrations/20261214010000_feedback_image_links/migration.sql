@@ -1,0 +1,4 @@
+ALTER TABLE `FeedbackImage`
+    MODIFY COLUMN `data` MEDIUMBLOB NULL,
+    ADD COLUMN `url` VARCHAR(512) NULL,
+    ADD COLUMN `password` VARCHAR(64) NULL;

@@ -173,8 +173,19 @@ model FeedbackImage {
   feedbackId String
   position   Int
   format     String @db.VarChar(8)
-  data       Bytes  @db.MediumBlob
+  data       Bytes? @db.MediumBlob
+  url        String? @db.VarChar(512)
+  password   String? @db.VarChar(64)
   feedback   Feedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
 
   @@id([feedbackId, position])
+}
+
+model FeedbackImageReceipt {
+  tokenHash String   @id @db.Char(64)
+  openId    String
+  images    Json
+  expiresAt DateTime
+
+  @@index([expiresAt])
 }

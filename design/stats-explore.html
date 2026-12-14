@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>打牌记账 · 战绩 · 方案探索</title>
+<link rel="stylesheet" href="base.css">
+<!--
+  战绩页顶部摘要 · 三种方案并排对比
+  参考真实产品范式：
+   A 游戏战绩风 —— 胜率做成环形图（王者荣耀/MOBA 常见），左侧 donut + 右侧累计积分
+   B 理财/看板风 —— 累计积分 + 近 N 局走势线 + 环比 delta（Power BI / Domo KPI 卡）
+   C 仪表盘 KPI 风 —— 三张带图标+左色条的小卡（数据看板 / Steam KPI）
+  数据（示例）：累计积分 +128,540 分 · 总局数 128 · 胜率 60%
+  说明：环比 / 场均 等需额外字段，先做展示占位。
+-->
+<style>
+  .page { height: 100%; display: flex; flex-direction: column; }
+  .exp-tag { margin: 14px 2px 8px; font-size: 11px; font-weight: 700; letter-spacing: .3px; color: var(--d-text-3); }
+  .exp-tag b { color: var(--d-primary); }
+  .exp-card { overflow: hidden; }
+
+  /* ── A 游戏战绩风：胜率环 + 数据 ── */
+  .a { display: flex; align-items: center; gap: 16px; padding: 18px; }
+  .a .ring { flex: none; position: relative; width: 108px; height: 108px; }
+  .a .ring .track { fill: none; stroke: var(--d-border); stroke-width: 10; }
+  .a .ring .arc { fill: none; stroke: var(--d-agree); stroke-width: 10; stroke-linecap: round;
+                   stroke-dasharray: 165.9 276.5; transform: rotate(-90deg); transform-origin: 52px 52px; }
+  .a .ring .val { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .a .ring .val b { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--d-text-1); line-height: 1; }
+  .a .ring .val s { text-decoration: none; margin-top: 4px; font-size: 11px; color: var(--d-text-3); }
+  .a .data { flex: 1; min-width: 0; }
+  .a .data .row1 { display: flex; align-items: baseline; justify-content: space-between; }
+  .a .data .cap { font-size: 12px; color: var(--d-text-3); }
+  .a .data .delta { font-size: 11px; font-weight: 700; color: var(--d-agree); }
+  .a .data .net { font-size: 32px; font-weight: 800; line-height: 1; letter-spacing: -.5px;
+                   font-variant-numeric: tabular-nums; color: var(--d-agree); margin-top: 6px; }
+  .a .data .net small { font-size: 13px; font-weight: 600; color: var(--d-text-3); margin-left: 4px; }
+  .a .data .grid { display: flex; gap: 8px; margin-top: 14px; }
+  .a .data .gi { flex: 1; background: var(--d-bg-page); border-radius: 10px; padding: 8px 10px; }
+  .a .data .gi b { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .a .data .gi s { text-decoration: none; display: block; margin-top: 2px; font-size: 10px; color: var(--d-text-3); }
+
+  /* ── B 理财/看板风：走势线 + 环比 ── */
+  .b { padding: 18px; }
+  .b .bhead { display: flex; align-items: center; justify-content: space-between; }
+  .b .bhead .cap { font-size: 12px; color: var(--d-text-3); }
+  .b .tabs { display: flex; gap: 4px; }
+  .b .tabs span { font-size: 11px; padding: 3px 9px; border-radius: 999px; background: var(--d-fill); color: var(--d-text-2); }
+  .b .tabs span.on { background: var(--d-primary-light); color: var(--d-primary); font-weight: 700; }
+  .b .bnet { font-size: 34px; font-weight: 800; line-height: 1; letter-spacing: -.5px;
+              font-variant-numeric: tabular-nums; color: var(--d-text-1); margin-top: 8px; }
+  .b .bnet small { font-size: 13px; font-weight: 600; color: var(--d-text-3); margin-left: 5px; }
+  .b .bdelta { display: inline-flex; align-items: center; gap: 3px; margin-top: 8px; font-size: 11px; font-weight: 700;
+                color: var(--d-agree); }
+  .b .spark { display: block; width: 100%; height: 54px; margin-top: 12px; }
+  .b .spark-cap { margin-top: 8px; font-size: 10px; color: var(--d-text-3); }
+  .b .bfoot { display: flex; gap: 8px; margin-top: 12px; }
+  .b .bfoot .f { flex: 1; background: var(--d-bg-page); border-radius: 10px; padding: 8px 10px; }
+  .b .bfoot .f b { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .b .bfoot .f s { text-decoration: none; display: block; margin-top: 2px; font-size: 10px; color: var(--d-text-3); }
+
+  /* ── C 仪表盘 KPI 风：图标 + 左色条 ── */
+  .c { display: flex; gap: 10px; padding: 18px; }
+  .c .tile { flex: 1; min-width: 0; position: relative; background: var(--d-bg-page); border-radius: 12px;
+             padding: 12px 12px 12px 14px; overflow: hidden; }
+  .c .tile::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 2px; }
+  .c .tile.blue::before { background: var(--d-primary); }
+  .c .tile.gray::before { background: #c3c7cf; }
+  .c .tile.green::before { background: var(--d-agree); }
+  .c .tile .ico { width: 26px; height: 26px; border-radius: 8px; display: flex; align-items: center; justify-content: center; }
+  .c .tile.blue .ico { background: var(--d-primary-light); color: var(--d-primary); }
+  .c .tile.gray .ico { background: #eef0f3; color: var(--d-text-2); }
+  .c .tile.green .ico { background: var(--d-agree-light); color: var(--d-agree); }
+  .c .tile .v { margin-top: 10px; font-size: 19px; font-weight: 800; line-height: 1; letter-spacing: -.5px;
+                font-variant-numeric: tabular-nums; color: var(--d-text-1); white-space: nowrap; }
+  .c .tile.blue .v { color: var(--d-primary); }
+  .c .tile.green .v { color: var(--d-agree); }
+  .c .tile .k { margin-top: 5px; font-size: 11px; color: var(--d-text-3); }
+  .c .tile .d { margin-top: 4px; font-size: 10px; font-weight: 700; color: var(--d-agree); }
+  .c .tile .d.up::before { content: "▲ "; font-size: 8px; }
+  .c .tile .d.mut { color: var(--d-text-3); font-weight: 400; }
+  .c .tile .d.mut::before { content: ""; }
+
+  /* ── D 玩家名片风 ── */
+  .d-card { padding: 18px; }
+  .d-card .top { display: flex; align-items: center; gap: 14px; }
+  .d-card .ava { flex: none; width: 52px; height: 52px; border-radius: 50%;
+    background: linear-gradient(135deg, #5b8cf5, #2b6de8); color: #fff; font-size: 22px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center; }
+  .d-card .id { flex: 1; min-width: 0; }
+  .d-card .id .nm { font-size: 17px; font-weight: 700; }
+  .d-card .id .lvl { margin-top: 6px; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700;
+    color: var(--d-primary); background: var(--d-primary-light); padding: 2px 9px; border-radius: 999px; }
+  .d-card .id .lvl svg { width: 11px; height: 11px; }
+  .d-card .rule { height: 1px; background: var(--d-border); margin: 16px 0; }
+  .d-card .row3 { display: flex; }
+  .d-card .row3 .s { flex: 1; text-align: center; position: relative; }
+  .d-card .row3 .s + .s::before { content: ""; position: absolute; left: 0; top: 15%; bottom: 15%; width: 1px; background: var(--d-border); }
+  .d-card .row3 .s b { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .d-card .row3 .s b.pos { color: var(--d-agree); }
+  .d-card .row3 .s s { text-decoration: none; display: block; margin-top: 4px; font-size: 11px; color: var(--d-text-3); }
+
+  /* ── E Bento 网格风 ── */
+  .e { padding: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .e .t { border-radius: 14px; padding: 14px; }
+  .e .t.big { grid-column: 1 / -1; background: linear-gradient(135deg, #eaf1fe, #f4f8ff); }
+  .e .t.g { background: var(--d-agree-light); }
+  .e .t.n { background: var(--d-bg-page); }
+  .e .cap { font-size: 11px; color: var(--d-text-3); font-weight: 600; letter-spacing: .3px; }
+  .e .t.big .cap { color: var(--d-primary); }
+  .e .v { margin-top: 8px; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--d-text-1); }
+  .e .t.big .v { font-size: 30px; letter-spacing: -.5px; color: var(--d-primary); }
+  .e .t.big .v small { font-size: 13px; font-weight: 600; color: var(--d-text-3); margin-left: 4px; }
+
+  /* ── F 极简编辑风（无边框，落在页面底色上） ── */
+  .f { padding: 4px 2px; }
+  .f .flabel { font-size: 11px; letter-spacing: 2px; color: var(--d-text-3); font-weight: 700; }
+  .f .fnum { font-size: 48px; font-weight: 300; letter-spacing: -1px; line-height: 1.1; margin-top: 8px;
+    font-variant-numeric: tabular-nums; color: var(--d-text-1); }
+  .f .fnum.pos { color: var(--d-agree); }
+  .f .fnum small { font-size: 16px; font-weight: 400; color: var(--d-text-3); margin-left: 6px; letter-spacing: 0; }
+  .f .flist { margin-top: 18px; border-top: 1px solid var(--d-border); }
+  .f .flist .fr { display: flex; align-items: baseline; justify-content: space-between; padding: 12px 0; }
+  .f .flist .fr + .fr { border-top: 1px solid var(--d-border); }
+  .f .flist .fr span { font-size: 13px; color: var(--d-text-2); }
+  .f .flist .fr b { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  /* ── H 深色渐变卡风（发光数字） ── */
+  .h { position: relative; overflow: hidden; padding: 22px 20px;
+    background: linear-gradient(150deg, #1b3a8f 0%, #2b6de8 55%, #3d7bf0 100%);
+    color: #fff; box-shadow: 0 14px 34px rgba(30,70,160,.35); }
+  .h::before { content: ""; position: absolute; right: -30px; top: -40px; width: 190px; height: 190px;
+    background: radial-gradient(circle, rgba(255,255,255,.35), transparent 60%); }
+  .h .hcap { position: relative; font-size: 12px; font-weight: 600; letter-spacing: .5px; color: rgba(255,255,255,.85); }
+  .h .hnet { position: relative; margin-top: 12px; font-size: 40px; font-weight: 800; line-height: 1; letter-spacing: -1px;
+    font-variant-numeric: tabular-nums; color: #fff; text-shadow: 0 0 22px rgba(120,220,160,.55); }
+  .h .hnet small { font-size: 14px; font-weight: 600; color: rgba(255,255,255,.8); margin-left: 6px; letter-spacing: 0; }
+  .h .hdelta { position: relative; margin-top: 10px; font-size: 12px; font-weight: 700; color: #a7f3c8; }
+  .h .hfoot { position: relative; margin-top: 16px; display: flex; gap: 22px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.22); }
+  .h .hfoot .s b { font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .h .hfoot .s s { text-decoration: none; display: block; margin-top: 3px; font-size: 11px; color: rgba(255,255,255,.7); }
+
+  /* ── 底部对局列表（示意） ── */
+  .games { margin-top: 16px; }
+  .game { display: flex; align-items: center; gap: 12px; padding: 13px 14px 13px 16px; text-decoration: none; color: inherit; }
+  .game + .game { margin-top: 10px; }
+  .game .tile2 { flex: none; width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; }
+  .game .tile2 svg { filter: drop-shadow(0 2px 4px rgba(26,29,36,.10)); }
+  .game .main { flex: 1; min-width: 0; }
+  .game .main b { font-size: 15px; font-weight: 600; display: block; }
+  .game .main i { font-style: normal; margin-top: 4px; font-size: 12px; color: var(--d-text-3); display: block; }
+  .game .side { flex: none; text-align: right; }
+  .game .side .num { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .game .side .num.pos { color: var(--d-agree); } .game .side .num.neg { color: var(--d-danger); }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="statusbar">
+    <span>20:15</span>
+    <div class="icons">
+      <svg width="17" height="11" viewBox="0 0 17 11"><g fill="#1a1d24"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></g></svg>
+      <svg width="16" height="11" viewBox="0 0 16 11" fill="none" stroke="#1a1d24" stroke-width="1.7" stroke-linecap="round"><path d="M1.5 3.8a9.3 9.3 0 0 1 13 0"/><path d="M4 6.5a5.8 5.8 0 0 1 8 0"/><circle cx="8" cy="9.3" r="1.1" fill="#1a1d24" stroke="none"/></svg>
+      <svg width="25" height="12" viewBox="0 0 25 12"><rect x="0.5" y="0.5" width="21" height="11" rx="3" fill="none" stroke="#1a1d24" opacity=".4"/><rect x="2" y="2" width="15" height="8" rx="1.6" fill="#1a1d24"/><rect x="22.5" y="4" width="1.8" height="4" rx="0.9" fill="#1a1d24" opacity=".4"/></svg>
+    </div>
+  </div>
+  <div class="navbar">
+    <div class="title">我的战绩</div>
+    <div class="capsule">
+      <svg width="20" height="4" viewBox="0 0 20 4" fill="#1a1d24"><circle cx="2" cy="2" r="2"/><circle cx="10" cy="2" r="2"/><circle cx="18" cy="2" r="2"/></svg>
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#1a1d24" stroke-width="1.6"><circle cx="9" cy="9" r="7"/><circle cx="9" cy="9" r="2.6"/></svg>
+    </div>
+  </div>
+
+  <div class="page">
+    <div class="scroll">
+      <!-- 方案 A · 游戏战绩风 -->
+      <div class="exp-tag"><b>方案 A</b> · 游戏战绩风 · 胜率做成环形图</div>
+      <div class="exp-card card a">
+        <div class="ring">
+          <svg width="108" height="108" viewBox="0 0 104 104">
+            <circle class="track" cx="52" cy="52" r="44"/>
+            <circle class="arc" cx="52" cy="52" r="44"/>
+          </svg>
+          <div class="val"><b>60%</b><s>胜率</s></div>
+        </div>
+        <div class="data">
+          <div class="row1"><span class="cap">累计积分</span><span class="delta">▲ 较上期 +1,280</span></div>
+          <div class="net">+128,540<small>分</small></div>
+          <div class="grid">
+            <div class="gi"><b>128</b><s>总局数</s></div>
+            <div class="gi"><b>+1,004</b><s>场均(分)</s></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 方案 B · 理财/看板风 -->
+      <div class="exp-tag"><b>方案 B</b> · 理财/看板风 · 走势线 + 环比</div>
+      <div class="exp-card card b">
+        <div class="bhead">
+          <span class="cap">累计积分</span>
+          <div class="tabs"><span class="on">全部</span><span>本月</span></div>
+        </div>
+        <div class="bnet">+128,540<small>分</small></div>
+        <div class="bdelta">▲ +1,280 较上期</div>
+        <svg class="spark" viewBox="0 0 320 56" preserveAspectRatio="none">
+          <defs><linearGradient id="sf" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#2bb673" stop-opacity=".22"/>
+            <stop offset="1" stop-color="#2bb673" stop-opacity="0"/></linearGradient></defs>
+          <path d="M0,42 L40,36 L80,38 L120,26 L160,30 L200,15 L240,20 L280,9 L320,11 L320,56 L0,56 Z" fill="url(#sf)"/>
+          <polyline points="0,42 40,36 80,38 120,26 160,30 200,15 240,20 280,9 320,11"
+                    fill="none" stroke="#2bb673" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="320" cy="11" r="3.5" fill="#2bb673" stroke="#fff" stroke-width="2"/>
+        </svg>
+        <div class="spark-cap">近 8 局累计走势</div>
+        <div class="bfoot">
+          <div class="f"><b>128</b><s>总局数</s></div>
+          <div class="f"><b>60%</b><s>胜率</s></div>
+          <div class="f"><b>+1,004</b><s>场均(分)</s></div>
+        </div>
+      </div>
+
+      <!-- 方案 C · 仪表盘 KPI 风 -->
+      <div class="exp-tag"><b>方案 C</b> · 仪表盘 KPI 风 · 图标 + 左色条</div>
+      <div class="exp-card card c">
+        <div class="tile blue">
+          <div class="ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 9.5h4.5a1.8 1.8 0 0 1 0 3.6H9h5a1.8 1.8 0 0 1 0 3.6H9"/></svg></div>
+          <div class="v">+128,540</div><div class="k">累计积分(分)</div><div class="d up">较上期 +1,280</div>
+        </div>
+        <div class="tile gray">
+          <div class="ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 10h16M10 4v16"/></svg></div>
+          <div class="v">128</div><div class="k">总局数</div><div class="d mut">本月 +8</div>
+        </div>
+        <div class="tile green">
+          <div class="ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17 9 11l4 4 8-8"/><path d="M21 7h-5M21 7v5"/></svg></div>
+          <div class="v">60%</div><div class="k">胜率</div><div class="d up">+2%</div>
+        </div>
+      </div>
+
+      <!-- 方案 D · 玩家名片风 -->
+      <div class="exp-tag"><b>方案 D</b> · 玩家名片风 · 头像 + 段位 + 三指标</div>
+      <div class="exp-card card d-card">
+        <div class="top">
+          <div class="ava">阿</div>
+          <div class="id">
+            <div class="nm">阿滚</div>
+            <div class="lvl"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.6 5.3 5.9.9-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 8.2l5.9-.9z"/></svg> Lv.8 · 王牌</div>
+          </div>
+        </div>
+        <div class="rule"></div>
+        <div class="row3">
+          <div class="s"><b>128</b><s>总局数</s></div>
+          <div class="s"><b>60%</b><s>胜率</s></div>
+          <div class="s"><b class="pos">+128,540</b><s>累计积分</s></div>
+        </div>
+      </div>
+
+      <!-- 方案 E · Bento 网格风 -->
+      <div class="exp-tag"><b>方案 E</b> · Bento 拼贴网格 · 一大两小</div>
+      <div class="exp-card card e">
+        <div class="t big"><div class="cap">累计积分</div><div class="v">+128,540<small>分</small></div></div>
+        <div class="t n"><div class="cap">总局数</div><div class="v">128</div></div>
+        <div class="t g"><div class="cap">胜率</div><div class="v">60%</div></div>
+      </div>
+
+      <!-- 方案 F · 极简编辑风 -->
+      <div class="exp-tag"><b>方案 F</b> · 极简编辑风 · 纯字体 + 分隔线</div>
+      <div class="exp-card f">
+        <div class="flabel">累计积分 · TOTAL</div>
+        <div class="fnum pos">+128,540 <small>分</small></div>
+        <div class="flist">
+          <div class="fr"><span>总局数</span><b>128</b></div>
+          <div class="fr"><span>胜率</span><b>60%</b></div>
+        </div>
+      </div>
+
+      <!-- 方案 H · 深色渐变卡风 -->
+      <div class="exp-tag"><b>方案 H</b> · 深色渐变卡 · 发光数字（聚焦/高级）</div>
+      <div class="exp-card h">
+        <div class="hcap">累计积分</div>
+        <div class="hnet">+128,540<small>分</small></div>
+        <div class="hdelta">▲ +1,280 较上期</div>
+        <div class="hfoot">
+          <div class="s"><b>128</b><s>总局数</s></div>
+          <div class="s"><b>60%</b><s>胜率</s></div>
+        </div>
+      </div>
+
+      <!-- 底部对局列表（示意，共用） -->
+      <div class="games">
+        <div class="sec-head"><h2>对局记录</h2><span class="hint">共 128 局</span></div>
+        <div id="gameList"></div>
+      </div>
+      <div style="height:40px"></div>
+    </div>
+  </div>
+
+  <div class="tabbar">
+    <a class="tab" href="home.html" style="text-decoration:none"><div class="ico"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 9.5 11 3l7.5 6.5V18a1 1 0 0 1-1 1h-4v-5h-5v5h-4a1 1 0 0 1-1-1z"/></svg></div>首页<div class="bar"></div></a>
+    <div class="tab active"><div class="ico"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="#2b6de8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h14M5 16V9M11 16V4M17 16v-5"/></svg></div>战绩<div class="bar"></div></div>
+    <a class="tab" href="mine.html" style="text-decoration:none"><div class="ico"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="7.5" r="3.5"/><path d="M4 19c.6-3.6 3.4-5.5 7-5.5s6.4 1.9 7 5.5"/></svg></div>我的<div class="bar"></div></a>
+  </div>
+</div>
+
+<script>
+  const RANKS=['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+  const SUITS=[{s:'♠',red:false},{s:'♥',red:true},{s:'♦',red:true},{s:'♣',red:false}];
+  function cardSVG(){
+    const r=RANKS[Math.floor(Math.random()*RANKS.length)];
+    const {s,red}=SUITS[Math.floor(Math.random()*SUITS.length)];
+    const c=red?'var(--d-danger)':'var(--d-text-1)';
+    return `<svg width="38" height="38" viewBox="0 0 44 44" font-family="Georgia,serif">
+      <rect x="2.2" y="2.2" width="39.6" height="39.6" rx="7" fill="#fff" stroke="${c}" stroke-width="1.4"/>
+      <text x="6.5" y="14" font-size="10" font-weight="700" fill="${c}">${r}</text>
+      <text x="6.5" y="21.5" font-size="7.5" fill="${c}">${s}</text>
+      <g fill="${c}" font-size="9.5" text-anchor="middle"><text x="22" y="26">${s}</text><text x="16.5" y="33">${s}</text><text x="27.5" y="33">${s}</text></g>
+    </svg>`;
+  }
+  const games=[
+    {name:'周末麻将',date:'今天 18:00 · 4 人',net:38,pos:'pos'},
+    {name:'周三扑克',date:'12-03 20:30 · 4 人',net:-12,pos:'neg'},
+  ];
+  document.getElementById('gameList').innerHTML = games.map(g=>`
+    <a class="game card"><div class="tile2">${cardSVG()}</div>
+      <div class="main"><b>${g.name}</b><i>${g.date}</i></div>
+      <div class="side"><div class="num ${g.pos}">${g.net>0?'+':''}${g.net}</div></div></a>`).join('');
+</script>
+</body>
+</html>

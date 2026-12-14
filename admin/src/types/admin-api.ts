@@ -195,6 +195,7 @@ export interface FeedbackRow extends FeedbackBase {
 export interface FeedbackDetail extends FeedbackBase {
   content: string
   imageUrls: string[]
+  hostedImages?: { position: number; url: string; password: string | null }[]
   handledAt: string | null
   handledBy: string | null
   adminNote: string | null

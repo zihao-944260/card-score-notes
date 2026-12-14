@@ -107,15 +107,22 @@ adminFeedbacksRouter.get(
         adminNote: true,
         handledBy: true,
         handledAt: true,
-        images: { select: { position: true }, orderBy: { position: 'asc' } },
+        images: {
+          select: { position: true, url: true, password: true },
+          orderBy: { position: 'asc' },
+        },
       },
     })
     if (!row) return adminFail(res, 404, 404, '反馈不存在')
+    res.set('Cache-Control', 'private, no-store')
     const { images, ...detail } = row
     adminOk(res, {
       ...detail,
       imageCount: images.length,
-      imageUrls: images.map((img) => `/admin/feedbacks/${row.id}/images/${img.position}`),
+      hostedImages: images.filter((img) => img.url),
+      imageUrls: images
+        .filter((img) => !img.url)
+        .map((img) => `/admin/feedbacks/${row.id}/images/${img.position}`),
     })
   }),
 )
@@ -134,7 +141,7 @@ adminFeedbacksRouter.get(
         },
       },
     })
-    if (!image || !['jpeg', 'png', 'gif', 'webp'].includes(image.format))
+    if (!image?.data || !['jpeg', 'png', 'gif', 'webp'].includes(image.format))
       return adminFail(res, 404, 404, '图片不存在')
     res
       .set({ 'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff' })

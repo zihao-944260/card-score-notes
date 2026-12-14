@@ -49,12 +49,26 @@ export function startFeedbackMail(): () => void {
             .filter(Boolean)
             .join(' · '),
           messageId: `<feedback-${item.id}@card-score-notes.local>`,
-          text: item.content,
-          attachments: images.map((image) => ({
-            filename: `反馈图片-${image.position + 1}.${image.format}`,
-            contentType: `image/${image.format}`,
-            content: image.data,
-          })),
+          text: [
+            item.content,
+            ...images
+              .filter((img) => img.url)
+              .map(
+                (img) =>
+                  `反馈图片 ${img.position + 1} ${img.url}${img.password ? '\n访问密码 ' + img.password : ''}`,
+              ),
+          ].join('\n\n'),
+          attachments: images.flatMap((image) =>
+            image.data
+              ? [
+                  {
+                    filename: `反馈图片-${image.position + 1}.${image.format}`,
+                    contentType: `image/${image.format}`,
+                    content: image.data,
+                  },
+                ]
+              : [],
+          ),
         })
       } catch {
         const backoff = Math.min(3600000, 60000 * 2 ** Math.min(6, attempts - 1))

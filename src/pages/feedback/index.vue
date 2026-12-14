@@ -24,6 +24,7 @@ const error = ref('')
 const canSubmit = computed(
   () => !!title.value.trim() && !!content.value.trim() && !sending.value && !picking.value,
 )
+let uploaded: { paths: string; token: string; expires: number } | undefined
 let lastDraft = ''
 let clientToken = ''
 
@@ -82,10 +83,27 @@ async function submit() {
   try {
     if ((await ensureRoomMode()) === 'lan') throw new Error('局域网模式暂不支持提交反馈')
     if (!(await ensureAuth())) throw new Error('请先登录后重试')
-    const images = await Promise.all(photos.value.map(readPhoto))
-    await post('/feedback', { ...fields, images, clientToken }, { timeout: 60000 })
+    let imageToken: string | undefined
+    if (photos.value.length) {
+      const paths = JSON.stringify(photos.value)
+      if (uploaded?.paths === paths && uploaded.expires > Date.now()) {
+        imageToken = uploaded.token
+      } else {
+        const images = await Promise.all(photos.value.map(readPhoto))
+        const result = await post<{ imageToken: string }>(
+          '/feedback/images',
+          { images },
+          { timeout: 60000 },
+        )
+        if (!result?.imageToken) throw new Error('图片上传失败，请稍后重试')
+        imageToken = result.imageToken
+        uploaded = { paths, token: imageToken, expires: Date.now() + 14 * 60000 }
+      }
+    }
+    await post('/feedback', { ...fields, imageToken, clientToken }, { timeout: 60000 })
     submitted.value = true
   } catch (err) {
+    if (err instanceof Error && err.message.includes('图片凭证')) uploaded = undefined
     error.value = err instanceof Error ? err.message : '提交失败，请稍后重试'
   } finally {
     sending.value = false
@@ -144,7 +162,10 @@ function goBack() {
               ><text class="heading">上传图片</text
               ><text class="hint">{{ photos.length }} / 3</text></view
             >
-            <text class="hint">选填，最多 3 张，每张不超过 2 MB</text>
+            <text class="hint"
+              >选填，最多 3 张，每张不超过 2
+              MB。提交后图片将在第三方图床（img.scdn.io）公开，任何人都可通过链接查看。请先遮挡敏感信息。</text
+            >
             <view class="photos">
               <view v-for="(path, i) in photos" :key="path" class="tile">
                 <image class="thumb" :src="path" mode="aspectFill" @tap="preview(path)" />

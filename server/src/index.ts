@@ -19,6 +19,7 @@ import { potRouter } from './routes/pot'
 import { statsRouter } from './routes/stats'
 import { qrcodeRouter } from './routes/qrcode'
 import { feedbackRouter } from './routes/feedback'
+import { startReceiptCleanup } from './feedback/hosting'
 import { startFeedbackMail } from './feedback/mail'
 import { debuggerRouter } from './routes/debugger'
 import { adminRouter } from './admin'
@@ -71,6 +72,7 @@ const server = http.createServer(app)
 const wss = new WebSocketServer({ server, path: '/ws' })
 initRoomChannel(wss)
 scheduleDailyQrcodeCleanup()
+const stopReceiptCleanup = startReceiptCleanup()
 const stopFeedbackMail = startFeedbackMail()
 
 server.listen(PORT, () => {
@@ -80,6 +82,7 @@ server.listen(PORT, () => {
 // 优雅停机（SIGTERM/SIGINT）
 function shutdown(signal: string): void {
   console.log(`[card-score-notes] ${signal} received, shutting down...`)
+  stopReceiptCleanup()
   stopFeedbackMail()
   closeAllRoomChannel()
   server.close(() => {

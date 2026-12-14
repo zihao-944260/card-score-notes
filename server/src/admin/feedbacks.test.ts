@@ -91,6 +91,37 @@ it.runIf(process.env.FEEDBACK_DB_TEST === '1')(
             expect(response.headers.get('content-type')).toBe('image/png')
             expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes)
           }
+          const hosted = {
+            position: 0,
+            url: 'https://img.scdn.io/p/test.webp',
+            password: randomUUID(),
+          }
+          await tx.feedbackImage.update({
+            where: { feedbackId_position: { feedbackId: item.id, position: 0 } },
+            data: { url: hosted.url, password: hosted.password, data: null },
+          })
+          const publicImage = {
+            position: 1,
+            url: 'https://img.scdn.io/i/test.webp',
+            password: null,
+          }
+          await tx.feedbackImage.update({
+            where: { feedbackId_position: { feedbackId: item.id, position: 1 } },
+            data: { url: publicImage.url, data: null },
+          })
+          const updated = await get(path)
+          expect(updated.headers.get('cache-control')).toContain('no-store')
+          expect(await updated.json()).toMatchObject({
+            data: {
+              hostedImages: [hosted, publicImage],
+              imageUrls: [path + '/images/2'],
+              imageCount: 3,
+            },
+          })
+          expect((await get(path + '/images/0')).status).toBe(404)
+          expect(JSON.stringify(await getList('/admin/feedbacks?' + query))).not.toContain(
+            hosted.password,
+          )
           const save = (status: string) =>
             fetch(base + path + '/status', {
               method: 'POST',

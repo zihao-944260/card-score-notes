@@ -8,3 +8,25 @@
     at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
     at async getQrcode (/Users/duan/Desktop/card-score-notes/server/dist/wechat/wxacode.js:79:16)
     at async /Users/duan/Desktop/card-score-notes/server/dist/routes/qrcode.js:44:24
+PayloadTooLargeError: request entity too large
+    at readStream (/Users/duan/Desktop/card-score-notes/server/node_modules/raw-body/index.js:163:17)
+    at getRawBody (/Users/duan/Desktop/card-score-notes/server/node_modules/raw-body/index.js:116:12)
+    at read (/Users/duan/Desktop/card-score-notes/server/node_modules/body-parser/lib/read.js:80:3)
+    at jsonParser (/Users/duan/Desktop/card-score-notes/server/node_modules/body-parser/lib/types/json.js:142:5)
+    at Layer.handle [as handle_request] (/Users/duan/Desktop/card-score-notes/server/node_modules/express/lib/router/layer.js:95:5)
+    at trim_prefix (/Users/duan/Desktop/card-score-notes/server/node_modules/express/lib/router/index.js:328:13)
+    at /Users/duan/Desktop/card-score-notes/server/node_modules/express/lib/router/index.js:286:9
+    at Function.process_params (/Users/duan/Desktop/card-score-notes/server/node_modules/express/lib/router/index.js:346:12)
+    at next (/Users/duan/Desktop/card-score-notes/server/node_modules/express/lib/router/index.js:280:10)
+    at /Users/duan/Desktop/card-score-notes/server/node_modules/express/lib/router/index.js:646:15
+PayloadTooLargeError: request entity too large
+    at readStream (/Users/duan/Desktop/card-score-notes/server/node_modules/raw-body/index.js:163:17)
+    at getRawBody (/Users/duan/Desktop/card-score-notes/server/node_modules/raw-body/index.js:116:12)
+    at read (/Users/duan/Desktop/card-score-notes/server/node_modules/body-parser/lib/read.js:80:3)
+    at jsonParser (/Users/duan/Desktop/card-score-notes/server/node_modules/body-parser/lib/types/json.js:142:5)
+    at Layer.handle [as handle_request] (/Users/duan/Desktop/card-score-notes/server/node_modules/express/lib/router/layer.js:95:5)
+    at trim_prefix (/Users/duan/Desktop/card-score-notes/server/node_modules/express/lib/router/index.js:328:13)
+    at /Users/duan/Desktop/card-score-notes/server/node_modules/express/lib/router/index.js:286:9
+    at Function.process_params (/Users/duan/Desktop/card-score-notes/server/node_modules/express/lib/router/index.js:346:12)
+    at next (/Users/duan/Desktop/card-score-notes/server/node_modules/express/lib/router/index.js:280:10)
+    at /Users/duan/Desktop/card-score-notes/server/node_modules/express/lib/router/index.js:646:15

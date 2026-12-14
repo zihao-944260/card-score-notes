@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>打牌记账 · 战绩（重排版）</title>
+<link rel="stylesheet" href="base.css">
+<!--
+  战绩页顶部摘要重排版 · UI 稿（安静版 / 跟随页面浅色语言）
+  ─────────────────────────────
+  问题：旧版三格等宽，累计积分位数多（如 +128540）会溢出。
+  之前问题：整卡饱和蓝 hero 在浅色页面上太冲、突兀；花色水印/随机小图标也显乱。
+  方案：跟随「我的 / 对局列表」的浅色极简语言——白卡 + 微凉色底 + 大号 tabular 数字（千分位）；
+        数字按正负着绿/红（沿用对局列表 赢/输 的 #2bb673 / #e8544b），趋势用小胶囊；
+        总局数 / 胜率 降为底部两格（中缝竖线），不引入新配色，整页色系一致。
+  要点：数字 >6 位→34px、>9 位→28px 自动缩，单行不溢出；真机保留 ScoreTomorrow/ScoreChakraPetch 字体与「单位：分」。
+-->
+<style>
+  .page { height: 100%; display: flex; flex-direction: column; }
+
+  /* ── 摘要卡：白卡 + 微凉色底，跟随页面浅色语言 ── */
+  .score-card { margin-top: 8px; overflow: hidden; background: #fff; }
+
+  .sc-hero {
+    position: relative;
+    padding: 20px 20px 18px;
+    background: linear-gradient(180deg, #f3f7ff, #ffffff 78%);
+  }
+  .sc-top { display: flex; align-items: center; justify-content: space-between; }
+  .sc-label { font-size: 12px; font-weight: 600; letter-spacing: .4px; color: var(--d-text-3); }
+  .sc-trend {
+    display: inline-flex; align-items: center; gap: 3px;
+    padding: 3px 9px; border-radius: var(--r-pill);
+    font-size: 11px; font-weight: 700;
+    background: var(--d-fill); color: var(--d-text-2);
+  }
+  .sc-trend .tri { font-size: 8px; line-height: 1; }
+  .sc-trend.up { background: var(--d-agree-light); color: var(--d-agree); }
+  .sc-trend.down { background: var(--d-danger-light); color: var(--d-danger); }
+  .sc-num {
+    margin-top: 12px;
+    font-size: 44px; font-weight: 800; line-height: 1; letter-spacing: -1px;
+    font-variant-numeric: tabular-nums;
+    color: var(--d-text-1);
+  }
+  .sc-num.big { font-size: 34px; }
+  .sc-num.bigger { font-size: 28px; }
+  .sc-num.pos { color: var(--d-agree); }
+  .sc-num.neg { color: var(--d-danger); }
+  .sc-num .sc-unit { font-size: 15px; font-weight: 600; margin-left: 6px; letter-spacing: 0; color: var(--d-text-3); }
+
+  /* 次要指标：单条浅色带，两格 + 中缝竖线 */
+  .sc-cells {
+    display: flex;
+    border-top: 1px solid var(--d-border);
+    background: #fff;
+  }
+  .sc-cell { flex: 1; text-align: center; padding: 16px 8px 18px; position: relative; }
+  .sc-cell + .sc-cell::before {
+    content: ""; position: absolute; left: 0; top: 24%; bottom: 24%;
+    width: 1px; background: var(--d-border);
+  }
+  .sc-cell .v { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--d-text-1); }
+  .sc-cell .k { margin-top: 6px; font-size: 11px; letter-spacing: .3px; color: var(--d-text-3); }
+
+  .sc-caveat { padding: 12px 18px 14px; font-size: 11px; color: var(--d-text-3); text-align: center; background: #fff; }
+
+  /* ── 对局列表（沿用现有稿） ── */
+  .games { margin-top: 18px; }
+  .game { display: flex; align-items: center; gap: 12px; padding: 13px 14px 13px 16px; text-decoration: none; color: inherit; }
+  .game + .game { margin-top: 10px; }
+  .game .tile { flex: none; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; }
+  .game .tile svg { filter: drop-shadow(0 2px 4px rgba(26,29,36,.10)); }
+  .game .main { flex: 1; min-width: 0; }
+  .game .l1 { display: flex; align-items: center; gap: 8px; }
+  .game .l1 b { font-size: 15px; font-weight: 600; }
+  .game .l2 { margin-top: 5px; font-size: 12px; color: var(--d-text-3); }
+  .game .l2 i { font-style: normal; margin: 0 5px; color: #d2d5db; }
+  .game .side { flex: none; text-align: right; }
+  .game .side .num { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .game .side .num.pos { color: var(--d-agree); }
+  .game .side .num.neg { color: var(--d-danger); }
+  .game .side .num.zero { color: var(--d-text-3); }
+  .game .side .res { margin-top: 3px; }
+  .res-badge { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; }
+  .res-badge.win { background: var(--d-agree-light); color: var(--d-agree); }
+  .res-badge.lose { background: var(--d-danger-light); color: var(--d-danger); }
+  .res-badge.draw { background: var(--d-fill); color: var(--d-text-2); }
+  .card-transform { padding: 12px; }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="statusbar">
+    <span>20:15</span>
+    <div class="icons">
+      <svg width="17" height="11" viewBox="0 0 17 11"><g fill="#1a1d24"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></g></svg>
+      <svg width="16" height="11" viewBox="0 0 16 11" fill="none" stroke="#1a1d24" stroke-width="1.7" stroke-linecap="round"><path d="M1.5 3.8a9.3 9.3 0 0 1 13 0"/><path d="M4 6.5a5.8 5.8 0 0 1 8 0"/><circle cx="8" cy="9.3" r="1.1" fill="#1a1d24" stroke="none"/></svg>
+      <svg width="25" height="12" viewBox="0 0 25 12"><rect x="0.5" y="0.5" width="21" height="11" rx="3" fill="none" stroke="#1a1d24" opacity=".4"/><rect x="2" y="2" width="15" height="8" rx="1.6" fill="#1a1d24"/><rect x="22.5" y="4" width="1.8" height="4" rx="0.9" fill="#1a1d24" opacity=".4"/></svg>
+    </div>
+  </div>
+  <div class="navbar">
+    <div class="title">我的战绩</div>
+    <div class="capsule">
+      <svg width="20" height="4" viewBox="0 0 20 4" fill="#1a1d24"><circle cx="2" cy="2" r="2"/><circle cx="10" cy="2" r="2"/><circle cx="18" cy="2" r="2"/></svg>
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#1a1d24" stroke-width="1.6"><circle cx="9" cy="9" r="7"/><circle cx="9" cy="9" r="2.6"/></svg>
+    </div>
+  </div>
+
+  <div class="page">
+    <div class="scroll">
+      <div class="card-transform card">
+        <!-- 新摘要：白卡 + 累计积分 hero + 双指标 -->
+        <div class="score-card card">
+          <div class="sc-hero">
+            <div class="sc-top">
+              <span class="sc-label">累计积分</span>
+              <span class="sc-trend up" id="trend"><span class="tri">▲</span> 盈利</span>
+            </div>
+            <div class="sc-num pos" id="netNum" data-n="+128540">+128,540<span class="sc-unit">分</span></div>
+          </div>
+
+          <div class="sc-cells">
+            <div class="sc-cell"><div class="v">128</div><div class="k">总局数</div></div>
+            <div class="sc-cell"><div class="v">60%</div><div class="k">胜率</div></div>
+          </div>
+
+          <div class="sc-caveat">各房间单价不同，累计金额仅供参考 · 平局不计入胜率</div>
+        </div>
+
+        <!-- 对局记录 -->
+        <div class="games">
+          <div class="sec-head"><h2>对局记录</h2><span class="hint">近 4 局 · 共 128 局</span></div>
+          <div id="gameList"></div>
+        </div>
+      </div>
+      <div style="height:96px"></div>
+    </div>
+  </div>
+
+  <div class="tabbar">
+    <a class="tab" href="home.html" style="text-decoration:none">
+      <div class="ico"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 9.5 11 3l7.5 6.5V18a1 1 0 0 1-1 1h-4v-5h-5v5h-4a1 1 0 0 1-1-1z"/></svg></div>
+      首页<div class="bar"></div>
+    </a>
+    <div class="tab active">
+      <div class="ico"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="#2b6de8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h14M5 16V9M11 16V4M17 16v-5"/></svg></div>
+      战绩<div class="bar"></div>
+    </div>
+    <a class="tab" href="mine.html" style="text-decoration:none">
+      <div class="ico"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="7.5" r="3.5"/><path d="M4 19c.6-3.6 3.4-5.5 7-5.5s6.4 1.9 7 5.5"/></svg></div>
+      我的<div class="bar"></div>
+    </a>
+  </div>
+</div>
+
+<script>
+  // hero 数字按位数自动缩字号，并按正负着色 + 切趋势胶囊
+  (function fitNum(){
+    var el = document.getElementById('netNum');
+    var n = el.dataset.n;
+    var digits = n.replace(/[^0-9]/g, '').length;
+    el.classList.remove('big','bigger','pos','neg');
+    if (digits > 9) el.classList.add('bigger');
+    else if (digits > 6) el.classList.add('big');
+    var t = document.getElementById('trend');
+    var tri = t.querySelector('.tri');
+    if (n[0] === '-') { el.classList.add('neg'); t.className='sc-trend down'; tri.textContent='▼'; t.lastChild.textContent=' 亏损'; }
+    else if (n[0] === '+') { el.classList.add('pos'); t.className='sc-trend up'; tri.textContent='▲'; t.lastChild.textContent=' 盈利'; }
+    else { t.className='sc-trend'; tri.textContent=''; t.lastChild.textContent=' 持平'; }
+  })();
+
+  const RANKS=['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+  const SUITS=[{s:'♠',red:false},{s:'♥',red:true},{s:'♦',red:true},{s:'♣',red:false}];
+  function cardSVG(){
+    const r=RANKS[Math.floor(Math.random()*RANKS.length)];
+    const {s,red}=SUITS[Math.floor(Math.random()*SUITS.length)];
+    const c=red?'var(--d-danger)':'var(--d-text-1)';
+    return `<svg width="40" height="40" viewBox="0 0 44 44" font-family="Georgia,serif">
+      <rect x="2.2" y="2.2" width="39.6" height="39.6" rx="7" fill="#fff" stroke="${c}" stroke-width="1.4"/>
+      <text x="6.5" y="14" font-size="10" font-weight="700" fill="${c}">${r}</text>
+      <text x="6.5" y="21.5" font-size="7.5" fill="${c}">${s}</text>
+      <g fill="${c}" font-size="9.5" text-anchor="middle"><text x="22" y="26">${s}</text><text x="16.5" y="33">${s}</text><text x="27.5" y="33">${s}</text></g>
+    </svg>`;
+  }
+  const games=[
+    {name:'周末麻将',date:'今天 18:00',n:4,net:38,res:'win'},
+    {name:'周三扑克',date:'12-03 20:30',n:4,net:-12,res:'lose'},
+    {name:'周五麻将',date:'11-29 19:00',n:4,net:66,res:'win'},
+    {name:'公司午休局',date:'11-27 12:30',n:6,net:0,res:'draw'},
+  ];
+  const resText={win:'赢',lose:'输',draw:'平'};
+  const fmt=v=>(v>0?'+':'')+v;
+  document.getElementById('gameList').innerHTML = games.map(g=>`
+    <a class="game card" href="round.html">
+      <div class="tile">${cardSVG()}</div>
+      <div class="main">
+        <div class="l1"><b>${g.name}</b></div>
+        <div class="l2">${g.date}<i>|</i>${g.n} 人</div>
+      </div>
+      <div class="side">
+        <div class="num ${g.net>0?'pos':(g.net<0?'neg':'zero')}">${fmt(g.net)}</div>
+        <div class="res"><span class="res-badge ${g.res}">${resText[g.res]}</span></div>
+      </div>
+      <svg class="chev" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg>
+    </a>`).join('');
+</script>
+</body>
+</html>

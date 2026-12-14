@@ -8,3 +8,18 @@
 [card-score-notes] listening on :3000
 [admin:login] 登录成功 username=duanzihao ip=::ffff:127.0.0.1
 [admin:login] 登录成功 username=duanzihao ip=::ffff:127.0.0.1
+[admin:login] 登录成功 username=duanzihao ip=::ffff:127.0.0.1
+[card-score-notes] SIGTERM received, shutting down...
+[card-score-notes] server closed
+[feedback] 邮箱未配置，反馈将保留待发送
+[card-score-notes] listening on :3000
+[card-score-notes] SIGTERM received, shutting down...
+[card-score-notes] server closed
+[feedback] 邮箱未配置，反馈将保留待发送
+[card-score-notes] listening on :3000
+[admin:login] 登录成功 username=duanzihao ip=::ffff:127.0.0.1
+[card-score-notes] SIGTERM received, shutting down...
+[card-score-notes] server closed
+[feedback] 邮箱未配置，反馈将保留待发送
+[card-score-notes] listening on :3000
+[admin:login] 登录成功 username=duanzihao ip=::ffff:127.0.0.1
