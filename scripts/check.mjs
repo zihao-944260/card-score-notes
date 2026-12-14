@@ -5,6 +5,7 @@ const steps = [
   ['全仓 ESLint', '.', 'lint'],
   ['Vue 模板', '.', 'check:templates'],
   ['文档引用', '.', 'check:docrefs'],
+  ['后台接口类型兼容', '.', 'check:contracts'],
   ['小程序类型', '.', 'type-check'],
   ['服务端类型', 'server', 'type-check'],
   ['后台类型', 'admin', 'type-check'],

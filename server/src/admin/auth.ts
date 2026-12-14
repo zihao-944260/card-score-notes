@@ -4,6 +4,7 @@
  * 没有注册接口：首个管理员由 server/scripts/seed-admin.mjs 创建。
  */
 import { Router, type Request } from 'express'
+import type { AdminAccount, AdminSession, PasswordChanged } from './contracts'
 import { getPrisma } from '../db/prisma'
 import { AdminErrorCode, adminFail, adminOk } from './respond'
 import { signAdminJwt } from './token'
@@ -16,19 +17,12 @@ const USERNAME_RE = /^[A-Za-z0-9_.-]{3,32}$/
 const LOCK_THRESHOLD = 5
 const LOCK_MINUTES = 15
 
-interface PublicAdmin {
-  id: string
-  username: string
-  displayName: string
-  lastLoginAt: string | null
-}
-
 function toPublicAdmin(admin: {
   id: string
   username: string
   displayName: string
   lastLoginAt: Date | null
-}): PublicAdmin {
+}): AdminAccount {
   return {
     id: admin.id,
     username: admin.username,
@@ -99,7 +93,7 @@ adminAuthRouter.post('/login', async (req, res) => {
       data: { failedCount: 0, lockedUntil: null, lastLoginAt: new Date() },
     })
     console.log(`[admin:login] 登录成功 username=${username} ip=${clientIp(req)}`)
-    adminOk(res, { token: signAdminJwt(admin.id), admin: toPublicAdmin(updated) })
+    adminOk<AdminSession>(res, { token: signAdminJwt(admin.id), admin: toPublicAdmin(updated) })
   } catch (err) {
     console.error('[admin:login] 登录处理失败:', err)
     adminFail(res, 500, 500, '登录失败，请稍后重试')
@@ -155,5 +149,5 @@ adminAuthRouter.post('/profile/password', adminAuthMiddleware, async (req: Admin
     },
   })
   console.log(`[admin:password] 管理员改密成功 id=${adminId}`)
-  adminOk(res, { changed: true })
+  adminOk<PasswordChanged>(res, { changed: true })
 })

@@ -7,6 +7,7 @@ import { Router } from 'express'
 import { authMiddleware, getOpenId } from '../auth/middleware'
 import { getPrisma } from '../db/prisma'
 import { computeBalances, type Claim } from '../ledger/cardLedger'
+import { firstNetForOpenId } from '../ledger/settlementJson'
 import { broadcastToRoom } from '../ws/roomChannel'
 
 export const statsRouter = Router()
@@ -100,14 +101,7 @@ statsRouter.post('/me', authMiddleware, async (req, res) => {
     }> = []
 
     for (const [index, s] of settlements.entries()) {
-      const balArray =
-        typeof s.balances === 'string'
-          ? (JSON.parse(s.balances) as Array<{ openId: string; netCent: number }>)
-          : Array.isArray(s.balances)
-            ? (s.balances as Array<{ openId: string; netCent: number }>)
-            : []
-      const myBalance = balArray.find((b) => b.openId === openId)
-      const myNet = myBalance?.netCent ?? 0
+      const myNet = firstNetForOpenId(s.balances, openId)
 
       if (myNet > 0) winCount++
       else if (myNet < 0) loseCount++
@@ -208,13 +202,7 @@ statsRouter.post('/me/rooms', authMiddleware, async (req, res) => {
     let totalNetCent = 0
     if (!activeOnly) {
       for (const settlement of settlements) {
-        const balances =
-          typeof settlement.balances === 'string'
-            ? (JSON.parse(settlement.balances) as Array<{ openId: string; netCent: number }>)
-            : Array.isArray(settlement.balances)
-              ? (settlement.balances as Array<{ openId: string; netCent: number }>)
-              : []
-        const netCent = balances.find((balance) => balance.openId === openId)?.netCent ?? 0
+        const netCent = firstNetForOpenId(settlement.balances, openId)
         totalNetCent += netCent
         if (netCent > 0) wins++
         else if (netCent < 0) losses++
@@ -239,14 +227,7 @@ statsRouter.post('/me/rooms', authMiddleware, async (req, res) => {
             myNetCent =
               computeBalances(roomClaims).find((balance) => balance.openId === openId)?.netCent ?? 0
           } else {
-            const rawBalances = latestSettlementByRoom.get(r.id)?.balances
-            const balances =
-              typeof rawBalances === 'string'
-                ? (JSON.parse(rawBalances) as Array<{ openId: string; netCent: number }>)
-                : Array.isArray(rawBalances)
-                  ? (rawBalances as Array<{ openId: string; netCent: number }>)
-                  : []
-            myNetCent = balances?.find((balance) => balance.openId === openId)?.netCent ?? 0
+            myNetCent = firstNetForOpenId(latestSettlementByRoom.get(r.id)?.balances, openId)
           }
           return {
             roomId: r.id,

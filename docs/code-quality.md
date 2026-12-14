@@ -18,14 +18,19 @@ npm --prefix admin ci
 
 | 命令                       | 范围                                                                               |
 | -------------------------- | ---------------------------------------------------------------------------------- |
-| `yarn run check`           | 全仓 ESLint、Vue 模板、文档引用、三端类型检查和三端常规测试                        |
+| `yarn run check`           | 全仓 ESLint、Vue 模板、文档引用、后台接口类型兼容、三端类型检查和三端常规测试      |
 | `yarn run check:build`     | 完成上述检查，另运行微信小程序、服务端及后台构建，更新各端 dist 产物               |
+| `yarn run check:contracts` | 双向校验服务端与管理端声明的后台响应类型，包含可选字段、可空类型及分页结果         |
 | `yarn run check:templates` | 用各端的 Vue 编译器检查 src 和 admin/src 的单文件组件模板                          |
 | `yarn run check:docrefs`   | 检查 docs 内 Markdown 的本地链接、图片、引用定义和文档标题锚点，跳过外链与代码示例 |
 | `yarn test`                | 运行根目录 tests 下全部 *.test.cjs，包含小程序回归和工程脚本自测                   |
 | `yarn test:settlement`     | 只运行结算相关测试                                                                 |
 
 统一检查会继续运行其余步骤，最后列出失败项并返回非零退出码。按步骤标题中的目录和脚本名可以单独复查，例如 `yarn --cwd server type-check`、`npm --prefix admin test`。格式检查用 `yarn format:check`，自动修复用 `yarn lint:fix` 或 `yarn format`。
+
+[后台契约检查](../scripts/check-contracts.mjs)会枚举两个契约文件导出的类型。新增或修改响应时，同时更新 [server](../server/src/admin/contracts.ts) 和 [admin](../admin/src/types/admin-api.ts)。检查仅比较 TypeScript 声明，实际 HTTP 数据由路由测试验证。
+
+[双模式业务用例](../server/src/ledger/dualModeCases.json)用从 0 开始的座位下标标识参与人，0 为房主。普通检查运行局域网场景和服务端转账算法校验。服务端完整记分、入房和结算流程在 MySQL 集成测试中运行。
 
 ### 数据库集成测试
 

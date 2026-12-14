@@ -2,11 +2,23 @@ import { Router, type Request, type Response } from 'express'
 import type { Prisma } from '@prisma/client'
 import { getPrisma } from '../db/prisma'
 import { adminAuthMiddleware, getAdminId } from './middleware'
-import { adminFail, adminOk, readPage, readPageSize } from './respond'
+import type {
+  FeedbackDetail,
+  FeedbackRow,
+  FeedbackStatus,
+  FeedbackSaved,
+  ListResult,
+} from './contracts'
+import { type BeforeJson, adminFail, adminOk, readPage, readPageSize } from './respond'
 import { beijingDateEndUtc, beijingDateStartUtc } from './time'
 
 export const adminFeedbacksRouter = Router()
-const statuses = ['new', 'reading', 'resolved', 'ignored']
+const statuses: readonly string[] = [
+  'new',
+  'reading',
+  'resolved',
+  'ignored',
+] satisfies FeedbackStatus[]
 const categories = ['展示问题', '逻辑问题', '建议', '其他', '未分类']
 const fields = {
   id: true,
@@ -82,12 +94,13 @@ const list = handle(async (req, res) => {
       })
     : []
   const names = new Map(members.map((m) => [m.openId, m.nickName]))
-  adminOk(res, {
+  adminOk<ListResult<BeforeJson<FeedbackRow, 'createdAt' | 'notifiedAt'>>>(res, {
     total,
     page,
     pageSize,
     list: rows.map(({ _count, content, ...row }) => ({
       ...row,
+      status: row.status as FeedbackStatus,
       nickName: names.get(row.openId) ?? '',
       imageCount: _count.images,
       summary: Array.from(content).slice(0, 100).join(''),
@@ -116,10 +129,11 @@ adminFeedbacksRouter.get(
     if (!row) return adminFail(res, 404, 404, '反馈不存在')
     res.set('Cache-Control', 'private, no-store')
     const { images, ...detail } = row
-    adminOk(res, {
+    adminOk<BeforeJson<FeedbackDetail, 'createdAt' | 'notifiedAt' | 'handledAt'>>(res, {
       ...detail,
+      status: detail.status as FeedbackStatus,
       imageCount: images.length,
-      hostedImages: images.filter((img) => img.url),
+      hostedImages: images.filter((img): img is typeof img & { url: string } => Boolean(img.url)),
       imageUrls: images
         .filter((img) => !img.url)
         .map((img) => `/admin/feedbacks/${row.id}/images/${img.position}`),
@@ -179,6 +193,6 @@ adminFeedbacksRouter.post(
       },
     })
     if (!result.count) return adminFail(res, 409, 409, '反馈已变更或不存在，请重新打开后再处理')
-    adminOk(res, { saved: true })
+    adminOk<FeedbackSaved>(res, { saved: true })
   }),
 )

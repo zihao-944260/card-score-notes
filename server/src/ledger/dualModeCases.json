@@ -1,0 +1,63 @@
+[
+  {
+    "name": "连续同额、同 ID 重试、撤回及换算锁定",
+    "members": 2,
+    "rate": 7,
+    "payments": [
+      { "from": 0, "to": 1, "amount": 23, "repeat": true },
+      { "from": 0, "to": 1, "amount": 23 },
+      { "from": 1, "to": 0, "amount": 11, "withdraw": true }
+    ],
+    "stake": 0,
+    "winners": [],
+    "net": [-46, 46],
+    "serverPlan": [[0, 1, 46]],
+    "lanPlan": [[0, 1, 46]]
+  },
+  {
+    "name": "四人互转保留两种分配顺序",
+    "members": 4,
+    "rate": 1,
+    "payments": [
+      { "from": 0, "to": 2, "amount": 10 },
+      { "from": 1, "to": 3, "amount": 30 },
+      { "from": 1, "to": 2, "amount": 10 }
+    ],
+    "stake": 0,
+    "winners": [],
+    "net": [-10, -40, 20, 30],
+    "serverPlan": [
+      [1, 3, 30],
+      [1, 2, 10],
+      [0, 2, 10]
+    ],
+    "lanPlan": [
+      [0, 2, 10],
+      [1, 2, 10],
+      [1, 3, 30]
+    ]
+  },
+  {
+    "name": "连续领池、中途入房、续把后仅退当前底注",
+    "members": 2,
+    "rate": 3,
+    "payments": [],
+    "stake": 5,
+    "winners": [1, 2],
+    "joinAfterFirst": true,
+    "net": [-10, 0, 10],
+    "serverPlan": [[0, 2, 10]],
+    "lanPlan": [[0, 2, 10]]
+  },
+  {
+    "name": "未领池全额退款且平局无需转账",
+    "members": 2,
+    "rate": 1,
+    "payments": [],
+    "stake": 9,
+    "winners": [],
+    "net": [0, 0],
+    "serverPlan": [],
+    "lanPlan": []
+  }
+]

@@ -58,7 +58,7 @@ test('统一检查汇总多项失败并返回非零状态，隔离外部数据�
     cli,
     `
     if(process.env.POT_INTEGRATION !== '0' || process.env.FEEDBACK_DB_TEST !== '0') process.exit(2)
-    if(['lint','check:docrefs'].includes(process.argv[3])) process.exit(1)
+    if(['lint','check:docrefs','check:contracts'].includes(process.argv[3])) process.exit(1)
   `,
   )
   const result = run(cwd, 'check.mjs', {
@@ -67,6 +67,33 @@ test('统一检查汇总多项失败并返回非零状态，隔离外部数据�
     FEEDBACK_DB_TEST: '1',
   })
   assert.equal(result.status, 1)
-  assert.match(result.stderr, /检查失败（2\/9）.*ESLint.*文档引用/)
+  assert.match(result.stderr, /检查失败（3\/10）.*ESLint.*文档引用.*后台接口类型兼容/)
   assert.match(result.stdout, /后台测试/)
+})
+
+test('契约检查拦截两侧字段漂移、嵌套可选项和单侧新增类型', (t) => {
+  const cwd = fixture(t)
+  const server = join(cwd, 'server/src/admin')
+  const client = join(cwd, 'admin/src/types')
+  for (const dir of [server, client]) mkdirSync(dir, { recursive: true })
+  const file = join(client, 'admin-api.ts')
+  const source = 'export interface Room { net: number | null; plan: { amount:number }[] }'
+  writeFileSync(join(server, 'contracts.ts'), source)
+  writeFileSync(file, source)
+  assert.equal(run(cwd, 'check-contracts.mjs').status, 0)
+  writeFileSync(
+    file,
+    source
+      .replace('number | null', 'number')
+      .replace('amount:number', 'amount:number; note?:string') +
+      '\nexport type ClientOnly = string',
+  )
+  const error = run(cwd, 'check-contracts.mjs')
+  assert.equal(error.status, 1)
+  assert.match(error.stderr, /Room_to_client/)
+  assert.match(error.stderr, /ClientOnly/)
+  writeFileSync(file, source.replace('amount:number', 'amount:number; note?:string'))
+  assert.match(run(cwd, 'check-contracts.mjs').stderr, /Room_exact/)
+  writeFileSync(file, source.replace('number | null', 'number | null | string'))
+  assert.match(run(cwd, 'check-contracts.mjs').stderr, /Room_to_server/)
 })

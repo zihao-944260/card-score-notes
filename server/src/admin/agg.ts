@@ -6,7 +6,7 @@
  */
 import { Prisma } from '@prisma/client'
 import type { PrismaClient } from '@prisma/client'
-import { netForOpenId, parseBalances } from './balances'
+import { netForOpenId, parseBalances } from '../ledger/settlementJson'
 
 /**
  * 疑似测试号：/api/debugger 注入的假用户 openId 来自 randomUUID()（36 位带 -），

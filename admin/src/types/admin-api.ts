@@ -200,3 +200,16 @@ export interface FeedbackDetail extends FeedbackBase {
   handledBy: string | null
   adminNote: string | null
 }
+
+export interface FeedbackSaved {
+  saved: boolean
+}
+export interface PasswordChanged {
+  changed: boolean
+}
+export type FeedbackList = ListResult<FeedbackRow>
+
+export type AdminUserList = ListResult<AdminUserRow>
+export type AdminUserRoomList = ListResult<AdminUserRoomRow>
+export type AdminRoomList = ListResult<AdminRoomRow>
+export type AdminClaimList = ListResult<AdminClaimRow>

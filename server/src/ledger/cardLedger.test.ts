@@ -2,6 +2,7 @@
  * cardLedger 六用例（§7 / §10 / §16.8）
  * 空账本 / 2 人 / 4 人互欠 / 含并列金额(tie-break) / 分数余数补平 / 单条反向冲销归零
  */
+import dualModeCases from './dualModeCases.json'
 import { describe, expect, it } from 'vitest'
 import {
   type Balance,
@@ -232,4 +233,22 @@ describe('cardLedger 不变量', () => {
     expect(transfers.length).toBeLessThanOrEqual(2)
     expect(transfers.length).toBe(2) // 100 = 60+40，A 分给 B 和 C
   })
+})
+
+// 日常检查不依赖 MySQL，真实路由对同一组输入的执行见 pot.test.ts。
+it.each(dualModeCases)('双模式 · 转账方案还原逐人净额 · $name', (scenario) => {
+  const balances = scenario.net.map((netCent, i) => ({ openId: String(i), netCent }))
+  expect(validateZeroSum(balances)).toBe(true)
+  expect(
+    minimizeTransfers(balances).map((t) => [Number(t.from), Number(t.to), t.amountCent]),
+  ).toEqual(scenario.serverPlan)
+  for (const plan of [scenario.serverPlan, scenario.lanPlan]) {
+    const net = scenario.net.map(() => 0)
+    for (const [from, to, amount] of plan) {
+      expect(amount).toBeGreaterThan(0)
+      net[from] -= amount
+      net[to] += amount
+    }
+    expect(net).toEqual(scenario.net)
+  }
 })

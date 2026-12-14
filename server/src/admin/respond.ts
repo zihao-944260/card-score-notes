@@ -29,6 +29,11 @@ export interface AdminListResult<T> {
   pageSize: number
 }
 
+// Express 序列化响应时自动把 Date 转成 ISO 字符串。
+export type BeforeJson<T, Dates extends keyof T> = {
+  [K in keyof T]: K extends Dates ? Date | Extract<T[K], null> : T[K]
+}
+
 export function adminOk<T>(res: Response, data: T): void {
   res.json({ code: 0, data, serverTime: Date.now() })
 }

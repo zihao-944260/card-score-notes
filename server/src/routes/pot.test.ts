@@ -1,3 +1,5 @@
+import dualModeCases from '../ledger/dualModeCases.json'
+import type { Balance, Transfer } from '../ledger/cardLedger'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { once } from 'node:events'
 import WebSocket, { WebSocketServer } from 'ws'
@@ -101,6 +103,66 @@ describe.skipIf(!enabled)('房间账本与真实数据库事务', () => {
   async function current(roomId: string) {
     return getPrisma().cardPotHand.findFirstOrThrow({ where: { roomId, status: 'open' } })
   }
+
+  it.each(dualModeCases)('双模式 · 服务端 · $name', async (scenario) => {
+    const roomId = await createRoom()
+    const db = getPrisma()
+    const ids = [owner, peer, newcomer, randomUUID()]
+    for (let i = 2; i < scenario.members; i++) expect((await join(roomId, ids[i])).code).toBe(0)
+    const rate = () => post(roomId, 'conversion-rate', { conversionRate: scenario.rate })
+    expect((await rate()).code).toBe(0)
+    expect((await rate()).code).toBe(6011)
+    for (const payment of scenario.payments) {
+      const clientToken = randomUUID()
+      const pay = () =>
+        post(
+          roomId,
+          'claims',
+          { toOpenId: ids[payment.to], amountCent: payment.amount, clientToken },
+          ids[payment.from],
+        )
+      expect((await pay()).code).toBe(0)
+      if (payment.repeat) expect((await pay()).code).toBe(6007)
+      if (payment.withdraw) {
+        const row = await db.cardClaim.findFirstOrThrow({ where: { roomId, clientToken } })
+        expect((await post(roomId, `claims/${row.id}/withdraw`, {}, ids[payment.from])).code).toBe(
+          0,
+        )
+      }
+    }
+    if (scenario.stake)
+      expect(
+        (await post(roomId, 'pot-settings', { enabled: true, stakeCent: scenario.stake })).code,
+      ).toBe(0)
+    for (const [i, winner] of scenario.winners.entries()) {
+      if (i === 1 && scenario.joinAfterFirst) expect((await join(roomId, newcomer)).code).toBe(0)
+      const hand = await current(roomId)
+      expect(hand.totalCent).toBe(
+        (scenario.members + (i >= 1 && scenario.joinAfterFirst ? 1 : 0)) * scenario.stake,
+      )
+      expect((await post(roomId, 'pot/claim', { handId: hand.id }, ids[winner])).code).toBe(0)
+    }
+    expect((await post(roomId, 'settle')).code).toBe(0)
+    expect(
+      (await post(roomId, 'claims', { toOpenId: peer, amountCent: 1, clientToken: randomUUID() }))
+        .code,
+    ).toBe(6008)
+    expect((await db.cardRoom.findUniqueOrThrow({ where: { id: roomId } })).conversionRate).toBe(
+      scenario.rate,
+    )
+    expect(await db.cardPotHand.count({ where: { roomId, status: 'open' } })).toBe(0)
+    const stored = await db.cardSettlement.findFirstOrThrow({ where: { roomId } })
+    const balances = JSON.parse(stored.balances as string) as Balance[]
+    const plan = JSON.parse(stored.plan as string) as Transfer[]
+    expect(balances).toHaveLength(scenario.net.length)
+    expect(scenario.net.map((_, i) => balances.find((b) => b.openId === ids[i])?.netCent)).toEqual(
+      scenario.net,
+    )
+    expect(balances.reduce((sum, b) => sum + b.netCent, 0)).toBe(0)
+    expect(plan.map((t) => [ids.indexOf(t.from), ids.indexOf(t.to), t.amountCent])).toEqual(
+      scenario.serverPlan,
+    )
+  })
 
   it('房号唯一冲突后换号重试，房主仅占一个座位', async () => {
     const db = getPrisma()

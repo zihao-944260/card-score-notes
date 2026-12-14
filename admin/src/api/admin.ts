@@ -4,20 +4,21 @@
  */
 import { api, type RequestOptions } from './http'
 import type {
-  FeedbackRow,
+  FeedbackList,
   FeedbackDetail,
   FeedbackStatus,
   AdminAccount,
   MiniProgramConfig,
-  AdminClaimRow,
+  AdminClaimList,
   AdminOverview,
   AdminRoomDetail,
-  AdminRoomRow,
+  AdminRoomList,
   AdminSession,
   AdminUserDetail,
-  AdminUserRoomRow,
-  AdminUserRow,
-  ListResult,
+  AdminUserRoomList,
+  AdminUserList,
+  PasswordChanged,
+  FeedbackSaved,
   RoomStatusFilter,
 } from '@/types/admin-api'
 
@@ -71,7 +72,7 @@ function pageParams<T extends object>(query: T) {
 
 export const adminApi = {
   feedbacks: (query: Record<string, unknown>, openId?: string, options?: RequestOptions) =>
-    api.get<ListResult<FeedbackRow>>(
+    api.get<FeedbackList>(
       openId ? `/admin/users/${encodeURIComponent(openId)}/feedbacks` : '/admin/feedbacks',
       pageParams(query),
       options,
@@ -79,7 +80,7 @@ export const adminApi = {
   feedback: (id: string, options?: RequestOptions) =>
     api.get<FeedbackDetail>(`/admin/feedbacks/${encodeURIComponent(id)}`, undefined, options),
   saveFeedback: (id: string, status: FeedbackStatus, adminNote: string, handledAt: string | null) =>
-    api.post<{ saved: boolean }>(`/admin/feedbacks/${encodeURIComponent(id)}/status`, {
+    api.post<FeedbackSaved>(`/admin/feedbacks/${encodeURIComponent(id)}/status`, {
       status,
       adminNote,
       handledAt,
@@ -97,36 +98,32 @@ export const adminApi = {
     api.get<AdminAccount>('/admin/profile', undefined, options),
 
   changePassword: (currentPassword: string, newPassword: string, options?: RequestOptions) =>
-    api.post<{ changed: boolean }>(
-      '/admin/profile/password',
-      { currentPassword, newPassword },
-      options,
-    ),
+    api.post<PasswordChanged>('/admin/profile/password', { currentPassword, newPassword }, options),
 
   overview: (staleDays?: number, options?: RequestOptions) =>
     api.get<AdminOverview>('/admin/overview', { staleDays }, options),
 
   users: (query: UserListQuery, options?: RequestOptions) =>
-    api.get<ListResult<AdminUserRow>>('/admin/users', pageParams(query), options),
+    api.get<AdminUserList>('/admin/users', pageParams(query), options),
 
   userDetail: (openId: string, options?: RequestOptions) =>
     api.get<AdminUserDetail>(`/admin/users/${encodeURIComponent(openId)}`, undefined, options),
 
   userRooms: (openId: string, query: UserRoomsQuery, options?: RequestOptions) =>
-    api.get<ListResult<AdminUserRoomRow>>(
+    api.get<AdminUserRoomList>(
       `/admin/users/${encodeURIComponent(openId)}/rooms`,
       pageParams(query),
       options,
     ),
 
   rooms: (query: RoomListQuery, options?: RequestOptions) =>
-    api.get<ListResult<AdminRoomRow>>('/admin/rooms', pageParams(query), options),
+    api.get<AdminRoomList>('/admin/rooms', pageParams(query), options),
 
   roomDetail: (id: string, options?: RequestOptions) =>
     api.get<AdminRoomDetail>(`/admin/rooms/${encodeURIComponent(id)}`, undefined, options),
 
   roomClaims: (id: string, query: ClaimListQuery, options?: RequestOptions) =>
-    api.get<ListResult<AdminClaimRow>>(
+    api.get<AdminClaimList>(
       `/admin/rooms/${encodeURIComponent(id)}/claims`,
       pageParams(query),
       options,

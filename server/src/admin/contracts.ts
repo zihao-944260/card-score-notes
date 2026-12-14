@@ -195,3 +195,44 @@ export type AdminUserList = AdminListResult<AdminUserRow>
 export type AdminUserRoomList = AdminListResult<AdminUserRoomRow>
 export type AdminRoomList = AdminListResult<AdminRoomRow>
 export type AdminClaimList = AdminListResult<AdminClaimRow>
+
+export type ListResult<T> = AdminListResult<T>
+
+export interface MiniProgramConfig {
+  lanModeEnabled: boolean
+  updatedAt: string | null
+  updatedBy: string | null
+}
+
+export type FeedbackStatus = 'new' | 'reading' | 'resolved' | 'ignored'
+interface FeedbackBase {
+  id: string
+  openId: string
+  title: string | null
+  category: string | null
+  status: FeedbackStatus
+  createdAt: string
+  notifiedAt: string | null
+  attempts: number
+  imageCount: number
+}
+export interface FeedbackRow extends FeedbackBase {
+  nickName: string
+  summary: string
+}
+export interface FeedbackDetail extends FeedbackBase {
+  content: string
+  imageUrls: string[]
+  hostedImages?: { position: number; url: string; password: string | null }[]
+  handledAt: string | null
+  handledBy: string | null
+  adminNote: string | null
+}
+
+export interface FeedbackSaved {
+  saved: boolean
+}
+export interface PasswordChanged {
+  changed: boolean
+}
+export type FeedbackList = ListResult<FeedbackRow>

@@ -13,8 +13,10 @@ import { Prisma } from '@prisma/client'
 import { Router, type Request, type Response } from 'express'
 import { getPrisma } from '../db/prisma'
 import { countByRoomIds, nickNamesByOpenIds, toIso } from './agg'
-import { parseBalances, parsePlan } from './balances'
+import { parseBalances, parsePlan } from '../ledger/settlementJson'
 import type {
+  AdminClaimList,
+  AdminRoomList,
   AdminClaimRow,
   AdminPotHandRow,
   AdminRoomDetail,
@@ -160,7 +162,7 @@ adminRoomsRouter.get('/rooms', async (req: Request, res: Response) => {
         .map((member) => [`${member.roomId}:${member.openId}`, member.nickName]),
     )
 
-    adminOk(res, {
+    adminOk<AdminRoomList>(res, {
       list: rows.map((row) =>
         mapRoom(
           row,
@@ -361,7 +363,7 @@ adminRoomsRouter.get('/rooms/:id/claims', async (req: Request, res: Response) =>
       clientToken: row.clientToken,
       createdAt: toIso(row.createdAt) ?? '',
     }))
-    adminOk(res, { list, total, page, pageSize })
+    adminOk<AdminClaimList>(res, { list, total, page, pageSize })
   } catch (err) {
     fail(res, err, 'room-claims')
   }

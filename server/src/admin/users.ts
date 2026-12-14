@@ -19,8 +19,14 @@ import {
   toCount,
   toIso,
 } from './agg'
-import { netForOpenId, parseBalances } from './balances'
-import type { AdminUserDetail, AdminUserRoomRow, AdminUserRow } from './contracts'
+import { netForOpenId, parseBalances } from '../ledger/settlementJson'
+import type {
+  AdminUserList,
+  AdminUserRoomList,
+  AdminUserDetail,
+  AdminUserRoomRow,
+  AdminUserRow,
+} from './contracts'
 import { adminAuthMiddleware } from './middleware'
 import { AdminErrorCode, adminFail, adminOk, readPage, readPageSize, readSort } from './respond'
 import { beijingDateEndUtc, beijingDateStartUtc } from './time'
@@ -149,7 +155,7 @@ adminUsersRouter.get('/users', async (req: Request, res: Response) => {
       ),
     ])
 
-    adminOk(res, {
+    adminOk<AdminUserList>(res, {
       list: rows.map(mapUserRow),
       total: toCount(totalRows[0]?.n),
       page,
@@ -243,7 +249,7 @@ adminUsersRouter.get('/users/:openId/rooms', async (req: Request, res: Response)
     }
 
     const list = await loadUserRooms(openId, pageSize, (page - 1) * pageSize, statusFilter)
-    adminOk(res, { list, total: totalRows, page, pageSize })
+    adminOk<AdminUserRoomList>(res, { list, total: totalRows, page, pageSize })
   } catch (err) {
     fail(res, err, 'user-rooms')
   }
