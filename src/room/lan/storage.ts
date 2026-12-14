@@ -17,10 +17,15 @@ function key(roomId: string): string {
   return `${PREFIX}${roomId}`
 }
 
-function readIndexedRecords(): LanRoomRecord[] {
-  const ids = Array.isArray(uni.getStorageSync(INDEX_KEY))
-    ? (uni.getStorageSync(INDEX_KEY) as string[])
-    : []
+function readIndexedRecords(recover = false): LanRoomRecord[] {
+  const index = uni.getStorageSync(INDEX_KEY)
+  const ids: string[] = Array.isArray(index) ? [...index] : []
+  // 索引只是缓存。重启后从独立房间键找回已落盘但未写入索引的房间。
+  if (recover && typeof uni.getStorageInfoSync === 'function') {
+    for (const name of uni.getStorageInfoSync().keys) {
+      if (name.startsWith(PREFIX)) ids.push(name.slice(PREFIX.length))
+    }
+  }
   const seen = new Set<string>()
   return ids
     .filter((id) => {
@@ -48,19 +53,20 @@ function retainRecent(records: LanRoomRecord[]): LanRoomRecord[] {
     return timeDiff || b.state.roomId.localeCompare(a.state.roomId)
   })
   const kept = sorted.slice(0, MAX_LAN_ROOMS)
-  const keptIds = new Set(kept.map((item) => item.state.roomId))
-  sorted.slice(MAX_LAN_ROOMS).forEach((item) => {
-    if (!keptIds.has(item.state.roomId)) uni.removeStorageSync(key(item.state.roomId))
-  })
-  uni.setStorageSync(
-    INDEX_KEY,
-    kept.map((item) => item.state.roomId),
-  )
+  try {
+    uni.setStorageSync(
+      INDEX_KEY,
+      kept.map((item) => item.state.roomId),
+    )
+    for (const old of sorted.slice(MAX_LAN_ROOMS)) uni.removeStorageSync(key(old.state.roomId))
+  } catch (error) {
+    console.warn('局域网房间索引待修复', error)
+  }
   return kept
 }
 
 export function listLanRooms(): LanRoomRecord[] {
-  return retainRecent(readIndexedRecords())
+  return retainRecent(readIndexedRecords(true))
 }
 
 const listeners = new Set<(roomId: string) => void>()
@@ -70,10 +76,19 @@ export function subscribeLanRooms(listener: (roomId: string) => void): () => voi
   return () => listeners.delete(listener)
 }
 
-export function saveLanRoom(record: LanRoomRecord): void {
+export function saveLanRoom(record: LanRoomRecord, onCommit?: () => void): void {
+  const records = readIndexedRecords()
+  // 唯一提交点。索引维护和界面通知失败均不能将已入账的操作报告为失败。
   uni.setStorageSync(key(record.state.roomId), record)
-  retainRecent([...readIndexedRecords(), record])
-  listeners.forEach((listener) => listener(record.state.roomId))
+  onCommit?.()
+  retainRecent([...records, record])
+  listeners.forEach((listener) => {
+    try {
+      listener(record.state.roomId)
+    } catch (error) {
+      console.warn('局域网房间通知失败', error)
+    }
+  })
 }
 
 export function loadLanRoom(roomId: string): LanRoomRecord | null {

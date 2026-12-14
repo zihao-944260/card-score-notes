@@ -6,10 +6,9 @@ import BaseIcon from '@/components/base/BaseIcon/index.vue'
  * from 恒=我（仅本人支出，§2.3）
  */
 import { ref, computed, watch } from 'vue'
-import { createClaim } from '@/api/card'
+import { useCardStore } from '@/stores/card'
 import BasePopup from '@/components/base/BasePopup/index.vue'
-import { genClientToken } from '@/utils/clientToken'
-import { sendLanCommand } from '@/room/lan/client'
+import { submitClaim, isPendingClaim } from '@/room/submitClaim'
 
 const props = defineProps<{
   visible: boolean
@@ -72,31 +71,29 @@ function toggleQuickAmountEditing(): void {
   editingQuickAmounts.value = !editingQuickAmounts.value
 }
 
+const card = useCardStore()
+const payment = computed(() => ({
+  mode: props.mode ?? 'server',
+  roomId: props.roomId,
+  from: card.authOpenId,
+  toOpenId: props.targetMember?.openId ?? '',
+  amountCent: amountCent.value,
+  note: note.value || undefined,
+}))
+const retrying = computed(() => isPendingClaim(payment.value))
+
 async function onSubmit(): Promise<void> {
   if (amountCent.value <= 0 || !props.targetMember || !props.roomId || submitting.value) return
   submitting.value = true
   try {
-    const clientToken = genClientToken()
-    if (props.mode === 'lan') {
-      await sendLanCommand(props.roomId, {
-        kind: 'claim',
-        toMemberId: props.targetMember.openId,
-        amountCent: amountCent.value,
-        note: note.value || undefined,
-      })
-      emit('success', 0)
-    } else {
-      const res = await createClaim(props.roomId, {
-        toOpenId: props.targetMember.openId,
-        amountCent: amountCent.value,
-        note: note.value || undefined,
-        clientToken,
-      })
-      emit('success', res.seq)
-    }
+    const seq = await submitClaim(payment.value)
+    emit('success', seq)
     emit('close')
-  } catch {
-    // ApiError 已 toast
+  } catch (error) {
+    uni.showToast({
+      title: error instanceof Error ? error.message : '记分失败，请重试',
+      icon: 'none',
+    })
   } finally {
     submitting.value = false
   }
@@ -175,7 +172,9 @@ async function onSubmit(): Promise<void> {
           { 'claim-sheet__confirm--disabled': amountCent <= 0 || submitting },
         ]"
         @tap="onSubmit"
-        ><BaseIcon name="check" tone="white" />　{{ submitting ? '提交中…' : '确认转积分' }}</view
+        ><BaseIcon name="check" tone="white" />　{{
+          submitting ? '提交中…' : retrying ? '重试上一笔' : '确认转积分'
+        }}</view
       >
     </view>
   </BasePopup>

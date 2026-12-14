@@ -12,9 +12,11 @@ import {
   type LanMessage,
 } from './protocol'
 import { writeLanLog } from './debug'
-import { applyLanCommand, getLanHost } from './host'
+import { applyLanCommand, getLanHost, hasLanClaim } from './host'
 
 interface PendingCommand {
+  claim?: Extract<LanCommandPayload, { kind: 'claim' }>
+  syncTimer?: ReturnType<typeof setTimeout>
   resolve: () => void
   reject: (error: Error) => void
   timer: ReturnType<typeof setTimeout>
@@ -155,18 +157,34 @@ export function joinLanRoom(
             payload: {},
           })
         }
-        const command = pending.get(message.operationId)
-        if (command) {
+        // 操作回执与广播可能只到达一个。只凭本人、操作 ID 和完整内容确认记分。
+        for (const [id, command] of pending) {
+          if (
+            command.claim
+              ? !hasLanClaim(state, identity.memberId, id, command.claim)
+              : id !== message.operationId
+          )
+            continue
           clearTimeout(command.timer)
-          pending.delete(message.operationId)
+          clearTimeout(command.syncTimer)
+          pending.delete(id)
           command.resolve()
         }
         return
       }
       if (message.type === 'error') {
+        if (message.operationId === operationId && timer) {
+          clearTimeout(timer)
+          timer = undefined
+          if (helloRetryTimer) clearInterval(helloRetryTimer)
+          transport.close()
+          reject(new Error((message.payload as { message?: string }).message || '局域网入房失败'))
+          return
+        }
         const command = pending.get(message.operationId)
         if (command) {
           clearTimeout(command.timer)
+          clearTimeout(command.syncTimer)
           pending.delete(message.operationId)
           command.reject(
             new Error((message.payload as { message?: string }).message || '局域网操作失败'),
@@ -184,11 +202,6 @@ export function joinLanRoom(
         (previous.status === 'archived' || previous.stateVersion >= incoming.stateVersion)
           ? previous
           : incoming
-      sessions.get(invite.roomId)?.transport.close()
-      sessions.set(invite.roomId, { transport, endpoint, secret: invite.secret, pending })
-      clearTimeout(timer)
-      timer = undefined
-      if (helloRetryTimer) clearInterval(helloRetryTimer)
       const record: LanRoomRecord = {
         ref: { mode: 'lan', roomId: invite.roomId },
         state,
@@ -197,7 +210,21 @@ export function joinLanRoom(
         port: invite.port,
         updatedAt: new Date().toISOString(),
       }
-      saveLanRoom(record)
+      try {
+        saveLanRoom(record)
+      } catch (error) {
+        clearTimeout(timer)
+        timer = undefined
+        if (helloRetryTimer) clearInterval(helloRetryTimer)
+        transport.close()
+        reject(error)
+        return
+      }
+      sessions.get(invite.roomId)?.transport.close()
+      sessions.set(invite.roomId, { transport, endpoint, secret: invite.secret, pending })
+      clearTimeout(timer)
+      timer = undefined
+      if (helloRetryTimer) clearInterval(helloRetryTimer)
       writeLanLog('info', 'client.welcome_received', {
         roomId: invite.roomId,
         stateVersion: state.stateVersion,
@@ -295,41 +322,51 @@ export async function reconnectLanMember(record: LanRoomRecord): Promise<void> {
   )
 }
 
-export function sendLanCommand(roomId: string, payload: LanCommandPayload): Promise<void> {
+export async function sendLanCommand(
+  roomId: string,
+  payload: LanCommandPayload,
+  operationId = `op_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+): Promise<void> {
+  const { memberId } = getLanIdentity()
   const localHost = getLanHost(roomId)
-  if (localHost && localHost.state.ownerMemberId === getLanIdentity().memberId) {
-    try {
-      applyLanCommand(
-        localHost,
-        getLanIdentity().memberId,
-        `op_${Date.now()}_${Math.random().toString(36).slice(2)}`,
-        payload,
-      )
-      return Promise.resolve()
-    } catch (error) {
-      return Promise.reject(error)
-    }
+  if (localHost?.state.ownerMemberId === memberId) {
+    applyLanCommand(localHost, memberId, operationId, payload)
+    return
+  }
+  const claim = payload.kind === 'claim' ? payload : undefined
+  if (claim) {
+    const state = loadLanRoom(roomId)?.state
+    if (state && hasLanClaim(state, memberId, operationId, claim)) return
   }
   const session = sessions.get(roomId)
-  if (!session) return Promise.reject(new Error('局域网连接已失效，请重新加入房间'))
-  const operationId = `op_${Date.now()}_${Math.random().toString(36).slice(2)}`
+  if (!session) throw new Error('局域网连接已失效，请重新加入房间')
+  if (session.pending.has(operationId)) throw new Error('操作确认中')
   return new Promise((resolve, reject) => {
+    // 丢失回执和广播时，超时前主动补一次快照，不自动发起第二笔写入。
+    const syncTimer = claim ? setTimeout(() => syncLanMember(roomId), 6000) : undefined
     const timer = setTimeout(() => {
       session.pending.delete(operationId)
       reject(new Error('局域网房主未确认操作'))
-    }, 8_000)
-    session.pending.set(operationId, { resolve, reject, timer })
-    session.transport.send(session.endpoint, {
-      protocolVersion: 1,
-      type: 'command',
-      roomId,
-      memberId: getLanIdentity().memberId,
-      operationId,
-      baseVersion: 0,
-      sentAt: Date.now(),
-      auth: session.secret,
-      payload,
-    })
+    }, 8000)
+    session.pending.set(operationId, { resolve, reject, timer, claim, syncTimer })
+    try {
+      session.transport.send(session.endpoint, {
+        protocolVersion: 1,
+        type: 'command',
+        roomId,
+        memberId,
+        operationId,
+        baseVersion: 0,
+        sentAt: Date.now(),
+        auth: session.secret,
+        payload,
+      })
+    } catch (error) {
+      clearTimeout(timer)
+      clearTimeout(syncTimer)
+      session.pending.delete(operationId)
+      reject(error)
+    }
   })
 }
 

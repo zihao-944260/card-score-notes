@@ -3,77 +3,18 @@
  * POST /rooms/:id/claims — 记一笔（幂等 clientToken，creator==from 强校验）
  * GET  /rooms/:id/claims — 流水明细（分页）
  */
-import type { CardRoom, Prisma } from '@prisma/client'
+import { buildRoomSnapshot } from '../services/roomSnapshot'
 import { withRoomTransaction } from '../services/roomTransaction'
 import { Router } from 'express'
 import { authMiddleware, getOpenId } from '../auth/middleware'
 import { getPrisma } from '../db/prisma'
 import { broadcastToRoom } from '../ws/roomChannel'
-import { computeBalances } from '../ledger/cardLedger'
 
 export const claimRouter = Router()
 
 // 单笔上限：1 万元 = 1,000,000 分
 const MAX_AMOUNT_CENT = 1_000_000
 const WITHDRAW_WINDOW_MS = 15_000
-
-/** 构建广播给所有在线用户的完整房间快照。流水保留 active/reversed，净额只计算 active。 */
-async function buildClaimSnapshot(prisma: Prisma.TransactionClient, room: CardRoom) {
-  const { id: roomId, round } = room
-  const [members, allClaims] = await Promise.all([
-    prisma.cardMember.findMany({ where: { roomId } }),
-    prisma.cardClaim.findMany({
-      where: { roomId, round, status: { in: ['active', 'reversed'] } },
-      orderBy: { seq: 'desc' },
-    }),
-  ])
-
-  const activeClaims = allClaims.filter((item) => item.status === 'active')
-  const balances = computeBalances(
-    activeClaims.map((item) => ({
-      fromOpenId: item.fromOpenId,
-      toOpenId: item.toOpenId,
-      amountCent: item.amountCent,
-      status: 'active' as const,
-    })),
-  )
-
-  return {
-    roomState: {
-      changed: true,
-      roomId: room.id,
-      code: room.code,
-      title: room.title,
-      round: room.round,
-      stateVersion: room.stateVersion,
-      status: room.status,
-      ownerOpenId: room.ownerOpenId,
-      conversionRate: room.conversionRate,
-      conversionRateLocked: room.conversionRateLocked,
-      potEnabled: room.potEnabled,
-      potStakeCent: room.potStakeCent,
-      currentPot: await prisma.cardPotHand.findFirst({
-        where: { roomId, roomRound: room.round, status: 'open' },
-        orderBy: { handNo: 'desc' },
-      }),
-      lastPot: await prisma.cardPotHand.findFirst({
-        where: { roomId, roomRound: room.round, status: 'claimed' },
-        orderBy: { handNo: 'desc' },
-      }),
-      members: members.map((item) => ({
-        openId: item.openId,
-        nickName: item.nickName,
-        avatarUrl: item.avatarUrl,
-        role: item.role,
-        seatNo: item.seatNo,
-      })),
-      balances,
-      lastClaimSeq: allClaims.length > 0 ? allClaims[0].seq : 0,
-    },
-    claims: { items: allClaims, total: allClaims.length },
-    members,
-  }
-}
 
 // 广播在提交后执行。推送失败不能把已入账的请求报告为失败。
 function publishClaim(
@@ -155,6 +96,19 @@ claimRouter.post('/:id/claims', authMiddleware, async (req, res) => {
           },
         })
         if (existing) {
+          if (
+            existing.type !== 'pay' ||
+            existing.fromOpenId !== openId ||
+            existing.toOpenId !== toOpenId ||
+            existing.amountCent !== amountCent ||
+            existing.note !== (note || null) ||
+            existing.clientToken !== clientToken
+          ) {
+            return {
+              status: 409,
+              body: { code: 409, data: null, message: '记分内容与原请求不一致' },
+            }
+          }
           return {
             status: 200,
             body: {
@@ -195,7 +149,7 @@ claimRouter.post('/:id/claims', authMiddleware, async (req, res) => {
         data: { stateVersion: { increment: 1 } },
       })
 
-      return { claim, snapshot: await buildClaimSnapshot(prisma, updated) }
+      return { claim, snapshot: await buildRoomSnapshot(prisma, updated) }
     })
     if (result.body) {
       res.status(result.status).json({ ...result.body, serverTime: Date.now() })
@@ -205,12 +159,13 @@ claimRouter.post('/:id/claims', authMiddleware, async (req, res) => {
     publishClaim(roomId, 'claim.created', {
       claimId: claim.id,
       from: openId,
-      fromName: snapshot.members.find((item) => item.openId === openId)?.nickName || '用户',
+      fromName:
+        snapshot.roomState.members.find((item) => item.openId === openId)?.nickName || '用户',
       to: toOpenId,
       amountCent,
       note: note || '',
       stateVersion: snapshot.roomState.stateVersion,
-      roomState: snapshot.roomState,
+      roomState: { changed: true, ...snapshot.roomState },
       claims: snapshot.claims,
     })
 
@@ -263,7 +218,7 @@ claimRouter.post('/:id/claims/:claimId/withdraw', authMiddleware, async (req, re
         where: { id: roomId },
         data: { stateVersion: { increment: 1 } },
       })
-      return { claim, snapshot: await buildClaimSnapshot(prisma, updated) }
+      return { claim, snapshot: await buildRoomSnapshot(prisma, updated) }
     })
     if (result.body) {
       res.status(result.status).json({ ...result.body, serverTime: Date.now() })
@@ -276,9 +231,10 @@ claimRouter.post('/:id/claims/:claimId/withdraw', authMiddleware, async (req, re
       to: claim.toOpenId,
       amountCent: claim.amountCent,
       fromName:
-        snapshot.members.find((item) => item.openId === claim.fromOpenId)?.nickName || '用户',
+        snapshot.roomState.members.find((item) => item.openId === claim.fromOpenId)?.nickName ||
+        '用户',
       stateVersion: snapshot.roomState.stateVersion,
-      roomState: snapshot.roomState,
+      roomState: { changed: true, ...snapshot.roomState },
       claims: snapshot.claims,
     })
     res.json({
@@ -315,6 +271,25 @@ claimRouter.get('/:id/claims', authMiddleware, async (req, res) => {
       res
         .status(403)
         .json({ code: 6003, data: null, message: '非本房间成员', serverTime: Date.now() })
+      return
+    }
+
+    if (typeof req.query.clientToken === 'string' && req.query.clientToken) {
+      const item = await prisma.cardClaim.findUnique({
+        where: {
+          roomId_creatorOpenId_clientToken: {
+            roomId,
+            creatorOpenId: openId,
+            clientToken: req.query.clientToken,
+          },
+        },
+      })
+      const items = item?.type === 'pay' ? [item] : []
+      res.json({
+        code: 0,
+        data: { items, total: items.length, page: 1, pageSize: 1 },
+        serverTime: Date.now(),
+      })
       return
     }
 

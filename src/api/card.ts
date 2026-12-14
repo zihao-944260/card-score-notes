@@ -173,8 +173,21 @@ export interface CreateClaimRes {
   stateVersion: number
 }
 
-export function createClaim(roomId: string, data: CreateClaimReq): Promise<CreateClaimRes> {
-  return post<CreateClaimRes>(`/rooms/${roomId}/claims`, data)
+export function createClaim(
+  roomId: string,
+  data: CreateClaimReq,
+  options: { silent?: boolean } = {},
+): Promise<CreateClaimRes> {
+  return post<CreateClaimRes>(`/rooms/${roomId}/claims`, data, options)
+}
+
+export async function findOwnClaim(roomId: string, clientToken: string) {
+  const result = await get<ListClaimsRes>(
+    `/rooms/${roomId}/claims`,
+    { silent: true },
+    { clientToken },
+  )
+  return result.items.find((item) => item.clientToken === clientToken)
 }
 
 export interface WithdrawClaimRes {
@@ -188,6 +201,7 @@ export function withdrawClaim(roomId: string, claimId: string): Promise<Withdraw
 
 export interface ListClaimsRes {
   items: Array<{
+    clientToken?: string
     id: string
     type: string
     potHandId?: string | null

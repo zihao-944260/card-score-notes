@@ -1,4 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { once } from 'node:events'
+import WebSocket, { WebSocketServer } from 'ws'
+import { init, closeAll } from '../ws/roomChannel'
 import express from 'express'
 import type { Server } from 'node:http'
 import { randomUUID } from 'node:crypto'
@@ -16,6 +19,7 @@ const enabled = process.env.POT_INTEGRATION === '1'
 describe.skipIf(!enabled)('房间账本与真实数据库事务', () => {
   let server: Server
   let base: string
+  let wss: WebSocketServer
   const rooms: string[] = []
   const owner = `pot-test-${randomUUID()}`
   const peer = `pot-test-${randomUUID()}`
@@ -31,10 +35,14 @@ describe.skipIf(!enabled)('房间账本与真实数据库事务', () => {
     server = await new Promise<Server>((resolve) => {
       const listening = app.listen(0, '127.0.0.1', () => resolve(listening))
     })
+    wss = new WebSocketServer({ server })
+    init(wss)
     const address = server.address() as { port: number }
     base = `http://127.0.0.1:${address.port}`
   })
   afterAll(async () => {
+    closeAll()
+    wss?.close()
     const db = getPrisma()
     for (const roomId of rooms) {
       await db.cardSettlement.deleteMany({ where: { roomId } })
@@ -49,7 +57,10 @@ describe.skipIf(!enabled)('房间账本与真实数据库事务', () => {
   async function createRoom(solo = false) {
     const db = getPrisma()
     // 事务逻辑不依赖四位数字房号，测试使用独立命名空间避免占用真实房号。
-    const code = `T${randomUUID().replace(/-/g, '').slice(0, 3)}`
+    let code: string
+    do {
+      code = `T${randomUUID().slice(0, 3)}`
+    } while (await db.cardRoom.findUnique({ where: { code } }))
     const room = await db.cardRoom.create({
       data: {
         code,
@@ -90,6 +101,125 @@ describe.skipIf(!enabled)('房间账本与真实数据库事务', () => {
   async function current(roomId: string) {
     return getPrisma().cardPotHand.findFirstOrThrow({ where: { roomId, status: 'open' } })
   }
+
+  it('房号唯一冲突后换号重试，房主仅占一个座位', async () => {
+    const db = getPrisma()
+    const occupied = await createRoom()
+    const code = (await db.cardRoom.findUniqueOrThrow({ where: { id: occupied } })).code
+    const original = Math.random
+    // 令首个候选为已占用的数字房号。
+    const numeric = Array.from({ length: 10000 }, (_, i) => String(i).padStart(4, '0'))
+    const taken = new Set(
+      (await db.cardRoom.findMany({ select: { code: true } })).map((r) => r.code),
+    )
+    const free = numeric.filter((n) => !taken.has(n)).slice(0, 2)
+    expect(free).toHaveLength(2)
+    await db.cardRoom.update({ where: { id: occupied }, data: { code: free[0] } })
+    const digits = [...free[0], '0', ...free[1]].map((n) => (Number(n) + 0.1) / 10)
+    const random = vi.spyOn(Math, 'random').mockImplementation(() => digits.shift() ?? original())
+    try {
+      const response = await fetch(base, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${signJwt(owner)}` },
+        body: '{}',
+      })
+      const result = (await response.json()) as { data: { roomId: string; code: string } }
+      expect(response.status).toBe(200)
+      rooms.push(result.data.roomId)
+      expect(result.data.code).toBe(free[1])
+      expect(await db.cardMember.count({ where: { roomId: result.data.roomId } })).toBe(1)
+    } finally {
+      random.mockRestore()
+      await db.cardRoom.update({ where: { id: occupied }, data: { code } })
+    }
+  })
+
+  it('房主成员写入失败时不保留空房间', async () => {
+    const actor = randomUUID()
+    const response = await fetch(base, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${signJwt(actor)}` },
+      body: JSON.stringify({ nickName: 'x'.repeat(40) }),
+    })
+    expect(response.status).toBe(500)
+    const leftover = await getPrisma().cardRoom.findMany({ where: { ownerOpenId: actor } })
+    rooms.push(...leftover.map((r) => r.id))
+    expect(leftover).toHaveLength(0)
+  })
+
+  it('同一个 token 不允许更换金额或备注', async () => {
+    const id = await createRoom()
+    const pay = { toOpenId: peer, amountCent: 10, clientToken: randomUUID() }
+    expect((await post(id, 'claims', pay)).code).toBe(0)
+    for (const actor of [owner, peer]) {
+      const response = await fetch(`${base}/${id}/claims?clientToken=${pay.clientToken}`, {
+        headers: { Authorization: `Bearer ${signJwt(actor)}` },
+      })
+      const { data } = (await response.json()) as { data: { items: unknown[] } }
+      expect(data.items).toEqual(actor === owner ? [expect.objectContaining(pay)] : [])
+    }
+    for (const change of [{ amountCent: 20 }, { note: 'changed' }]) {
+      expect((await post(id, 'claims', { ...pay, ...change })).code).toBe(409)
+    }
+  })
+
+  async function stateOf(id: string, query = '') {
+    const response = await fetch(`${base}/${id}/state${query}`, {
+      headers: { Authorization: `Bearer ${signJwt(owner)}` },
+    })
+    return ((await response.json()) as { data: Record<string, unknown> }).data
+  }
+
+  it('空房、底池续把、末笔撤回和归档时 REST、首推与流水广播口径一致', async () => {
+    const id = await createRoom()
+    const connect = () =>
+      new WebSocket(`${base.replace('http', 'ws')}/?roomId=${id}&token=${signJwt(owner)}`)
+    async function next(socket: WebSocket, event: string) {
+      const [buffer] = await once(socket, 'message')
+      const msg = JSON.parse(buffer.toString())
+      expect(msg.event).toBe(event)
+      return msg.payload
+    }
+    async function compareFirst() {
+      const socket = connect()
+      try {
+        const { claims, ...state } = await next(socket, 'room.state')
+        expect({ changed: true, ...state }).toEqual(await stateOf(id))
+        expect(state.lastClaimSeq).toBe(claims.items[0]?.seq ?? 0)
+        return claims
+      } finally {
+        socket.close()
+      }
+    }
+    expect(await compareFirst()).toEqual({ items: [], total: 0 })
+    await post(id, 'pot-settings', { enabled: true, stakeCent: 5 })
+    await post(id, 'pot/claim', { handId: (await current(id)).id })
+    const socket = connect()
+    try {
+      const initial = await next(socket, 'room.state')
+      expect(initial.currentPot.handNo).toBe(2)
+      expect(initial.lastPot.handNo).toBe(1)
+      const created = next(socket, 'claim.created')
+      await post(id, 'claims', { toOpenId: peer, amountCent: 12, clientToken: randomUUID() })
+      const write = await created
+      expect(write.roomState).toEqual(await stateOf(id))
+      const reversed = next(socket, 'claim.withdrawn')
+      await post(id, `claims/${write.claimId}/withdraw`)
+      const undo = await reversed
+      expect(undo.roomState).toEqual(await stateOf(id))
+      expect(undo.claims).toEqual(await compareFirst())
+      expect(undo.claims.items[0].status).toBe('reversed')
+      expect(undo.roomState.balances).toEqual(initial.balances)
+      const [settled, reading] = await Promise.all([post(id, 'settle'), stateOf(id)])
+      expect(settled.code).toBe(0)
+      const final = await stateOf(id)
+      expect([undo.roomState, final]).toContainEqual(reading)
+      expect(final.status).toBe('archived')
+      await compareFirst()
+    } finally {
+      socket.close()
+    }
+  })
 
   it('两人同时互转时逐笔递增序号和版本，同一请求并发重试只记一次', async () => {
     const roomId = await createRoom()
@@ -135,6 +265,8 @@ describe.skipIf(!enabled)('房间账本与真实数据库事务', () => {
     const withdraw = () => post(roomId, `claims/${first.id}/withdraw`)
     const results = await Promise.all([withdraw(), withdraw()])
     expect(results.map((r) => r.code).sort()).toEqual([0, 6010])
+    expect(await stateOf(roomId)).toMatchObject({ lastClaimSeq: 5, balances: [], stateVersion: 2 })
+    expect(await stateOf(roomId, '?sinceVersion=2')).toEqual({ changed: false, stateVersion: 2 })
     expect(await pay()).toMatchObject({ code: 0, data: { seq: 6, stateVersion: 3 } })
   })
 
@@ -179,6 +311,9 @@ describe.skipIf(!enabled)('房间账本与真实数据库事务', () => {
     const id = result.data.roomId
     rooms.push(id)
     const room = await getPrisma().cardRoom.findUniqueOrThrow({ where: { id } })
+    expect(await getPrisma().cardMember.findMany({ where: { roomId: id } })).toEqual([
+      expect.objectContaining({ openId: owner, seatNo: 1, role: 'owner' }),
+    ])
     expect(room).toMatchObject({
       conversionRate: 1,
       potStakeCent: 1,

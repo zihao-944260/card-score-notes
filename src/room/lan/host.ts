@@ -22,15 +22,43 @@ export interface LanHost extends LanRoomRecord {
 const hosts = new Map<string, LanHost>()
 let hostCreationPromise: Promise<LanHost> | null = null
 
-function persistHost(host: LanHost): void {
-  saveLanRoom({
-    ref: host.ref,
-    state: host.state,
-    secret: host.secret,
-    hostIp: host.hostIp,
-    port: host.port,
-    updatedAt: host.updatedAt,
-  })
+function draftState(state: LanRoomState): LanRoomState {
+  const copyPot = (hand: LanPotHand | null) =>
+    hand && {
+      ...hand,
+      participants: hand.participants.map((item) => ({ ...item })),
+    }
+  return {
+    ...state,
+    members: state.members.map((m) => ({ ...m })),
+    balances: state.balances.map((b) => ({ ...b })),
+    claims: state.claims.slice(),
+    currentPot: copyPot(state.currentPot),
+    lastPot: copyPot(state.lastPot),
+  }
+}
+
+function commitHost(host: LanHost, state: LanRoomState, operationId?: string): void {
+  state.stateVersion++
+  const updatedAt = state.settlement?.createdAt ?? new Date().toISOString()
+  saveLanRoom(
+    {
+      ref: host.ref,
+      state,
+      secret: host.secret,
+      hostIp: host.hostIp,
+      port: host.port,
+      updatedAt,
+    },
+    () => {
+      // 保留房主和订阅方持有的房间、成员列表引用。
+      const members = host.state.members
+      members.splice(0, members.length, ...state.members)
+      Object.assign(host.state, state, { members })
+      host.updatedAt = updatedAt
+      if (operationId) host.processedOperations.add(operationId)
+    },
+  )
 }
 
 async function createLanHostInternal(title: string, saved?: LanRoomRecord): Promise<LanHost> {
@@ -93,7 +121,12 @@ async function createLanHostInternal(title: string, saved?: LanRoomRecord): Prom
     port,
     updatedAt: new Date().toISOString(),
   }
-  saveLanRoom(record)
+  try {
+    saveLanRoom(record)
+  } catch (error) {
+    transport.close()
+    throw error
+  }
   const host: LanHost = {
     ...record,
     invite,
@@ -186,36 +219,53 @@ async function createLanHostInternal(title: string, saved?: LanRoomRecord): Prom
       return
     }
     if (message.type !== 'hello') return
-    host.peers.set(message.memberId, endpoint)
-    writeLanLog('info', 'host.hello_accepted', { memberId: message.memberId, endpoint })
     const payload = message.payload as { nickName?: string; avatarUrl?: string }
-    if (!state.members.some((member) => member.memberId === message.memberId)) {
-      const member = {
-        memberId: message.memberId,
-        nickName: payload.nickName || '牌友',
-        avatarUrl: payload.avatarUrl,
-        seatNo: state.members.length + 1,
-        role: 'member' as const,
-      }
-      state.members.push(member)
-      state.balances.push({ memberId: member.memberId, netCent: 0 })
-      if (state.potEnabled && state.currentPot?.status === 'open') {
-        state.currentPot.participants.push({
-          memberId: member.memberId,
-          nickName: member.nickName,
-          avatarUrl: member.avatarUrl,
+    if (!memberExists(state, message.memberId)) {
+      try {
+        if (state.members.length >= 8) throw new Error('房间已满员')
+        const draft = draftState(state)
+        const member = {
+          memberId: message.memberId,
+          nickName: payload.nickName || '牌友',
+          avatarUrl: payload.avatarUrl,
+          seatNo: draft.members.length + 1,
+          role: 'member' as const,
+        }
+        draft.members.push(member)
+        draft.balances.push({ memberId: member.memberId, netCent: 0 })
+        if (draft.potEnabled && draft.currentPot?.status === 'open') {
+          draft.currentPot.participants.push({
+            memberId: member.memberId,
+            nickName: member.nickName,
+            avatarUrl: member.avatarUrl,
+          })
+          draft.currentPot.totalCent += draft.potStakeCent
+          balance(draft, member.memberId).netCent -= draft.potStakeCent
+        }
+        commitHost(host, draft)
+      } catch (error) {
+        transport.send(endpoint, {
+          protocolVersion: 1,
+          type: 'error',
+          roomId,
+          memberId: message.memberId,
+          operationId: message.operationId,
+          baseVersion: state.stateVersion,
+          sentAt: Date.now(),
+          auth: secret,
+          payload: { message: error instanceof Error ? error.message : '局域网入房失败' },
         })
-        state.currentPot.totalCent += state.potStakeCent
-        balance(state, member.memberId).netCent -= state.potStakeCent
+        return
       }
-      state.stateVersion += 1
-      host.updatedAt = new Date().toISOString()
-      persistHost(host)
       host.peers.forEach((peer, id) => {
         if (id !== message.memberId) transportSend(host, peer)
       })
-      writeLanLog('info', 'host.member_added', { memberId: member.memberId, seatNo: member.seatNo })
+      writeLanLog('info', 'host.member_added', {
+        memberId: message.memberId,
+        seatNo: state.members.length,
+      })
     }
+    host.peers.set(message.memberId, endpoint)
     const response: LanMessage = {
       protocolVersion: 1,
       type: 'welcome',
@@ -288,35 +338,69 @@ function nextPot(state: LanRoomState): LanPotHand {
   }
 }
 
+export function hasLanClaim(
+  state: LanRoomState,
+  memberId: string,
+  operationId: string,
+  command: Extract<LanCommandPayload, { kind: 'claim' }>,
+): boolean {
+  const claim = state.claims.find((item) => item.operationId === operationId)
+  return (
+    !!claim &&
+    claim.type !== 'pot_out' &&
+    claim.fromMemberId === memberId &&
+    claim.toMemberId === command.toMemberId &&
+    claim.amountCent === command.amountCent &&
+    (claim.note || '') === (command.note || '')
+  )
+}
+
 export function applyLanCommand(
   host: LanHost,
   memberId: string,
   operationId: string,
   command: LanCommandPayload,
 ): { settled: boolean } {
-  if (host.processedOperations.has(operationId))
+  if (host.processedOperations.has(operationId)) {
+    if (command.kind === 'claim' && !hasLanClaim(host.state, memberId, operationId, command))
+      throw new Error('记分内容与原请求不一致')
     return { settled: host.state.status === 'archived' }
+  }
   if (!memberExists(host.state, memberId)) throw new Error('成员不存在')
   if (host.state.status !== 'active') throw new Error('房间已结束')
+  if (command.kind === 'settle') {
+    if (host.state.ownerMemberId !== memberId) throw new Error('仅房主可以结算')
+    const hand = host.state.currentPot
+    const { expectedPot } = command
+    if (
+      expectedPot !== undefined &&
+      (expectedPot?.handId !== hand?.id || expectedPot?.totalCent !== hand?.totalCent)
+    ) {
+      throw new Error('底池已变化，请重新确认结算')
+    }
+    settleLanHost(host, operationId)
+    return { settled: true }
+  }
+  const state = draftState(host.state)
   if (command.kind === 'profile') {
     const nickName = typeof command.nickName === 'string' ? command.nickName.trim() : ''
     if (!nickName || nickName.length > 12 || !PROFILE_AVATARS.includes(command.avatarUrl))
       throw new Error('昵称或头像无效')
     const profile = { nickName, avatarUrl: command.avatarUrl }
-    const member = host.state.members.find((item) => item.memberId === memberId)!
+    const member = state.members.find((item) => item.memberId === memberId)!
     Object.assign(member, profile)
-    for (const hand of [host.state.currentPot, host.state.lastPot]) {
+    for (const hand of [state.currentPot, state.lastPot]) {
       const participant = hand?.participants.find((item) => item.memberId === memberId)
       if (participant) Object.assign(participant, profile)
     }
   } else if (command.kind === 'claim') {
     if (!Number.isInteger(command.amountCent) || command.amountCent <= 0)
       throw new Error('积分必须为正整数')
-    if (!memberExists(host.state, command.toMemberId) || command.toMemberId === memberId)
+    if (!memberExists(state, command.toMemberId) || command.toMemberId === memberId)
       throw new Error('收款成员无效')
-    balance(host.state, memberId).netCent -= command.amountCent
-    balance(host.state, command.toMemberId).netCent += command.amountCent
-    host.state.claims.push({
+    balance(state, memberId).netCent -= command.amountCent
+    balance(state, command.toMemberId).netCent += command.amountCent
+    state.claims.push({
       operationId,
       fromMemberId: memberId,
       toMemberId: command.toMemberId,
@@ -326,7 +410,8 @@ export function applyLanCommand(
       status: 'active',
     })
   } else if (command.kind === 'withdraw') {
-    const claim = host.state.claims.find((item) => item.operationId === command.claimId)
+    const index = state.claims.findIndex((item) => item.operationId === command.claimId)
+    const claim = state.claims[index]
     if (
       !claim ||
       claim.type === 'pot_out' ||
@@ -335,34 +420,34 @@ export function applyLanCommand(
       Date.now() - new Date(claim.createdAt).getTime() > 15_000
     )
       throw new Error('流水已不能撤回')
-    claim.status = 'reversed'
-    balance(host.state, claim.fromMemberId).netCent += claim.amountCent
-    balance(host.state, claim.toMemberId).netCent -= claim.amountCent
+    state.claims[index] = { ...claim, status: 'reversed' }
+    balance(state, claim.fromMemberId).netCent += claim.amountCent
+    balance(state, claim.toMemberId).netCent -= claim.amountCent
   } else if (command.kind === 'conversion-rate') {
-    if (host.state.ownerMemberId !== memberId || host.state.conversionRateLocked)
+    if (state.ownerMemberId !== memberId || state.conversionRateLocked)
       throw new Error('无权修改换算比例')
     if (!Number.isInteger(command.conversionRate) || command.conversionRate <= 0)
       throw new Error('换算比例无效')
-    host.state.conversionRate = command.conversionRate
-    host.state.conversionRateLocked = true
+    state.conversionRate = command.conversionRate
+    state.conversionRateLocked = true
   } else if (command.kind === 'pot-settings') {
-    if (host.state.ownerMemberId !== memberId || host.state.potEnabled || host.state.currentPot)
+    if (state.ownerMemberId !== memberId || state.potEnabled || state.currentPot)
       throw new Error('底池设置已锁定')
     if (!Number.isInteger(command.stakeCent) || command.stakeCent < 1 || command.stakeCent > 10000)
       throw new Error('底注无效')
-    host.state.potEnabled = command.enabled
-    host.state.potStakeCent = command.stakeCent
-    host.state.currentPot = command.enabled ? nextPot(host.state) : null
+    state.potEnabled = command.enabled
+    state.potStakeCent = command.stakeCent
+    state.currentPot = command.enabled ? nextPot(state) : null
   } else if (command.kind === 'pot-claim') {
-    const hand = host.state.currentPot
+    const hand = state.currentPot
     if (!hand || hand.status !== 'open' || hand.id !== command.handId)
       throw new Error('底池已领取或不存在')
     hand.status = 'claimed'
     hand.winnerMemberId = memberId
     hand.claimantMemberId = memberId
     hand.claimedAt = new Date().toISOString()
-    balance(host.state, memberId).netCent += hand.totalCent
-    host.state.claims.push({
+    balance(state, memberId).netCent += hand.totalCent
+    state.claims.push({
       operationId,
       type: 'pot_out',
       potHandId: hand.id,
@@ -373,42 +458,30 @@ export function applyLanCommand(
       createdAt: hand.claimedAt,
       status: 'active',
     })
-    host.state.lastPot = hand
-    host.state.currentPot = nextPot(host.state)
-  } else if (command.kind === 'settle') {
-    if (host.state.ownerMemberId !== memberId) throw new Error('仅房主可以结算')
-    const hand = host.state.currentPot
-    const { expectedPot } = command
-    if (
-      expectedPot !== undefined &&
-      (expectedPot?.handId !== hand?.id || expectedPot?.totalCent !== hand?.totalCent)
-    ) {
-      throw new Error('底池已变化，请重新确认结算')
-    }
-    settleLanHost(host)
-    host.processedOperations.add(operationId)
-    return { settled: true }
+    state.lastPot = hand
+    state.currentPot = nextPot(state)
   }
-  host.state.stateVersion += 1
-  host.updatedAt = new Date().toISOString()
-  host.processedOperations.add(operationId)
-  persistHost(host)
+  commitHost(host, state, operationId)
   host.peers.forEach((endpoint) => transportSend(host, endpoint))
   return { settled: false }
 }
 
 function transportSend(host: LanHost, endpoint: { ip: string; port: number }): void {
-  host.transport.send(endpoint, {
-    protocolVersion: 1,
-    type: 'snapshot',
-    roomId: host.state.roomId,
-    memberId: host.state.ownerMemberId,
-    operationId: `snapshot_${host.state.stateVersion}`,
-    baseVersion: host.state.stateVersion,
-    sentAt: Date.now(),
-    auth: host.secret,
-    payload: { state: host.state },
-  })
+  try {
+    host.transport.send(endpoint, {
+      protocolVersion: 1,
+      type: 'snapshot',
+      roomId: host.state.roomId,
+      memberId: host.state.ownerMemberId,
+      operationId: `snapshot_${host.state.stateVersion}`,
+      baseVersion: host.state.stateVersion,
+      sentAt: Date.now(),
+      auth: host.secret,
+      payload: { state: host.state },
+    })
+  } catch (error) {
+    writeLanLog('warn', 'host.snapshot_send_failed', String(error))
+  }
 }
 
 export function inviteText(host: LanHost): string {
@@ -446,22 +519,24 @@ function buildSettlement(state: LanRoomState): NonNullable<LanRoomState['settlem
   }
 }
 
-export function settleLanHost(host: LanHost): NonNullable<LanRoomState['settlement']> {
+export function settleLanHost(
+  host: LanHost,
+  operationId?: string,
+): NonNullable<LanRoomState['settlement']> {
   if (host.state.status === 'archived' && host.state.settlement) return host.state.settlement
+  const state = draftState(host.state)
   // 下一把自动扣下的底注尚未分配，结算前原路退回。
-  const hand = host.state.currentPot
+  const hand = state.currentPot
   if (hand?.status === 'open') {
     hand.participants.forEach(({ memberId }) => {
-      balance(host.state, memberId).netCent += hand.stakeCent
+      balance(state, memberId).netCent += hand.stakeCent
     })
-    host.state.currentPot = null
+    state.currentPot = null
   }
-  const settlement = buildSettlement(host.state)
-  host.state.settlement = settlement
-  host.state.status = 'archived'
-  host.state.stateVersion += 1
-  host.updatedAt = settlement.createdAt
-  persistHost(host)
+  const settlement = buildSettlement(state)
+  state.settlement = settlement
+  state.status = 'archived'
+  commitHost(host, state, operationId)
   const message: LanMessage = {
     protocolVersion: 1,
     type: 'settled',

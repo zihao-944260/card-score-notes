@@ -5,6 +5,8 @@
  * POST /rooms/:id/conversion-rate — 房主一次性设置换算比例
  * GET  /rooms/:id/state — 房间全量态
  */
+import { Prisma } from '@prisma/client'
+import { readRoomSnapshot } from '../services/roomSnapshot'
 import { Router } from 'express'
 import { authMiddleware, getOpenId } from '../auth/middleware'
 import { getPrisma } from '../db/prisma'
@@ -31,50 +33,48 @@ roomRouter.post('/', authMiddleware, async (req, res) => {
   const body = req.body || {}
   const prisma = getPrisma()
 
-  // 房号唯一索引冲突重试（§15 碰撞概率低）
-  let code = generateRoomCode()
+  // 以唯一索引裁决并发抢号，关联写入失败时整个建房操作回滚。
   for (let attempt = 0; attempt < 5; attempt++) {
-    const existing = await prisma.cardRoom.findUnique({ where: { code } })
-    if (!existing) break
-    code = generateRoomCode()
+    try {
+      const room = await prisma.cardRoom.create({
+        data: {
+          code: generateRoomCode(),
+          ownerOpenId: openId,
+          title: generateRoomTitle(),
+          unitCent: body.unitCent ?? 0,
+          memberLimit: Math.min(Number(body.memberLimit ?? 8), 8),
+          members: {
+            create: {
+              openId,
+              role: 'owner',
+              seatNo: 1,
+              nickName: typeof body.nickName === 'string' ? body.nickName.trim() : '',
+              avatarUrl: body.avatarUrl || null,
+            },
+          },
+        },
+      })
+      res.json({
+        code: 0,
+        data: {
+          roomId: room.id,
+          code: room.code,
+          title: room.title,
+          ownerOpenId: openId,
+        },
+        serverTime: Date.now(),
+      })
+      return
+    } catch (err) {
+      if (!(
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === 'P2002' &&
+        String(err.meta?.target).includes('code')
+      ))
+        break
+    }
   }
-
-  try {
-    const room = await prisma.cardRoom.create({
-      data: {
-        code,
-        ownerOpenId: openId,
-        title: generateRoomTitle(),
-        unitCent: body.unitCent ?? 0,
-        memberLimit: Math.min(Number(body.memberLimit ?? 8), 8),
-      },
-    })
-
-    // 房主自动成为成员
-    await prisma.cardMember.create({
-      data: {
-        roomId: room.id,
-        openId,
-        role: 'owner',
-        seatNo: 1,
-        nickName: typeof body.nickName === 'string' ? body.nickName.trim() : '',
-        avatarUrl: body.avatarUrl || null,
-      },
-    })
-
-    res.json({
-      code: 0,
-      data: {
-        roomId: room.id,
-        code: room.code,
-        title: room.title,
-        ownerOpenId: openId,
-      },
-      serverTime: Date.now(),
-    })
-  } catch (err) {
-    res.status(500).json({ code: 500, data: null, message: '创建房间失败', serverTime: Date.now() })
-  }
+  res.status(500).json({ code: 500, data: null, message: '创建房间失败', serverTime: Date.now() })
 })
 
 // POST /rooms/join — 进房（§8.1 三入口）
@@ -246,87 +246,26 @@ roomRouter.get('/:id/state', authMiddleware, async (req, res) => {
   const openId = getOpenId(req)
   const { id } = req.params
   const sinceVersion = req.query.sinceVersion ? parseInt(req.query.sinceVersion as string, 10) : 0
-  const prisma = getPrisma()
 
   try {
-    const room = await prisma.cardRoom.findUnique({ where: { id } })
-    if (!room) {
+    const result = await readRoomSnapshot(id, openId, sinceVersion)
+    if (result.kind === 'missing') {
       res
         .status(404)
         .json({ code: 6001, data: null, message: '房间不存在', serverTime: Date.now() })
       return
     }
-
-    // 成员校验
-    const member = await prisma.cardMember.findUnique({
-      where: { roomId_openId: { roomId: room.id, openId } },
-    })
-    if (!member) {
+    if (result.kind === 'forbidden') {
       res
         .status(403)
         .json({ code: 6003, data: null, message: '非本房间成员', serverTime: Date.now() })
       return
     }
-
-    // sinceVersion 短路
-    if (sinceVersion > 0 && sinceVersion === room.stateVersion) {
-      res.json({
-        code: 0,
-        data: { changed: false, stateVersion: room.stateVersion },
-        serverTime: Date.now(),
-      })
-      return
-    }
-
-    const members = await prisma.cardMember.findMany({ where: { roomId: room.id } })
-    const potHands = await prisma.cardPotHand.findMany({
-      where: { roomId: room.id, roomRound: room.round },
-      orderBy: { handNo: 'desc' },
-      take: 2,
-    })
-    const claims = await prisma.cardClaim.findMany({
-      where: { roomId: room.id, round: room.round, status: 'active' },
-    })
-
-    // 计算净额
-    const { computeBalances } = await import('../ledger/cardLedger')
-    const claimsAsLedger: import('../ledger/cardLedger').Claim[] = claims.map((c) => ({
-      fromOpenId: c.fromOpenId,
-      toOpenId: c.toOpenId,
-      amountCent: c.amountCent,
-      status: c.status as 'active' | 'reversed',
-    }))
-    const balances = computeBalances(claimsAsLedger)
-
-    res.json({
-      code: 0,
-      data: {
-        changed: true,
-        roomId: room.id,
-        code: room.code,
-        title: room.title,
-        round: room.round,
-        stateVersion: room.stateVersion,
-        status: room.status,
-        ownerOpenId: room.ownerOpenId,
-        conversionRate: room.conversionRate,
-        conversionRateLocked: room.conversionRateLocked,
-        potEnabled: room.potEnabled,
-        potStakeCent: room.potStakeCent,
-        currentPot: potHands.find((hand) => hand.status === 'open') ?? null,
-        lastPot: potHands.find((hand) => hand.status === 'claimed') ?? null,
-        members: members.map((m) => ({
-          openId: m.openId,
-          nickName: m.nickName,
-          avatarUrl: m.avatarUrl,
-          role: m.role,
-          seatNo: m.seatNo,
-        })),
-        balances,
-        lastClaimSeq: claims.length > 0 ? claims[claims.length - 1].seq : 0,
-      },
-      serverTime: Date.now(),
-    })
+    const data =
+      result.kind === 'unchanged'
+        ? { changed: false, stateVersion: result.stateVersion }
+        : { changed: true, ...result.roomState }
+    res.json({ code: 0, data, serverTime: Date.now() })
   } catch (err) {
     res
       .status(500)

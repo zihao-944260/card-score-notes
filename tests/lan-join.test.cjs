@@ -16,18 +16,19 @@ const bundle = buildSync({
 }).outputFiles[0].text
 
 // 独立小程序运行环境，没有浏览器的 TextEncoder / TextDecoder。
-function device(network, ip, storage = new Map(), createSocket) {
+function device(network, ip, storage = new Map(), createSocket, schedule = setTimeout) {
   const context = {
     module: {},
     require(id) {
       assert.equal(id, '@/utils/roomMode')
       return { isLanOnlyMode: () => true }
     },
-    setTimeout,
+    setTimeout: schedule,
     clearTimeout,
     setInterval,
     clearInterval,
     uni: {
+      getStorageInfoSync: () => ({ keys: [...storage.keys()] }),
       getStorageSync: (key) => structuredClone(storage.get(key)),
       setStorageSync: (key, value) => storage.set(key, structuredClone(value)),
       removeStorageSync: (key) => storage.delete(key),
@@ -402,4 +403,145 @@ test('局域网入房确认晚于记分广播时，入房结果和本机账本�
       [-10, 10],
     )
   }
+})
+
+test('第八人可入房，满员拒绝新人但原成员可重连且底注只扣一次', async () => {
+  const network = new Map()
+  const owner = device(network, '192.168.1.1')
+  const host = await owner.createLanHost()
+  await owner.sendLanCommand(host.state.roomId, {
+    kind: 'pot-settings',
+    enabled: true,
+    stakeCent: 5,
+  })
+  const guests = Array.from({ length: 8 }, (_, i) => device(network, `192.168.1.${i + 2}`))
+  for (const guest of guests.slice(0, 7)) await guest.joinLanRoom(host.invite, '甲')
+  await assert.rejects(guests[7].joinLanRoom(host.invite, '乙'), /已满员/)
+  await guests[0].joinLanRoom(host.invite, '甲')
+  assert.equal(host.peers.size, 7)
+  assert.equal(host.state.members.length, 8)
+  assert.equal(host.state.currentPot.totalCent, 40)
+})
+
+test('写房间失败不发布、不去重，重试只生效一次，索引写失败后能恢复', async () => {
+  const network = new Map()
+  const storage = new Map()
+  const owner = device(network, '192.168.1.1', storage)
+  const guest = device(network, '192.168.1.2')
+  const host = await owner.createLanHost()
+  const id = host.state.roomId
+  let failKey = 'card_lan_room_v1:' + id
+  storage.set = (key, value) => {
+    if (key === failKey) throw new Error('存储失败')
+    return Map.prototype.set.call(storage, key, value)
+  }
+  await assert.rejects(guest.joinLanRoom(host.invite, '甲'), /入房失败/)
+  assert.equal(host.state.members.length, 1)
+  assert.equal(host.peers.size, 0)
+  failKey = ''
+  await guest.joinLanRoom(host.invite, '甲')
+  for (const command of [
+    { kind: 'claim', toMemberId: guest.localMemberId(), amountCent: 10 },
+    { kind: 'withdraw', claimId: 'claim' },
+    { kind: 'pot-settings', enabled: true, stakeCent: 5 },
+    { kind: 'pot-claim' },
+    { kind: 'settle' },
+  ]) {
+    if (command.kind === 'pot-claim') command.handId = host.state.currentPot.id
+    const before = owner.loadLanRoom(id)
+    failKey = 'card_lan_room_v1:' + id
+    const submit = () =>
+      owner.applyLanCommand(host, host.state.ownerMemberId, command.kind, command)
+    assert.throws(submit, /存储失败/)
+    assert.equal(host.processedOperations.has(command.kind), false)
+    assert.deepEqual(structuredClone(host.state), before.state)
+    assert.deepEqual(owner.loadLanRoom(id), before)
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.deepEqual(guest.loadLanRoom(id).state, JSON.parse(JSON.stringify(before.state)))
+    failKey = 'card_lan_rooms_v1'
+    submit()
+    submit()
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(host.state.stateVersion, before.state.stateVersion + 1)
+    assert.deepEqual(
+      guest.loadLanRoom(id).state,
+      JSON.parse(JSON.stringify(owner.loadLanRoom(id).state)),
+    )
+  }
+  failKey = ''
+  assert.equal(device(new Map(), '192.168.1.1', storage).listLanRooms()[0].state.status, 'archived')
+})
+
+test('记分确认丢失后凭广播对账，同 ID 重试不重复，新 ID 可再记同额', async () => {
+  const network = new Map()
+  const owner = device(network, '192.168.1.1')
+  const host = await owner.createLanHost()
+  const guest = device(network, '192.168.1.2')
+  await guest.joinLanRoom(host.invite, '甲')
+  const payload = { kind: 'claim', toMemberId: host.state.ownerMemberId, amountCent: 10 }
+  const socket = network.get('192.168.1.2')
+  let packets = 0
+  socket.drop = () => ++packets === 2
+  const pay = (token) => guest.sendLanCommand(host.state.roomId, payload, token)
+  await pay('op_one')
+  await pay('op_one')
+  await pay('op_two')
+  assert.deepEqual(
+    Array.from(host.state.claims, (c) => c.operationId),
+    ['op_one', 'op_two'],
+  )
+  await assert.rejects(
+    guest.sendLanCommand(host.state.roomId, { ...payload, amountCent: 15 }, 'op_one'),
+    /不一致/,
+  )
+})
+
+test('新房间首次写索引失败，重启后从房间键重建最近三房间', async () => {
+  const storage = new Map()
+  const owner = device(new Map(), '192.168.1.1', storage)
+  const host = await owner.createLanHost()
+  const record = owner.loadLanRoom(host.state.roomId)
+  storage.set = (key, value) => {
+    if (key === 'card_lan_rooms_v1') throw new Error('index')
+    return Map.prototype.set.call(storage, key, value)
+  }
+  for (let i = 1; i <= 4; i++) {
+    record.ref.roomId = record.state.roomId = 'r' + i
+    record.updatedAt = new Date(Date.now() + i * 1000).toISOString()
+    owner.saveLanRoom(record)
+  }
+  delete storage.set
+  const restarted = device(new Map(), '192.168.1.1', storage)
+  assert.deepEqual(
+    Array.from(restarted.listLanRooms(), (r) => r.state.roomId),
+    ['r4', 'r3', 'r2'],
+  )
+  assert.deepEqual(storage.get('card_lan_rooms_v1'), ['r4', 'r3', 'r2'])
+  assert.equal(restarted.loadLanRoom('r1'), null)
+})
+
+test('丢请求后重试，丢全部回包时心跳对账', async () => {
+  const network = new Map()
+  const owner = device(network, '192.168.1.1')
+  const host = await owner.createLanHost()
+  const guest = device(network, '192.168.1.2', new Map(), undefined, (fn, ms) =>
+    setTimeout(fn, ms / 100),
+  )
+  await guest.joinLanRoom(host.invite, '甲')
+  const pay = () =>
+    guest.sendLanCommand(
+      host.state.roomId,
+      { kind: 'claim', toMemberId: host.state.ownerMemberId, amountCent: 10 },
+      'same',
+    )
+  const socket = network.get(host.hostIp)
+  socket.drop = () => true
+  await assert.rejects(pay(), /未确认/)
+  assert.equal(host.state.claims.length, 0)
+  socket.drop = () => false
+  let count = 0
+  network.get('192.168.1.2').drop = () => ++count <= 2
+  await pay()
+  assert.equal(host.state.claims.length, 1)
+  assert.equal(host.state.claims[0].operationId, 'same')
 })

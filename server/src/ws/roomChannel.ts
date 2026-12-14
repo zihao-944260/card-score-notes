@@ -7,7 +7,7 @@ import type { WebSocketServer } from 'ws'
 import WebSocket from 'ws'
 import { verifyJwt } from '../auth/middleware'
 import { getPrisma } from '../db/prisma'
-import { computeBalances, type Claim } from '../ledger/cardLedger'
+import { readRoomSnapshot } from '../services/roomSnapshot'
 
 /** 房间频道客户端注册表：roomId → Set<ws> */
 const roomClients = new Map<string, Set<WebSocket>>()
@@ -61,54 +61,12 @@ export function init(wss: WebSocketServer): void {
 
     // 首推全量态（§6.3 room.state）
     try {
-      const room = await prisma.cardRoom.findUnique({ where: { id: roomId } })
-      if (room) {
-        const claims = await prisma.cardClaim.findMany({
-          where: { roomId, round: room.round, status: { in: ['active', 'reversed'] } },
-          orderBy: { seq: 'desc' },
-        })
-        const members = await prisma.cardMember.findMany({ where: { roomId } })
-        const potHands = await prisma.cardPotHand.findMany({
-          where: { roomId, roomRound: room.round },
-          orderBy: { handNo: 'desc' },
-          take: 2,
-        })
-        const claimsAsLedger: Claim[] = claims.map((c) => ({
-          fromOpenId: c.fromOpenId,
-          toOpenId: c.toOpenId,
-          amountCent: c.amountCent,
-          status: c.status as 'active' | 'reversed',
-        }))
-        const balances = computeBalances(claimsAsLedger)
-
+      const snapshot = await readRoomSnapshot(roomId, payload.openId)
+      if (snapshot.kind === 'full') {
         ws.send(
           JSON.stringify({
             event: 'room.state',
-            payload: {
-              roomId,
-              code: room.code,
-              title: room.title,
-              round: room.round,
-              stateVersion: room.stateVersion,
-              status: room.status,
-              ownerOpenId: room.ownerOpenId,
-              conversionRate: room.conversionRate,
-              conversionRateLocked: room.conversionRateLocked,
-              potEnabled: room.potEnabled,
-              potStakeCent: room.potStakeCent,
-              currentPot: potHands.find((hand) => hand.status === 'open') ?? null,
-              lastPot: potHands.find((hand) => hand.status === 'claimed') ?? null,
-              members: members.map((m) => ({
-                openId: m.openId,
-                nickName: m.nickName,
-                avatarUrl: m.avatarUrl,
-                role: m.role,
-                seatNo: m.seatNo,
-              })),
-              balances,
-              lastClaimSeq: claims.length > 0 ? claims[0].seq : 0,
-              claims: { items: claims, total: claims.length },
-            },
+            payload: { ...snapshot.roomState, claims: snapshot.claims },
           }),
         )
       }
