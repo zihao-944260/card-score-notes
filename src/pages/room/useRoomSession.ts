@@ -18,7 +18,12 @@ export function useRoomSession() {
   const settingsVisible = ref(false)
   const settleNavigated = ref(false)
   // 只在当前房间从进行中变成已结算时自动进入结果页，返回房间或查看历史不重复跳转。
-  const lifetime = { visible: true, disposed: false, awaitingLanSettlement: false }
+  const lifetime: {
+    visible: boolean
+    disposed: boolean
+    awaitingLanSettlement: boolean
+    beforeSettlementNavigation?: () => Promise<void>
+  } = { visible: true, disposed: false, awaitingLanSettlement: false }
 
   /** 当前房间状态 */
   const room = computed(() => (card.currentRoom?.roomId === roomId.value ? card.currentRoom : null))
@@ -67,13 +72,18 @@ export function useRoomSession() {
     }
   }
 
-  function navigateToSettlement(playIntro = false): void {
+  async function navigateToSettlement(playIntro = false): Promise<void> {
     if (lifetime.disposed || !card.isCurrentRoom(roomId.value) || settleNavigated.value) return
     const snapshot = card.settlement
     const settlementId = snapshot?.roomId === roomId.value ? snapshot.settlementId : ''
     const intro = playIntro && card.prepareSettlementIntro(roomId.value, settlementId)
     if (playIntro && settlementId && !intro) return
     settleNavigated.value = true
+    if (lifetime.beforeSettlementNavigation) await lifetime.beforeSettlementNavigation()
+    if (lifetime.disposed || !lifetime.visible || !card.isCurrentRoom(roomId.value)) {
+      settleNavigated.value = false
+      return
+    }
     uni.navigateTo({
       url: `/pages/settle/index?roomId=${encodeURIComponent(roomId.value)}&mode=${roomMode.value}&settlementId=${encodeURIComponent(settlementId)}&intro=${intro ? '1' : '0'}`,
       fail: () => {

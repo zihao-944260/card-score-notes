@@ -15,6 +15,7 @@ import BasePopup from '@/components/base/BasePopup/index.vue'
 import { formatDateTime, formatScore } from '@/utils/format'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 import BaseIcon from '@/components/base/BaseIcon/index.vue'
+import LoadingRing from '@/components/base/LoadingRing/index.vue'
 import ClaimFilterSelect from '@/components/card/ClaimFilterSelect/index.vue'
 import PotChips3D from '@/components/card/PotChips3D/index.vue'
 
@@ -91,6 +92,7 @@ const {
 
 const {
   settling,
+  settlementPhase,
   settlementPrompt,
   conversionPromptVisible,
   needsConversion,
@@ -331,10 +333,26 @@ const { potSceneActive } = useRoomLifecycle(session, ledger, roomSocket)
       </view>
     </scroll-view>
 
-    <view v-if="!isArchived" class="room-action-bar">
-      <view class="room-button room-button-primary" @tap="onSettle"
-        ><BaseIcon name="check" tone="white" />　{{ settling ? '正在计算方案…' : '结算本局' }}</view
+    <view v-if="!isArchived || settlementPhase !== 'idle'" class="room-action-bar">
+      <view
+        :class="[
+          'room-button',
+          'room-button-primary',
+          'room-button--settle',
+          `room-button--${settlementPhase}`,
+        ]"
+        @tap="settlementPhase === 'idle' && !isArchived ? onSettle() : undefined"
       >
+        <view class="room-button__label"
+          ><BaseIcon name="check" tone="white" />　{{
+            isArchived ? '查看结算结果' : '结算本局'
+          }}</view
+        >
+        <LoadingRing v-if="settlementPhase === 'loading'" />
+        <view v-if="settlementPhase === 'success'" class="room-button__success"
+          ><BaseIcon name="check" tone="white"
+        /></view>
+      </view>
     </view>
     <view v-else class="room-action-bar">
       <view class="room-button room-button-primary" @tap="navigateToSettlement(false)"
@@ -1195,6 +1213,46 @@ const { potSceneActive } = useRoomLifecycle(session, ledger, roomSocket)
   box-shadow:
     0 8rpx 18rpx rgba(25, 75, 170, 0.2),
     0 16rpx 36rpx rgba(43, 109, 232, 0.32);
+}
+.room-button--settle {
+  margin: 0 auto;
+  overflow: hidden;
+  box-sizing: border-box;
+  transition:
+    width 300ms ease,
+    background-color 240ms ease,
+    box-shadow 240ms ease;
+}
+.room-button--loading,
+.room-button--success {
+  width: 96rpx;
+}
+.room-button--loading {
+  box-shadow: 0 8rpx 24rpx rgba(43, 109, 232, 0.36);
+}
+.room-button--success {
+  background-color: #2bb673;
+  box-shadow: 0 8rpx 24rpx rgba(43, 182, 115, 0.38);
+}
+.room-button__label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  opacity: 1;
+  transition: opacity 160ms ease;
+}
+.room-button--fading .room-button__label,
+.room-button--loading .room-button__label,
+.room-button--success .room-button__label {
+  opacity: 0;
+  position: absolute;
+  pointer-events: none;
+}
+.room-button__success {
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .refund-rate {
   display: flex;

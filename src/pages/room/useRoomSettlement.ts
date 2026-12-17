@@ -17,6 +17,40 @@ export function useRoomSettlement(session: RoomSession, claims: Ref<ListClaimsRe
     refreshRoomState,
   } = session
   const settling = ref(false)
+  const settlementPhase = ref<'idle' | 'fading' | 'loading' | 'success' | 'restoring'>('idle')
+  let animationStartedAt = 0
+  let fadeTimer: ReturnType<typeof setTimeout> | undefined
+  const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+  function startAnimation(): void {
+    animationStartedAt = Date.now()
+    settlementPhase.value = 'fading'
+    fadeTimer = setTimeout(() => {
+      if (settlementPhase.value === 'fading') settlementPhase.value = 'loading'
+    }, 180)
+  }
+
+  function resetAnimation(): void {
+    clearTimeout(fadeTimer)
+    if (settlementPhase.value === 'idle') return
+    settlementPhase.value = 'restoring'
+    setTimeout(() => {
+      if (settlementPhase.value === 'restoring') settlementPhase.value = 'idle'
+    }, 320)
+  }
+
+  lifetime.beforeSettlementNavigation = async () => {
+    if (settlementPhase.value === 'idle' || settlementPhase.value === 'restoring') return
+    await pause(Math.max(0, 520 - (Date.now() - animationStartedAt)))
+    if (lifetime.disposed) return
+    clearTimeout(fadeTimer)
+    settlementPhase.value = 'success'
+    await pause(650)
+    if (lifetime.disposed) return
+    settlementPhase.value = 'restoring'
+    await pause(340)
+    settlementPhase.value = 'idle'
+  }
   const settlementPrompt = ref<{
     handId: string
     handNo: number
@@ -36,9 +70,11 @@ export function useRoomSettlement(session: RoomSession, claims: Ref<ListClaimsRe
         return
       }
       settling.value = true
+      startAnimation()
       try {
         // 房主与成员共用本地存储更新通知，统一处理结算跳转。
         await sendLanCommand(roomId.value, { kind: 'settle', expectedPot })
+        await refreshRoomState()
       } catch (error) {
         uni.showToast({
           title: error instanceof Error ? error.message : '局域网结算失败',
@@ -46,10 +82,12 @@ export function useRoomSettlement(session: RoomSession, claims: Ref<ListClaimsRe
         })
       } finally {
         settling.value = false
+        if (!isArchived.value) resetAnimation()
       }
       return
     }
     settling.value = true
+    startAnimation()
     try {
       const active = card.captureRoomSession(roomId.value)
       const res = await settle(roomId.value, { expectedPot })
@@ -74,6 +112,7 @@ export function useRoomSettlement(session: RoomSession, claims: Ref<ListClaimsRe
       if (isArchived.value && card.settlement?.roomId === roomId.value) navigateToSettlement(true)
     } finally {
       settling.value = false
+      if (!isArchived.value) resetAnimation()
     }
   }
 
@@ -134,6 +173,7 @@ export function useRoomSettlement(session: RoomSession, claims: Ref<ListClaimsRe
 
   return {
     settling,
+    settlementPhase,
     settlementPrompt,
     conversionPromptVisible,
     needsConversion,
