@@ -2,11 +2,12 @@
 /**
  * 首页（tab）：开房间 / 加入房间 / 我的房间列表
  */
-import { onShow, onLoad } from '@dcloudio/uni-app'
+import { onShow, onLoad, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app'
 import { ref, onBeforeUnmount } from 'vue'
 import { useTabBarStore } from '@/stores/tabbar'
 import { formatScore } from '@/utils/format'
 import { useNavbarPageStyle } from '@/composables/useNavbarPageStyle'
+import { isDebugEnvironment } from '@/utils/runtimeEnvironment'
 import { useActiveRooms } from '@/pages/home/useActiveRooms'
 import { useJoinModal } from '@/pages/home/useJoinModal'
 import { useRoomEntry } from '@/pages/home/useRoomEntry'
@@ -34,18 +35,6 @@ const { busy, onCreateRoom, onJoinByCode, onScan, handleShareEntry, openRoomCard
 
 const debugTapCount = ref(0)
 let debugTapTimer: ReturnType<typeof setTimeout> | undefined
-
-function isDebugEnvironment(): boolean {
-  try {
-    const envVersion =
-      typeof wx === 'undefined' ? undefined : wx.getAccountInfoSync().miniProgram.envVersion
-    return (
-      envVersion === 'develop' || envVersion === 'trial' || process.env.NODE_ENV === 'development'
-    )
-  } catch {
-    return process.env.NODE_ENV === 'development'
-  }
-}
 
 function onHeroTitleTap(): void {
   if (!isDebugEnvironment()) return
@@ -75,6 +64,22 @@ onBeforeUnmount(() => {
 onLoad((query) => {
   void handleShareEntry(query as Record<string, string | undefined>)
 })
+
+const homeShare = {
+  title: '牌局尽管嗨，算分交给我！实时记分，散场一键结算～ 🃏',
+  imageUrl: 'https://img.cdn1.vip/i/6b23e1b155fbd_1797513649.webp',
+}
+
+// 即使从房间邀请进入，分享首页时也不携带入房参数。
+onShareAppMessage(() => ({
+  ...homeShare,
+  path: '/pages/home/index',
+}))
+
+onShareTimeline(() => ({
+  ...homeShare,
+  query: '',
+}))
 
 onShow(async () => {
   tabbar.go('home')

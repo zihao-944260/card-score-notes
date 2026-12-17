@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { onHide, onShow } from '@dcloudio/uni-app'
+import { onHide, onLoad, onShow } from '@dcloudio/uni-app'
 import type { SettlementOutcome } from '@/utils/settlementIntro'
 import { useThemeVars } from '@/composables/useThemeVars'
 import { useSafeInset } from '@/composables/useSafeInset'
@@ -9,6 +9,7 @@ import { useCardStore } from '@/stores/card'
 import {
   getActualVersion,
   getEffectiveVersion,
+  isDebugEnvironment,
   setDebugVersion,
   usesLocalApi,
   type MiniProgramVersion,
@@ -156,7 +157,17 @@ function lanLogClass(level: LanDebugEntry['level']): string {
 function closePreview(): void {
   previewOutcome.value = null
 }
+const debugBlocked = ref(false)
+
+onLoad(() => {
+  debugBlocked.value = !isDebugEnvironment()
+})
+
 onShow(() => {
+  if (debugBlocked.value) {
+    uni.reLaunch({ url: '/pages/home/index' })
+    return
+  }
   refreshLanLogs()
   refreshStorage()
   stopLanLogSubscription?.()
@@ -199,7 +210,7 @@ async function onInject(): Promise<void> {
 </script>
 
 <template>
-  <view class="debugger-page" :style="rootStyle">
+  <view v-if="!debugBlocked" class="debugger-page" :style="rootStyle">
     <BaseNavbar title="开发快乐区" show-back />
     <scroll-view class="debugger-scroll" scroll-y :show-scrollbar="false">
       <view class="debugger-content">
