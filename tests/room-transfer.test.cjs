@@ -566,7 +566,7 @@ test('底池换把关闭领取确认，失败后对账，房间码可重试，�
 })
 
 test('房主结算期间广播先到，HTTP 成功后只跳转一次，历史入口不播放动画', async () => {
-  const { hooks, page, api, card, navigation } = await openRoom('server', { owner: true })
+  const { hooks, page, api, card, navigation, timers } = await openRoom('server', { owner: true })
   card.currentRoom.conversionRateLocked = true
   let finish
   api.settle = () =>
@@ -586,11 +586,21 @@ test('房主结算期间广播先到，HTTP 成功后只跳转一次，历史入
   assert.equal(navigation.length, 0)
   finish(result)
   await pending
+  // 请求完成后，逐轮触发模拟定时器，等待成功动效和按钮复位。
+  for (const phase of ['fading', 'success', 'restoring']) {
+    assert.equal(page.settlementPhase.value, phase)
+    assert.equal(navigation.length, 0)
+    for (const fn of [...timers]) {
+      if (timers.delete(fn)) fn()
+    }
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  assert.equal(page.settlementPhase.value, 'idle')
   assert.deepEqual(navigation, [
     '/pages/settle/index?roomId=r&mode=server&settlementId=final&intro=1',
   ])
   hooks.show()
-  page.navigateToSettlement(false)
+  await page.navigateToSettlement(false)
   assert.match(navigation[1], /intro=0$/)
   hooks.unload()
 })
