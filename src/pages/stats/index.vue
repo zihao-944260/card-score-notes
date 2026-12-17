@@ -16,7 +16,6 @@ import BaseIcon from '@/components/base/BaseIcon/index.vue'
 import { ensureRoomMode, isLanOnlyMode } from '@/utils/roomMode'
 import { listLanRooms } from '@/room/lan/storage'
 import { localMemberId, localStats } from '@/room/lan/localData'
-
 const { vars } = useThemeVars()
 const { topInset } = useSafeInset()
 /** 主题变量与顶部状态栏留白 */
@@ -28,46 +27,10 @@ let loadPromise: Promise<void> | null = null
 const hasMore = ref(true)
 const page = ref(0)
 const totalRecords = ref(0)
-
 const winRate = ref('0%')
 const totalRounds = ref(0)
 const totalNetLabel = ref('¥0')
 const rooms = ref<import('@/api/card').MyStatsRes['rooms']>([])
-
-// 翻转卡：正面=积分（数字滚动），反面=局数+胜率
-const flipped = ref(false)
-const totalNetNum = ref(0)
-const netAnim = ref(0)
-let netTimer: any = null
-function runCount(dur = 1000): void {
-  if (netTimer) {
-    clearTimeout(netTimer)
-    netTimer = null
-  }
-  const target = totalNetNum.value
-  const start = Date.now()
-  const step = (): void => {
-    const t = Math.min(1, (Date.now() - start) / dur)
-    const e = 1 - Math.pow(1 - t, 3)
-    netAnim.value = Math.round(target * e)
-    if (t < 1) netTimer = setTimeout(step, 16)
-    else {
-      netAnim.value = target
-      netTimer = null
-    }
-  }
-  netAnim.value = 0
-  step()
-}
-function onCardTap(): void {
-  flipped.value = !flipped.value
-  if (!flipped.value) runCount()
-}
-const netClass = computed(() =>
-  totalNetNum.value > 0 ? 'pos' : totalNetNum.value < 0 ? 'neg' : '',
-)
-const netDisplay = computed(() => formatScore(netAnim.value))
-
 async function load(reset = true): Promise<void> {
   if (loadPromise) return loadPromise
   if (!reset && !hasMore.value) return
@@ -79,7 +42,6 @@ async function load(reset = true): Promise<void> {
     if (loadPromise === task) loadPromise = null
   }
 }
-
 async function fetchStats(reset: boolean): Promise<void> {
   const mode = await ensureRoomMode()
   if (mode === 'lan') {
@@ -87,13 +49,11 @@ async function fetchStats(reset: boolean): Promise<void> {
     totalRounds.value = summary.totalRounds
     winRate.value = `${Math.round(summary.winRate * 100)}%`
     totalNetLabel.value = formatScore(summary.totalNetCent)
-    totalNetNum.value = summary.totalNetCent
     rooms.value = summary.rooms
     page.value = 1
     totalRecords.value = summary.total
     hasMore.value = false
     loading.value = false
-    runCount()
     return
   }
   if (!(await ensureAuth())) return
@@ -105,9 +65,7 @@ async function fetchStats(reset: boolean): Promise<void> {
       totalRounds.value = s.totalRounds
       winRate.value = `${Math.round(s.winRate * 100)}%`
       totalNetLabel.value = formatScore(s.totalNetCent)
-      totalNetNum.value = s.totalNetCent
       rooms.value = s.rooms
-      runCount()
     } else {
       rooms.value = [...rooms.value, ...s.rooms]
     }
@@ -120,7 +78,6 @@ async function fetchStats(reset: boolean): Promise<void> {
     loading.value = false
   }
 }
-
 async function refreshStats(): Promise<void> {
   if (refreshing.value) return
   refreshing.value = true
@@ -131,13 +88,11 @@ async function refreshStats(): Promise<void> {
     refreshing.value = false
   }
 }
-
 function openDetail(roomId: string): void {
   uni.navigateTo({
     url: `/pages/stats/detail/index?roomId=${roomId}&mode=${isLanOnlyMode() ? 'lan' : 'server'}`,
   })
 }
-
 function gameTimeLabel(iso: string): string {
   const date = new Date(iso)
   const now = new Date()
@@ -146,47 +101,45 @@ function gameTimeLabel(iso: string): string {
   }
   return formatDateTime(iso)
 }
-
 onShow(() => {
   tabbar.go('stats')
   load()
 })
 </script>
-
 <template>
   <view class="stats-page" :style="rootStyle">
     <BaseNavbar title="我的战绩" />
-    <view class="flipcard" :class="{ flipped }" @tap="onCardTap">
-      <view class="flip-inner">
-        <!-- 正面：积分 -->
-        <view class="flip-face flip-front">
-          <text class="flip-cap">累计积分</text>
-          <text :class="['flip-num', netClass]">{{ netDisplay }}</text>
-          <view class="flip-rule"></view>
-          <text class="flip-sub">共 {{ totalRounds }} 局</text>
-          <text class="flip-hint">↻ 轻点翻转</text>
-        </view>
-        <!-- 反面：局数 + 胜率 -->
-        <view class="flip-face flip-back">
-          <text class="flip-cap">对局统计</text>
-          <view class="flip-cells">
-            <view class="flip-cell">
-              <text class="flip-cv">{{ totalRounds }}</text><text class="flip-ck">总局数</text>
-            </view>
-            <view class="flip-cell">
-              <text class="flip-cv win">{{ winRate }}</text><text class="flip-ck">胜率</text>
-            </view>
-          </view>
-          <text class="flip-hint">↻ 轻点翻转</text>
-        </view>
+    <view class="summary-card card">
+      <view class="metrics">
+        <view class="metric"
+          ><text class="metric-value primary">{{ totalRounds }}</text
+          ><text class="metric-label">总局数</text></view
+        >
+        <view class="metric"
+          ><text class="metric-value">{{ winRate }}</text
+          ><text class="metric-label">胜率</text></view
+        >
+        <view class="metric metric-hero"
+          ><text
+            :class="[
+              'metric-value',
+              Number(totalNetLabel) > 0 ? 'pos' : Number(totalNetLabel) < 0 ? 'neg' : '',
+            ]"
+            >{{ totalNetLabel }}</text
+          ><text class="metric-label">累计积分</text></view
+        >
       </view>
+      <text class="summary-caveat">各房间单价不同，累计金额仅供参考 · 平局不计入胜率</text>
     </view>
-    <text class="summary-caveat">各房间单价不同，累计金额仅供参考 · 平局不计入胜率</text>
-
     <view class="games-section">
       <view class="games-head"
         ><text class="games-title">对局记录</text
-        ><text class="games-hint">{{ totalRecords ? `共 ${totalRecords} 局` : '' }}</text></view
+        ><text class="games-hint">{{
+          totalRecords
+            ? `共
+          ${totalRecords} 局`
+            : ''
+        }}</text></view
       >
       <scroll-view
         class="games-scroll"
@@ -229,8 +182,9 @@ onShow(() => {
                   r.myNetCent > 0 ? 'win' : r.myNetCent < 0 ? 'lose' : 'draw',
                 ]"
                 >{{ r.myNetCent > 0 ? '赢' : r.myNetCent < 0 ? '输' : '平' }}</text
-              ></view
-            ><BaseIcon class="chevron" name="chevron-right" tone="muted" />
+              >
+            </view>
+            <BaseIcon class="chevron" name="chevron-right" tone="muted" />
           </view>
           <view v-if="loading && rooms.length" class="stats-page-hint">加载中…</view>
           <view v-else-if="!hasMore && rooms.length" class="stats-page-hint">没有更多了</view>
@@ -238,12 +192,10 @@ onShow(() => {
         </view>
       </scroll-view>
     </view>
-
     <!-- 悬浮底部导航，沿用现有组件 -->
     <BaseTabBar active="stats" />
   </view>
 </template>
-
 <style lang="scss" scoped>
 .stats-page {
   min-height: 100vh;
@@ -251,7 +203,6 @@ onShow(() => {
   display: flex;
   flex-direction: column;
 }
-
 /* 整体 3D 卡片：包裹 hero + 三指标，随手机倾斜（真 3D 透视，JS 侧做平滑） */
 .stats-page__hero3d {
   position: relative;
@@ -266,7 +217,6 @@ onShow(() => {
   transform-origin: center center;
   will-change: transform;
 }
-
 /* 顶部柔光：随倾斜位移，做出"高光扫过"的纵深错觉（覆盖在蓝色 hero 带上可见） */
 .stats-page__hero3d__glare {
   position: absolute;
@@ -278,7 +228,6 @@ onShow(() => {
   pointer-events: none;
   transition: transform 160ms ease-out;
 }
-
 .stats-page__hero {
   position: relative;
   z-index: 1;
@@ -289,24 +238,20 @@ onShow(() => {
   padding: $space-3;
   margin-bottom: $space-3;
 }
-
 .stats-page__hero-text {
   display: flex;
   flex-direction: column;
   gap: $space-1;
 }
-
 .stats-page__hero-title {
   font-size: $font-hero;
   font-weight: 800;
   color: $color-text-inverse;
 }
-
 .stats-page__hero-sub {
   font-size: $font-sm;
   color: rgba(255, 255, 255, 0.9);
 }
-
 .stats-page__hero-emoji {
   position: relative;
   z-index: 2;
@@ -316,7 +261,6 @@ onShow(() => {
   transition: transform 160ms ease-out;
   will-change: transform;
 }
-
 /* 三指标 */
 .stats-page__summary {
   position: relative;
@@ -326,7 +270,6 @@ onShow(() => {
   transition: transform 160ms ease-out;
   will-change: transform;
 }
-
 .stats-page__metric {
   flex: 1;
   border-radius: $radius-panel;
@@ -337,42 +280,34 @@ onShow(() => {
   gap: $space-1;
   box-shadow: $shadow-soft;
 }
-
 .stats-page__metric--blue {
   background: $grad-blue;
 }
-
 .stats-page__metric--green {
   background: $grad-green;
 }
-
 .stats-page__metric--pink {
   background: $grad-pink;
 }
-
 .stats-page__metric-value {
   font-size: $font-hero;
   font-weight: 800;
   color: $color-text-inverse;
   line-height: 1.1;
 }
-
 .stats-page__metric-label {
   font-size: $font-xs;
   color: rgba(255, 255, 255, 0.92);
   font-weight: $font-weight-semibold;
 }
-
 .stats-page__disclaimer {
   font-size: $font-xs;
   color: $color-text-3;
   margin-bottom: $card-gap;
 }
-
 .stats-page__list {
   flex: 1;
 }
-
 .stats-page__list-title {
   display: block;
   font-size: $font-lg;
@@ -380,7 +315,6 @@ onShow(() => {
   color: $color-text-1;
   margin-bottom: $space-3;
 }
-
 .room-cell {
   @include panel;
   display: flex;
@@ -389,7 +323,6 @@ onShow(() => {
   padding: $space-3;
   margin-bottom: $space-3;
 }
-
 .room-cell__rank {
   width: 44rpx;
   height: 44rpx;
@@ -401,74 +334,60 @@ onShow(() => {
   background: $color-fill-deep;
   color: $color-text-2;
 }
-
 .room-cell__rank-num {
   font-weight: 800;
   font-size: $font-base;
 }
-
 .room-cell--a .room-cell__rank {
   background: $grad-gold;
   color: $color-text-inverse;
 }
-
 .room-cell--b .room-cell__rank {
   background: $grad-green;
   color: $color-text-inverse;
 }
-
 .room-cell--c .room-cell__rank {
   background: $grad-pink;
   color: $color-text-inverse;
 }
-
 .room-cell__left {
   flex: 1;
   display: flex;
   flex-direction: column;
   gap: $space-1;
 }
-
 .room-cell__title {
   font-size: $font-base;
   font-weight: $font-weight-semibold;
   color: $color-text-1;
   @include ellipsis;
 }
-
 .room-cell__sub {
   font-size: $font-xs;
   color: $color-text-3;
 }
-
 .room-cell__net {
   @include coin($grad-gold, $color-text-inverse);
   flex-shrink: 0;
   font-weight: $font-weight-bold;
 }
-
 .room-cell__net--up {
   @include coin($grad-green, $color-text-inverse);
 }
-
 .room-cell__net--down {
   @include coin($grad-pink, $color-text-inverse);
 }
-
 .stats-page__empty {
   padding: $space-6;
   text-align: center;
 }
-
 .stats-page__empty-text {
   font-size: $font-sm;
   color: $color-text-3;
 }
-
 .stats-page__tabbar-space {
   height: calc(#{$tabbar-height} + #{$tabbar-bottom-gap});
 }
-
 .stats-page {
   background: $color-bg-page;
 }
@@ -568,110 +487,50 @@ onShow(() => {
 .stats-content {
   padding-bottom: 20rpx;
 }
-/* 翻转卡：正面=积分（数字滚动），反面=局数+胜率 */
-.flipcard {
-  position: relative;
-  margin-top: 12rpx;
-  height: 400rpx;
-  perspective: 1400px;
-  cursor: pointer;
-}
-.flip-inner {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  transform-style: preserve-3d;
-  transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.flipcard.flipped .flip-inner {
-  transform: rotateY(180deg);
-}
-.flip-face {
-  position: absolute;
-  inset: 0;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
+.summary-card {
+  padding: 24rpx;
   border-radius: 40rpx;
-  overflow: hidden;
-  background: #fff;
-  border: 2rpx solid #eceef2;
-  box-shadow: 0 8rpx 24rpx rgba(40, 60, 120, 0.1);
+  margin-top: 12rpx;
+}
+.metrics {
+  display: flex;
+  gap: 20rpx;
+}
+.metric {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
+  padding: 28rpx 12rpx 24rpx;
+  border: 2rpx solid #f4f2f2;
+  border-radius: 32rpx;
+  background: #fff;
   text-align: center;
+  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
 }
-.flip-back {
-  transform: rotateY(180deg);
+.metric-hero {
+  background: linear-gradient(135deg, #eaf1fe, #f4f8ff);
 }
-.flip-cap {
-  padding-top: 34rpx;
-  font-size: 26rpx;
-  font-weight: 700;
-  color: #52586a;
-  letter-spacing: 2rpx;
-}
-.flip-num {
+.metric-value {
   @include score-display;
-  margin: 26rpx 0 0;
-  font-size: 76rpx;
-  line-height: 1;
+  font-size: 54rpx;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
   color: #1a1d24;
 }
-.flip-num.pos {
+.metric-value.primary {
+  color: #2b6de8;
+}
+.metric-value.pos {
   color: #2bb673;
 }
-.flip-num.neg {
+.metric-value.neg {
   color: #e8544b;
 }
-.flip-rule {
-  width: 60rpx;
-  height: 1rpx;
-  background: #ebedf2;
-  margin: 28rpx 0 0;
-}
-.flip-sub {
-  margin: 22rpx 0 0;
+.metric-label {
+  margin-top: 12rpx;
   font-size: 24rpx;
   color: #8a8f99;
-}
-.flip-cells {
-  display: flex;
-  gap: 22rpx;
-  width: 100%;
-  box-sizing: border-box;
-  padding: 0 32rpx;
-  margin: 30rpx 0 0;
-}
-.flip-cell {
-  flex: 1;
-  background: #f5f6f8;
-  border-radius: 24rpx;
-  padding: 22rpx 8rpx;
-  text-align: center;
-}
-.flip-cv {
-  @include score-display;
-  display: block;
-  font-size: 48rpx;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  color: #1a1d24;
-}
-.flip-cv.win {
-  color: #2bb673;
-}
-.flip-ck {
-  display: block;
-  margin-top: 10rpx;
-  font-size: 22rpx;
-  color: #8a8f99;
-}
-.flip-hint {
-  margin: auto 0 22rpx;
-  font-size: 22rpx;
-  color: #c3c8d2;
 }
 .summary-caveat {
   display: block;
