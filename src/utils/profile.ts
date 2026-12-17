@@ -4,7 +4,9 @@ export interface LocalProfile {
 }
 
 export const DEFAULT_PROFILE: LocalProfile = {
-  nickName: '穿巴黎世家的迪迦',
+  nickName: ['赌神', '牌王', '牌皇', '高手', '大师', '宗师', '传奇', '神话', '巨星'][
+    Math.floor(Math.random() * 9)
+  ],
   avatarUrl: 'https://img.cdn1.vip/i/6b14cafb51b2b_1796524795.webp',
 }
 
