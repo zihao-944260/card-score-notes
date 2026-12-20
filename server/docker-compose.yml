@@ -46,8 +46,6 @@ services:
       WS_URL: ws://localhost:3000
     ports:
       - '3000:3000'
-    volumes:
-      - ./public:/app/public
 
 volumes:
   dbdata:

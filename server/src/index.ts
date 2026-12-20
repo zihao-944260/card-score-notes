@@ -9,7 +9,6 @@ import express from 'express'
 import http from 'http'
 import { WebSocketServer } from 'ws'
 import cors from 'cors'
-import path from 'path'
 
 import { authRouter } from './routes/auth'
 import { roomRouter } from './routes/rooms'
@@ -17,7 +16,6 @@ import { claimRouter } from './routes/claims'
 import { settleRouter } from './routes/settle'
 import { potRouter } from './routes/pot'
 import { statsRouter } from './routes/stats'
-import { qrcodeRouter } from './routes/qrcode'
 import { feedbackRouter } from './routes/feedback'
 import { startReceiptCleanup } from './feedback/hosting'
 import { startFeedbackMail } from './feedback/mail'
@@ -26,7 +24,6 @@ import { adminRouter } from './admin'
 import { init as initRoomChannel, closeAll as closeAllRoomChannel } from './ws/roomChannel'
 import { roomCapabilities } from './services/miniProgramConfig'
 import { disconnectPrisma } from './db/prisma'
-import { scheduleDailyQrcodeCleanup } from './wechat/wxacode'
 
 const PORT = parseInt(process.env.PORT || '3000', 10)
 
@@ -36,7 +33,6 @@ app.set('trust proxy', 1)
 app.use(cors())
 app.use('/api/feedback', feedbackRouter)
 app.use(express.json())
-app.use('/public', express.static(path.join(process.cwd(), 'public')))
 
 // REST 路由（§6.2）
 app.use('/api/auth', authRouter)
@@ -44,7 +40,6 @@ app.use('/api/rooms', roomRouter)
 app.use('/api/rooms', claimRouter)
 app.use('/api/rooms', settleRouter)
 app.use('/api/rooms', potRouter)
-app.use('/api/rooms', qrcodeRouter)
 app.use('/api/stats', statsRouter)
 app.use('/api/debugger', debuggerRouter)
 // 后台管理系统（docs/admin/后台管理系统技术方案.md §5）：独立密钥 + 独立中间件，与 /api/auth 体系无交集
@@ -71,7 +66,6 @@ const server = http.createServer(app)
 // WebSocket（§6.3）
 const wss = new WebSocketServer({ server, path: '/ws' })
 initRoomChannel(wss)
-scheduleDailyQrcodeCleanup()
 const stopReceiptCleanup = startReceiptCleanup()
 const stopFeedbackMail = startFeedbackMail()
 

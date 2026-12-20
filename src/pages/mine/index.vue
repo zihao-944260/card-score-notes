@@ -185,29 +185,29 @@ onShow(async () => {
         </view>
 
         <view class="settings-list card">
-          <view class="settings-row" @tap="settingsVisible = true"
-            ><view class="settings-icon blue"><BaseIcon name="settings" tone="primary" /></view
+          <view class="settings-row" @tap="settingsVisible = true">
+            <view class="settings-icon blue"> <BaseIcon name="settings" tone="primary" /> </view
             ><text class="settings-label">房间设置</text
-            ><text class="settings-value">提醒 · 语音 · 震动</text
-            ><BaseIcon class="chevron" name="chevron-right" tone="muted"
-          /></view>
-          <view class="settings-row" @tap="openFeedback"
-            ><view class="settings-icon green"><BaseIcon name="feedback" tone="green" /></view
-            ><text class="settings-label">意见反馈</text><text class="settings-value"></text
-            ><BaseIcon class="chevron" name="chevron-right" tone="muted"
-          /></view>
-          <view class="settings-row" @tap="openAbout"
-            ><view class="settings-icon gray"><BaseIcon name="info" tone="gray" /></view
-            ><text class="settings-label">关于打牌记账</text><text class="settings-value">v1.0</text
-            ><BaseIcon class="chevron" name="chevron-right" tone="muted"
-          /></view>
+            ><text class="settings-value">提醒 · 语音 · 震动</text>
+            <BaseIcon class="chevron" name="chevron-right" tone="muted" />
+          </view>
+          <view class="settings-row" @tap="openFeedback">
+            <view class="settings-icon green"> <BaseIcon name="feedback" tone="green" /> </view
+            ><text class="settings-label">意见反馈</text><text class="settings-value"></text>
+            <BaseIcon class="chevron" name="chevron-right" tone="muted" />
+          </view>
+          <view class="settings-row" @tap="openAbout">
+            <view class="settings-icon gray"> <BaseIcon name="info" tone="gray" /> </view
+            ><text class="settings-label">关于打牌记账</text>
+            <BaseIcon class="chevron" name="chevron-right" tone="muted" />
+          </view>
         </view>
 
         <view class="history-section">
           <view class="section-head"
             ><text>房间历史</text
-            ><text class="history-hint">共 {{ roomsTotal }} 个 · 进行中在上</text></view
-          >
+            ><text class="history-hint">共 {{ roomsTotal }} 个 · 进行中在上</text>
+          </view>
           <view class="history-list">
             <view v-if="myRooms.length === 0 && !roomsLoading" class="history-empty card"
               >暂无房间记录</view
@@ -235,17 +235,23 @@ onShow(async () => {
                   ><text>{{ i % 2 ? '♦' : '♠' }}</text
                   ><text class="bold">{{ i % 2 ? '♦' : '♠' }}</text></view
                 >
-                <view class="history-room-main"
-                  ><view class="room-title-line"
+                <view class="history-room-main">
+                  <view class="room-title-line"
                     ><text class="history-room-title">{{ r.title }}</text
                     ><text v-if="isLanOnlyMode()" class="badge live">局域网</text
                     ><text :class="['badge', r.status === 'active' ? 'live' : 'done']">{{
                       r.status === 'active' ? '进行中' : '已结算'
                     }}</text></view
                   ><text class="history-room-meta"
-                    >{{ r.code }}{{ r.status === 'active' ? '' : ` · 共 ${r.round} 局` }}</text
-                  ></view
-                >
+                    >{{ r.code
+                    }}{{
+                      r.status === 'active'
+                        ? ''
+                        : ` · 共
+                    ${r.round} 局`
+                    }}</text
+                  >
+                </view>
                 <view class="history-room-side"
                   ><text
                     :class="[
@@ -256,7 +262,8 @@ onShow(async () => {
                   ><text class="history-net-label">{{
                     r.status === 'active' ? '我的净额' : '已结清'
                   }}</text></view
-                ><BaseIcon class="chevron" name="chevron-right" tone="muted" />
+                >
+                <BaseIcon class="chevron" name="chevron-right" tone="muted" />
               </view>
             </open-container>
             <view v-if="roomsLoading && myRooms.length" class="rooms-page-hint">加载中…</view>
@@ -415,37 +422,45 @@ onShow(async () => {
 .mine-page {
   background: $color-bg-page;
 }
+
 .mine-page .card {
   background: #fff;
   border-radius: 40rpx;
   box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
 }
+
 .mine-page__profile {
   background: linear-gradient(120deg, #2b6de8, #4a86f0);
   border-radius: 32rpx;
   box-shadow: 0 12rpx 32rpx rgba(43, 109, 232, 0.2);
 }
+
 .mine-page__history {
   border-radius: 32rpx;
   box-shadow: 0 4rpx 16rpx rgba(26, 29, 36, 0.04);
 }
+
 .mine-room-cell {
   background: #fff;
   border: 1rpx solid #ebedf2;
   border-radius: 24rpx;
 }
+
 .mine-page__settings {
   border-radius: 28rpx;
   box-shadow: 0 4rpx 16rpx rgba(26, 29, 36, 0.04);
 }
+
 .mine-scroll {
   flex: 1;
   height: 0;
   min-height: calc(100vh - 176rpx);
 }
+
 .mine-content {
   padding: 0 32rpx 24rpx;
 }
+
 .profile-card {
   display: flex;
   align-items: center;
@@ -457,6 +472,7 @@ onShow(async () => {
   color: #fff;
   box-shadow: 0 16rpx 44rpx rgba(43, 109, 232, 0.22);
 }
+
 .profile-avatar {
   flex: none;
   width: 132rpx;
@@ -465,10 +481,12 @@ onShow(async () => {
   border-radius: 50%;
   background: #fff;
 }
+
 .profile-info {
   flex: 1;
   min-width: 0;
 }
+
 .profile-name {
   display: block;
   font-size: 40rpx;
@@ -477,12 +495,14 @@ onShow(async () => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
 .profile-sub {
   display: block;
   margin-top: 8rpx;
   font-size: 22rpx;
   opacity: 0.88;
 }
+
 .profile-edit {
   flex: none;
   padding: 12rpx 18rpx;
@@ -490,6 +510,7 @@ onShow(async () => {
   background: rgba(255, 255, 255, 0.2);
   font-size: 22rpx;
 }
+
 .stat-strip {
   display: flex;
   padding: 24rpx 12rpx;
@@ -497,6 +518,7 @@ onShow(async () => {
   border: 1rpx solid #f4f2f2;
   border-radius: 32rpx;
 }
+
 .stat-item {
   flex: 1;
   display: flex;
@@ -504,9 +526,11 @@ onShow(async () => {
   align-items: center;
   gap: 10rpx;
 }
+
 .stat-item + .stat-item {
   border-left: 1rpx solid #ebedf2;
 }
+
 .stat-value {
   @include score-display;
   font-size: 48rpx;
@@ -514,21 +538,26 @@ onShow(async () => {
   font-variant-numeric: tabular-nums;
   color: #1a1d24;
 }
+
 .stat-value.pos,
 .history-net.pos {
   color: #2bb673;
 }
+
 .stat-value.neg,
 .history-net.neg {
   color: #e8544b;
 }
+
 .stat-label {
   font-size: 22rpx;
   color: #8a8f99;
 }
+
 .history-section {
   margin-bottom: 36rpx;
 }
+
 .history-section .section-head {
   display: flex;
   align-items: baseline;
@@ -538,11 +567,13 @@ onShow(async () => {
   font-weight: 700;
   color: #1a1d24;
 }
+
 .history-hint {
   font-size: 22rpx;
   color: #8a8f99;
   font-weight: 400;
 }
+
 .history-room {
   display: flex;
   align-items: center;
@@ -550,6 +581,7 @@ onShow(async () => {
   padding: 24rpx;
   margin-bottom: 20rpx;
 }
+
 .playing-card {
   position: relative;
   flex: none;
@@ -562,36 +594,43 @@ onShow(async () => {
   padding: 6rpx 8rpx;
   font-family: Georgia, serif;
 }
+
 .playing-card.red {
   color: #e8544b;
   border-color: #e8544b;
 }
+
 .playing-card text:first-child {
   display: block;
   font-size: 18rpx;
   font-weight: 700;
   line-height: 1;
 }
+
 .playing-card text:nth-child(2) {
   display: block;
   font-size: 14rpx;
   line-height: 1;
 }
+
 .playing-card .bold {
   position: absolute;
   right: 6rpx;
   bottom: 3rpx;
   font-size: 24rpx;
 }
+
 .history-room-main {
   flex: 1;
   min-width: 0;
 }
+
 .room-title-line {
   display: flex;
   align-items: center;
   gap: 14rpx;
 }
+
 .history-room-title {
   font-size: 30rpx;
   font-weight: 600;
@@ -599,6 +638,7 @@ onShow(async () => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
 .badge {
   display: inline-flex;
   align-items: center;
@@ -608,10 +648,12 @@ onShow(async () => {
   font-size: 22rpx;
   white-space: nowrap;
 }
+
 .badge.live {
   background: #e9f7f0;
   color: #2bb673;
 }
+
 .badge.live:before {
   content: '';
   width: 12rpx;
@@ -619,44 +661,53 @@ onShow(async () => {
   border-radius: 50%;
   background: #2bb673;
 }
+
 .badge.done {
   background: #f2f3f5;
   color: #52586a;
 }
+
 .history-room-meta {
   display: block;
   margin-top: 14rpx;
   font-size: 22rpx;
   color: #8a8f99;
 }
+
 .history-room-side {
   flex: none;
   text-align: right;
 }
+
 .history-net {
   @include score-number;
   font-size: 36rpx;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
+
 .history-net.zero {
   color: #8a8f99;
 }
+
 .history-net-label {
   display: block;
   margin-top: 6rpx;
   font-size: 20rpx;
   color: #8a8f99;
 }
+
 .history-empty {
   padding: 30rpx;
   text-align: center;
   font-size: 24rpx;
   color: #8a8f99;
 }
+
 .settings-list {
   padding: 0 28rpx;
 }
+
 .settings-row {
   display: flex;
   align-items: center;
@@ -664,9 +715,11 @@ onShow(async () => {
   min-height: 104rpx;
   border-bottom: 1rpx solid #ebedf2;
 }
+
 .settings-row:last-child {
   border-bottom: 0;
 }
+
 .settings-icon {
   width: 64rpx;
   height: 64rpx;
@@ -677,31 +730,38 @@ onShow(async () => {
   justify-content: center;
   font-size: 30rpx;
 }
+
 .settings-icon.blue {
   background: #eaf1fe;
   color: #2b6de8;
 }
+
 .settings-icon.gray {
   background: #f2f3f5;
   color: #52586a;
 }
+
 .settings-icon.green {
   background: #e9f7f0;
   color: #2bb673;
 }
+
 .settings-label {
   flex: 1;
   font-size: 28rpx;
   color: #1a1d24;
 }
+
 .settings-value {
   font-size: 22rpx;
   color: #8a8f99;
   white-space: nowrap;
 }
+
 .mine-tabbar-space {
   height: 160rpx;
 }
+
 .edit-overlay {
   position: fixed;
   left: 0;
@@ -713,6 +773,7 @@ onShow(async () => {
   display: flex;
   align-items: flex-end;
 }
+
 .edit-sheet {
   width: 100%;
   padding: 24rpx 40rpx calc(40rpx + env(safe-area-inset-bottom));
@@ -721,6 +782,7 @@ onShow(async () => {
   display: flex;
   flex-direction: column;
 }
+
 .sheet-grab {
   align-self: center;
   width: 72rpx;
@@ -729,11 +791,13 @@ onShow(async () => {
   background: #d9dce2;
   margin-bottom: 26rpx;
 }
+
 .edit-title {
   font-size: 34rpx;
   font-weight: 700;
   text-align: center;
 }
+
 .edit-avatar {
   align-self: center;
   margin-top: 24rpx;
@@ -742,17 +806,20 @@ onShow(async () => {
   border-radius: 50%;
   border: 6rpx solid #eaf1fe;
 }
+
 .edit-hint {
   margin: 14rpx 0 28rpx;
   text-align: center;
   color: #2b6de8;
   font-size: 24rpx;
 }
+
 .edit-label {
   font-size: 24rpx;
   color: #8a8f99;
   margin-bottom: 10rpx;
 }
+
 .edit-input {
   height: 92rpx;
   padding: 0 28rpx;
@@ -760,6 +827,7 @@ onShow(async () => {
   border-radius: 24rpx;
   font-size: 30rpx;
 }
+
 .edit-save {
   height: 100rpx;
   margin-top: 32rpx;
@@ -773,6 +841,7 @@ onShow(async () => {
   justify-content: center;
   box-shadow: 0 16rpx 40rpx rgba(43, 109, 232, 0.26);
 }
+
 .mine-page {
   height: 100vh;
   min-height: 100vh;
@@ -782,24 +851,29 @@ onShow(async () => {
   box-sizing: border-box;
   overflow: hidden;
 }
+
 .mine-scroll {
   flex: 1;
   min-height: 0;
   height: 0;
 }
+
 .mine-content {
   min-height: 100%;
   display: flex;
   flex-direction: column;
 }
+
 .profile-card,
 .stat-strip,
 .settings-list {
   flex: none;
 }
+
 .settings-list {
   margin-bottom: 24rpx;
 }
+
 .history-section {
   flex: none;
   min-height: 0;
@@ -807,46 +881,57 @@ onShow(async () => {
   flex-direction: column;
   margin-bottom: 24rpx;
 }
+
 .history-section > .section-head {
   flex: none;
 }
+
 .history-list {
   padding-bottom: 0;
 }
+
 .rooms-page-hint {
   padding: 16rpx;
   text-align: center;
   font-size: 22rpx;
   color: #8a8f99;
 }
+
 .mine-tabbar-space {
   height: 320rpx;
   flex: none;
 }
+
 .history-room .playing-card {
   width: 56rpx;
   height: 82rpx;
   border-radius: 10rpx;
   padding: 5rpx 6rpx;
 }
+
 .history-room .playing-card text:first-child {
   font-size: 18rpx;
 }
+
 .history-room .playing-card text:nth-child(2) {
   font-size: 14rpx;
 }
+
 .history-room .playing-card .bold {
   right: 5rpx;
   bottom: 3rpx;
   font-size: 22rpx;
 }
+
 .history-open-container {
   display: block;
   margin-bottom: 20rpx;
 }
+
 .history-open-container .history-room {
   margin-bottom: 0;
 }
+
 .avatar-choices {
   display: flex;
   flex-wrap: wrap;
@@ -854,6 +939,7 @@ onShow(async () => {
   gap: 16rpx 20rpx;
   margin: 8rpx 0 28rpx;
 }
+
 .avatar-choice {
   flex: 0 0 76rpx;
   width: 76rpx;
@@ -861,10 +947,12 @@ onShow(async () => {
   border: 4rpx solid transparent;
   border-radius: 50%;
 }
+
 .avatar-choice.selected {
   border-color: #2b6de8;
   box-shadow: 0 0 0 4rpx #eaf1fe;
 }
+
 .edit-save.disabled {
   opacity: 0.6;
 }

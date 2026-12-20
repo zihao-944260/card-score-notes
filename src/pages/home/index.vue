@@ -8,6 +8,7 @@ import { useTabBarStore } from '@/stores/tabbar'
 import { formatScore } from '@/utils/format'
 import { useNavbarPageStyle } from '@/composables/useNavbarPageStyle'
 import { isDebugEnvironment } from '@/utils/runtimeEnvironment'
+import { shareContent } from '@/constants/share'
 import { useActiveRooms } from '@/pages/home/useActiveRooms'
 import { useJoinModal } from '@/pages/home/useJoinModal'
 import { useRoomEntry } from '@/pages/home/useRoomEntry'
@@ -65,19 +66,14 @@ onLoad((query) => {
   void handleShareEntry(query as Record<string, string | undefined>)
 })
 
-const homeShare = {
-  title: '牌局尽管嗨，算分交给我！实时记分，散场一键结算～ 🃏',
-  imageUrl: 'https://img.cdn1.vip/i/6b23e1b155fbd_1797513649.webp',
-}
-
 // 即使从房间邀请进入，分享首页时也不携带入房参数。
 onShareAppMessage(() => ({
-  ...homeShare,
+  ...shareContent,
   path: '/pages/home/index',
 }))
 
 onShareTimeline(() => ({
-  ...homeShare,
+  ...shareContent,
   query: '',
 }))
 
@@ -183,11 +179,11 @@ onShow(async () => {
                     ><text
                       >{{ r.code }}{{ r.status === 'active' ? '' : ` · 共 ${r.round} 局` }}</text
                     ><view class="room-members-stack"
-                      ><view
-                        v-for="member in r.members || []"
-                        :key="member.openId"
-                        class="room-member-fallback"
-                        >{{ (member.nickName || '?').slice(0, 1) }}</view
+                      ><template v-for="member in r.members || []" :key="member.openId">
+                        <image v-if="member.avatarUrl" :src="member.avatarUrl" mode="aspectFill" />
+                        <view v-else class="room-member-fallback">{{
+                          (member.nickName || '?').slice(0, 1)
+                        }}</view></template
                       ></view
                     ></view
                   ></view
@@ -892,6 +888,24 @@ onShow(async () => {
   margin-left: -14rpx;
 }
 .room-members-stack image:first-child {
+  margin-left: 0;
+}
+.room-member-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 40rpx;
+  height: 40rpx;
+  margin-left: -14rpx;
+  border: 3rpx solid #fff;
+  border-radius: 50%;
+  background: #eaf1fe;
+  color: #2b6de8;
+  font-size: 20rpx;
+  overflow: hidden;
+}
+.room-member-fallback:first-child {
   margin-left: 0;
 }
 .room-score {

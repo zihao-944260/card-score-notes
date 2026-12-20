@@ -271,17 +271,6 @@ export function listSettlements(roomId: string): Promise<RoomSettlement[]> {
   return get<RoomSettlement[]>(`/rooms/${roomId}/settlements`)
 }
 
-// ─── 二维码 ───────────────────────────────────────────────
-
-export interface QrcodeRes {
-  imageUrl: string
-  expiresAt: string
-}
-
-export function getQrcode(roomId: string): Promise<QrcodeRes> {
-  return post<QrcodeRes>(`/rooms/${roomId}/qrcode`)
-}
-
 // ─── 战绩 ─────────────────────────────────────────────────
 
 export interface MyStatsRes {

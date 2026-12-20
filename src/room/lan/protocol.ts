@@ -42,6 +42,8 @@ export interface LanInvite {
   hostIp: string
   port: number
   secret: string
+  /** 一次性随机号，让每次刷新生成的二维码不同；解析端忽略 */
+  nonce?: string
 }
 
 export interface LanDiscoveryPayload {

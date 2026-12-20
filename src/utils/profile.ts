@@ -45,7 +45,7 @@ export function readLanProfile(memberId: string): LocalProfile {
   const avatarUrl = uni.getStorageSync(profileKey(memberId, 'avatarUrl'))
   if (nickName && avatarUrl) return { nickName, avatarUrl }
   const profile = {
-    nickName: nickName || `牌友${Math.floor(1000 + Math.random() * 9000)}`,
+    nickName: nickName || `牌友${Math.floor(10 + Math.random() * 90)}`,
     avatarUrl: avatarUrl || PROFILE_AVATARS[Math.floor(Math.random() * PROFILE_AVATARS.length)],
   }
   saveLocalProfile(memberId, profile)

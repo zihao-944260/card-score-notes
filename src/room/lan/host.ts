@@ -476,7 +476,7 @@ export function applyLanCommand(
   const state = draftState(host.state)
   if (command.kind === 'profile') {
     const nickName = typeof command.nickName === 'string' ? command.nickName.trim() : ''
-    if (!nickName || nickName.length > 12 || !PROFILE_AVATARS.includes(command.avatarUrl))
+    if (!nickName || nickName.length > 4 || !PROFILE_AVATARS.includes(command.avatarUrl))
       throw new Error('昵称或头像无效')
     const profile = { nickName, avatarUrl: command.avatarUrl }
     const member = state.members.find((item) => item.memberId === memberId)!

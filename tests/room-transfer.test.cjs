@@ -75,6 +75,7 @@ async function openRoom(mode, { owner = false, create = false } = {}) {
   })
   const submissions = []
   const navigation = []
+  const qrGenerated = []
   let vibrations = 0
   const dependencies = {
     vue: { ...vue, onUnmounted() {}, onBeforeUnmount() {} },
@@ -92,10 +93,17 @@ async function openRoom(mode, { owner = false, create = false } = {}) {
         hooks.hide = fn
       },
       onShow(fn) {
-        hooks.show = fn
+        // uni-app 允许注册多个 onShow，全部执行；测试里以堆栈模拟。
+        ;(hooks.showStack ??= []).push(fn)
       },
       onUnload: (fn) => {
         hooks.unload = fn
+      },
+      onShareAppMessage: (fn) => {
+        hooks.share = fn
+      },
+      onShareTimeline: (fn) => {
+        hooks.shareTimeline = fn
       },
     },
     '@/stores/card': { useCardStore: () => card },
@@ -142,6 +150,12 @@ async function openRoom(mode, { owner = false, create = false } = {}) {
       sendLanCommand: async (id, data) => submissions.push({ id, mode: 'lan', data }),
       reconnectLanMember: async () => {},
     },
+    '@/utils/qr': {
+      createQrImage: (value) => {
+        qrGenerated.push(value)
+        return 'qr:' + value
+      },
+    },
   }
   function load(script) {
     const exports = {}
@@ -154,6 +168,7 @@ async function openRoom(mode, { owner = false, create = false } = {}) {
         onKeyboardHeightChange() {},
         setClipboardData() {},
         showToast() {},
+        showShareMenu() {},
         navigateTo({ url }) {
           navigation.push(url)
         },
@@ -191,6 +206,7 @@ async function openRoom(mode, { owner = false, create = false } = {}) {
     assert.equal(card.newRoomSettingsId, 'r')
   }
   const page = load(pageScript).default.setup({}, { expose() {} })
+  hooks.show = () => hooks.showStack?.forEach((fn) => fn())
   hooks.load({ mode, roomId: 'r' })
   await new Promise((resolve) => setImmediate(resolve))
   const push = (id, fields = {}) => {
@@ -202,6 +218,7 @@ async function openRoom(mode, { owner = false, create = false } = {}) {
     api: dependencies['@/api/card'],
     hooks,
     card,
+    qrGenerated,
     timers,
     push,
     page,
@@ -523,12 +540,12 @@ test('切换流水筛选丢弃旧回包，撤回仅允许本人有效普通流�
 })
 
 test('底池换把关闭领取确认，失败后对账，房间码可重试，归档后不可打开', async () => {
-  const { hooks, page, api, card } = await openRoom('server')
-  card.currentRoom = snapshot(4)
+  const { hooks, page, api, card, qrGenerated } = await openRoom('server')
+  card.currentRoom = { ...snapshot(4), code: '1234' }
   await vue.nextTick()
   page.openPotConfirm()
   assert.equal(page.potConfirmVisible.value, true)
-  card.currentRoom = snapshot(5)
+  card.currentRoom = { ...snapshot(5), code: '1234' }
   await vue.nextTick()
   assert.equal(page.potConfirmVisible.value, false)
   const calls = []
@@ -538,7 +555,7 @@ test('底池换把关闭领取确认，失败后对账，房间码可重试，�
   }
   api.getRoomState = async () => {
     calls.push('state')
-    return snapshot(6)
+    return { ...snapshot(6), code: '1234' }
   }
   api.listClaims = async () => {
     calls.push('claims')
@@ -547,21 +564,26 @@ test('底池换把关闭领取确认，失败后对账，房间码可重试，�
   await Promise.all([page.confirmPotClaim(), page.confirmPotClaim()])
   assert.deepEqual(calls, ['hand-5', 'state', 'claims'])
   assert.equal(page.potBusy.value, false)
-  api.getQrcode = async () => {
-    throw Error('network')
-  }
+  // 二维码改为本机生成：打开弹窗生成一张；刷新=删除当前二维码，再重新生成一张。
+  // 内容带一次性 nonce，每次生成都不同；扫码端按 code= 字段解析。
   await page.openQr()
-  assert.equal(page.qrFailed.value, true)
-  api.getQrcode = async () => ({ imageUrl: 'qr.jpg' })
-  await page.openQr()
-  assert.equal(page.qrImageUrl.value, 'qr.jpg')
-  assert.equal(page.qrFailed.value, false)
+  assert.equal(page.qrVisible.value, true)
+  assert.match(page.qrImageUrl.value, /^qr:code=1234&nonce=\w+$/)
+  const first = qrGenerated.length
+  page.refreshQr()
+  assert.match(page.qrImageUrl.value, /^qr:code=1234&nonce=\w+$/)
+  assert.equal(qrGenerated.length, first + 1)
+  assert.notEqual(qrGenerated[0], qrGenerated[1])
   page.onQrImageError()
   assert.equal(page.qrImageUrl.value, '')
+  assert.equal(page.qrFailed.value, true)
   page.qrVisible.value = false
-  card.currentRoom.status = 'archived'
-  await page.openQr()
+  card.currentRoom = { ...card.currentRoom, status: 'archived' }
+  await vue.nextTick()
+  page.openQr()
   assert.equal(page.qrVisible.value, false)
+  page.refreshQr()
+  assert.equal(qrGenerated.length, 2)
   hooks.unload()
 })
 

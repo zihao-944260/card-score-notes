@@ -47,8 +47,8 @@ async function saveProfile(): Promise<void> {
     uni.showToast({ title: '昵称不能为空', icon: 'none' })
     return
   }
-  if (nickName.length > 12) {
-    uni.showToast({ title: '昵称最多 12 个字', icon: 'none' })
+  if (nickName.length > 4) {
+    uni.showToast({ title: '昵称最多 4 个字', icon: 'none' })
     return
   }
   if (profileSaving.value) return
@@ -96,7 +96,7 @@ async function saveProfile(): Promise<void> {
       <input
         v-model="draftName"
         class="edit-input"
-        maxlength="12"
+        maxlength="4"
         placeholder="请输入昵称"
         confirm-type="done"
       />

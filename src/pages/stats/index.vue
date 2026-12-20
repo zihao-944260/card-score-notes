@@ -111,39 +111,78 @@ onShow(() => {
     <BaseNavbar title="我的战绩" />
     <view class="summary-card card">
       <view class="metrics">
-        <view class="metric"><text class="metric-value primary">{{ totalRounds }}</text><text
-            class="metric-label">总局数</text></view>
-        <view class="metric"><text class="metric-value">{{ winRate }}</text><text class="metric-label">胜率</text></view>
-        <view class="metric metric-hero"><text :class="[
-          'metric-value',
-          Number(totalNetLabel) > 0 ? 'pos' : Number(totalNetLabel) < 0 ? 'neg' : '',
-        ]">{{ totalNetLabel }}</text><text class="metric-label">累计积分</text></view>
+        <view class="metric"
+          ><text class="metric-value primary">{{ totalRounds }}</text
+          ><text class="metric-label">总局数</text></view
+        >
+        <view class="metric"
+          ><text class="metric-value">{{ winRate }}</text
+          ><text class="metric-label">胜率</text></view
+        >
+        <view class="metric metric-hero"
+          ><text
+            :class="[
+              'metric-value',
+              Number(totalNetLabel) > 0 ? 'pos' : Number(totalNetLabel) < 0 ? 'neg' : '',
+            ]"
+            >{{ totalNetLabel }}</text
+          ><text class="metric-label">累计积分</text></view
+        >
       </view>
       <text class="summary-caveat">各房间单价不同，累计金额仅供参考 · 平局不计入胜率</text>
     </view>
     <view class="games-section">
-      <view class="games-head"><text class="games-title">对局记录</text><text class="games-hint">{{
-        totalRecords
-          ? `共
+      <view class="games-head"
+        ><text class="games-title">对局记录</text
+        ><text class="games-hint">{{
+          totalRecords
+            ? `共
           ${totalRecords} 局`
-          : ''
-      }}</text></view>
-      <scroll-view class="games-scroll" scroll-y :show-scrollbar="false" lower-threshold="100" refresher-enabled
-        :refresher-triggered="refreshing" @refresherrefresh="refreshStats" @scrolltolower="load(false)">
+            : ''
+        }}</text></view
+      >
+      <scroll-view
+        class="games-scroll"
+        scroll-y
+        :show-scrollbar="false"
+        lower-threshold="100"
+        refresher-enabled
+        :refresher-triggered="refreshing"
+        @refresherrefresh="refreshStats"
+        @scrolltolower="load(false)"
+      >
         <view class="games-list">
-          <view v-if="rooms.length === 0 && !loading" class="stats-empty card">暂无战绩，先去打一局吧</view>
-          <view v-for="(r, i) in rooms" :key="`${r.roomId}:${r.round}`" class="game-row card"
-            @tap="openDetail(r.roomId)">
-            <view :class="['playing-card', i % 2 ? 'red' : '']"><text>{{ ['A', 'Q', '7', 'K'][i % 4] }}</text><text>{{
-              ['♠', '♦', '♣', '♥'][i % 4] }}</text><text class="bold">{{ ['♠', '♦', '♣', '♥'][i % 4] }}</text></view>
-            <view class="game-main"><text class="game-name">{{ r.title || r.roomId }}</text><text class="game-meta">{{
-              gameTimeLabel(r.settledAt) }}　|　{{ r.memberCount }} 人</text></view>
-            <view class="game-side"><text
-                :class="['game-net', r.myNetCent > 0 ? 'pos' : r.myNetCent < 0 ? 'neg' : 'zero']">{{
-                  formatScore(r.myNetCent) }}</text><text :class="[
+          <view v-if="rooms.length === 0 && !loading" class="stats-empty card"
+            >暂无战绩，先去打一局吧</view
+          >
+          <view
+            v-for="(r, i) in rooms"
+            :key="`${r.roomId}:${r.round}`"
+            class="game-row card"
+            @tap="openDetail(r.roomId)"
+          >
+            <view :class="['playing-card', i % 2 ? 'red' : '']"
+              ><text>{{ ['A', 'Q', '7', 'K'][i % 4] }}</text
+              ><text>{{ ['♠', '♦', '♣', '♥'][i % 4] }}</text
+              ><text class="bold">{{ ['♠', '♦', '♣', '♥'][i % 4] }}</text></view
+            >
+            <view class="game-main"
+              ><text class="game-name">{{ r.title || r.roomId }}</text
+              ><text class="game-meta"
+                >{{ gameTimeLabel(r.settledAt) }}　|　{{ r.memberCount }} 人</text
+              ></view
+            >
+            <view class="game-side"
+              ><text
+                :class="['game-net', r.myNetCent > 0 ? 'pos' : r.myNetCent < 0 ? 'neg' : 'zero']"
+                >{{ formatScore(r.myNetCent) }}</text
+              ><text
+                :class="[
                   'result-badge',
                   r.myNetCent > 0 ? 'win' : r.myNetCent < 0 ? 'lose' : 'draw',
-                ]">{{ r.myNetCent > 0 ? '赢' : r.myNetCent < 0 ? '输' : '平' }}</text>
+                ]"
+                >{{ r.myNetCent > 0 ? '赢' : r.myNetCent < 0 ? '输' : '平' }}</text
+              >
             </view>
             <BaseIcon class="chevron" name="chevron-right" tone="muted" />
           </view>
@@ -444,7 +483,7 @@ onShow(() => {
   padding: 8rpx;
 }
 
-.stats-page__metric+.stats-page__metric {
+.stats-page__metric + .stats-page__metric {
   border-left: 1rpx solid #ebedf2;
 }
 

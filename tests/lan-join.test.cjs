@@ -255,7 +255,8 @@ test('局域网默认资料独立持久化，房主与成员从房间和我的�
   const guest = device(network, '192.168.1.2')
   const host = await owner.createLanHost()
   const { roomId, ownerMemberId, members } = host.state
-  assert.match(members[0].nickName, /^牌友\d{4}$/)
+  // 昵称最长 4 个字，默认名「牌友」+ 2 位数字。
+  assert.match(members[0].nickName, /^牌友\d{2}$/)
   assert.ok(owner.PROFILE_AVATARS.includes(members[0].avatarUrl))
   const profile = owner.readLanProfile(ownerMemberId)
   assert.equal(profile.avatarUrl, members[0].avatarUrl)

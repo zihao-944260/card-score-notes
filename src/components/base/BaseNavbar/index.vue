@@ -76,17 +76,16 @@ function onBack(): void {
 
 .base-navbar__back {
   position: absolute;
-  left: $space-3;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 40rpx;
-  height: 40rpx;
+  left: 0;
+  top: 0;
+  width: 120rpx;
+  height: 100%;
   font-size: 40rpx;
   line-height: 1;
-  padding: $space-2;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  padding-left: $space-3;
 }
 
 .base-navbar__back--hover {

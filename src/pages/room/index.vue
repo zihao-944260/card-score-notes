@@ -4,6 +4,7 @@
  * useRoomSocket 驱动 card.currentRoom / balances，claim.created 自动刷新
  */
 import { ref } from 'vue'
+import { onShareAppMessage, onShow } from '@dcloudio/uni-app'
 import { useNavbarPageStyle } from '@/composables/useNavbarPageStyle'
 import { useRoomSocket } from '@/composables/useRoomSocket'
 import MemberRing from '@/components/card/MemberRing/index.vue'
@@ -25,6 +26,7 @@ import { useRoomClaims } from '@/pages/room/useRoomClaims'
 import { useRoomPot } from '@/pages/room/useRoomPot'
 import { useRoomSettlement } from '@/pages/room/useRoomSettlement'
 import { useRoomInvite } from '@/pages/room/useRoomInvite'
+import { shareContent } from '@/constants/share'
 
 const rootStyle = useNavbarPageStyle()
 const session = useRoomSession()
@@ -102,9 +104,28 @@ const {
   settleWithoutConversion,
 } = useRoomSettlement(session, claims)
 
-const { qrVisible, qrImageUrl, qrLoading, qrFailed, openQr, onQrImageError, copyRoomCode } =
-  useRoomInvite(session)
+const {
+  qrVisible,
+  qrImageUrl,
+  qrLoading,
+  qrFailed,
+  openQr,
+  refreshQr,
+  onQrImageError,
+  copyRoomCode,
+} = useRoomInvite(session)
 const { potSceneActive } = useRoomLifecycle(session, ledger, roomSocket)
+
+// 右上角胶囊（三个点）"转发给好友"：卡片携带房号（invCode），收件人落到首页自动进房。
+// 朋友圈分享只能带当前页（房间页），房间页 onLoad 不认 invCode，故只开放好友转发。
+onShareAppMessage(() => ({
+  ...shareContent,
+  path: `/pages/home/index${room.value?.code ? `?invCode=${room.value.code}` : ''}`,
+}))
+
+onShow(() => {
+  uni.showShareMenu({ menus: ['shareAppMessage'] })
+})
 </script>
 
 <template>
@@ -470,7 +491,7 @@ const { potSceneActive } = useRoomLifecycle(session, ledger, roomSocket)
           <text class="qr-subtitle">{{
             roomMode === 'lan'
               ? '连接同一 Wi-Fi，用小程序首页扫码或输入房号'
-              : '微信扫一扫，或输入房间号加入'
+              : '用小程序首页扫码，或输入房间号加入'
           }}</text>
         </view>
         <view class="qr-preview">
@@ -482,7 +503,7 @@ const { potSceneActive } = useRoomLifecycle(session, ledger, roomSocket)
             @error="onQrImageError"
           />
           <view v-else :class="['qr-placeholder', { 'qr-placeholder--failed': qrFailed }]">
-            <BaseIcon v-if="!qrFailed" class="qr-placeholder-icon" name="qrcode" />
+            <LoadingRing v-if="!qrFailed" :size="96" />
             <text v-else class="qr-placeholder-icon">!</text>
             <text class="qr-placeholder-label">{{
               qrLoading ? '正在生成二维码…' : qrFailed ? '二维码暂不可用' : '准备生成二维码'
@@ -498,7 +519,9 @@ const { potSceneActive } = useRoomLifecycle(session, ledger, roomSocket)
         </view>
         <text class="qr-tip">二维码暂不可用时，也可以复制房间号发给朋友</text>
         <view class="qr-actions">
-          <view class="qr-refresh" @tap="openQr">{{ qrFailed ? '重新生成' : '刷新二维码' }}</view>
+          <view class="qr-refresh" @tap="refreshQr">{{
+            qrFailed ? '重新生成' : '刷新二维码'
+          }}</view>
           <view class="qr-done" @tap="qrVisible = false">完成</view>
         </view>
       </view>

@@ -46,6 +46,13 @@
       }
     },
     {
+      "path": "pages/timeline/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "版本时间线"
+      }
+    },
+    {
       "path": "pages/room/index",
       "style": {
         "navigationStyle": "custom",

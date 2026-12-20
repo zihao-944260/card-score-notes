@@ -11,6 +11,10 @@ import BaseIcon from '@/components/base/BaseIcon/index.vue'
 const { vars } = useThemeVars()
 const { topInset } = useSafeInset()
 const rootStyle = computed(() => `${vars.value}; padding-top: calc(${topInset.value} + 44px);`)
+
+function openTimeline(): void {
+  uni.navigateTo({ url: '/pages/timeline/index' })
+}
 </script>
 
 <template>
@@ -18,13 +22,18 @@ const rootStyle = computed(() => `${vars.value}; padding-top: calc(${topInset.va
     <BaseNavbar title="关于打牌记账" show-back />
     <scroll-view class="about-scroll" scroll-y :show-scrollbar="false">
       <view class="about-content">
-        <view class="about-hero card">
-          <view class="about-logo"><BaseIcon name="spade" /></view>
+        <view class="about-hero card" @tap="openTimeline">
+          <view class="about-logo">
+            <BaseIcon name="spade" />
+          </view>
           <view class="about-hero-copy">
             <text class="about-title">打牌记账</text>
             <text class="about-subtitle">简单记录每一笔，轻松核对每一局</text>
           </view>
-          <text class="about-version">v1.0</text>
+          <view class="about-version-area">
+            <!-- <text class="about-version">v1.1.2</text> -->
+            <BaseIcon class="about-version-chevron" name="chevron-right" tone="muted" />
+          </view>
         </view>
 
         <view class="about-section card">
@@ -71,20 +80,20 @@ const rootStyle = computed(() => `${vars.value}; padding-top: calc(${topInset.va
           <text class="about-section-title">使用小提示</text>
           <view class="about-bullet"
             ><text class="about-bullet-dot">·</text
-            ><text>积分金额以房间内显示的数字为准，提交前请先确认双方和金额。</text></view
-          >
+            ><text>积分金额以房间内显示的数字为准，提交前请先确认双方和金额。</text>
+          </view>
           <view class="about-bullet"
             ><text class="about-bullet-dot">·</text
-            ><text>结算后房间进入归档状态，建议所有成员在结算前完成核对。</text></view
-          >
+            ><text>结算后房间进入归档状态，建议所有成员在结算前完成核对。</text>
+          </view>
           <view class="about-bullet"
             ><text class="about-bullet-dot">·</text
-            ><text>网络异常时请稍等片刻，避免重复提交；以最终流水记录为准。</text></view
-          >
+            ><text>网络异常时请稍等片刻，避免重复提交；以最终流水记录为准。</text>
+          </view>
           <view class="about-bullet"
             ><text class="about-bullet-dot">·</text
-            ><text>房间设置中的提醒仅影响当前设备，不代表其他成员的设置。</text></view
-          >
+            ><text>房间设置中的提醒仅影响当前设备，不代表其他成员的设置。</text>
+          </view>
         </view>
 
         <view class="about-section card">
@@ -187,8 +196,15 @@ const rootStyle = computed(() => `${vars.value}; padding-top: calc(${topInset.va
   line-height: 1.6;
 }
 
-.about-version {
-  align-self: flex-start;
+.about-version-area {
+  display: flex;
+  align-items: center;
+  gap: 4rpx;
+}
+
+.about-version-chevron {
+  width: 28rpx;
+  height: 28rpx;
 }
 
 .about-section {

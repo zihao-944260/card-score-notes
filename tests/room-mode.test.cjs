@@ -81,7 +81,7 @@ function launch({ hosted = false } = {}) {
   }
   const deps = {
     vue: { ...vue, onBeforeUnmount() {}, onUnmounted() {} },
-    '@dcloudio/uni-app': { onLoad() {}, onShow() {} },
+    '@dcloudio/uni-app': { onLoad() {}, onShow() {}, onShareAppMessage() {}, onShareTimeline() {} },
     '@/stores/tabbar': { useTabBarStore: () => ({}) },
     '@/stores/card': { useCardStore: () => ({ getToken: () => 'saved-token' }) },
     '@/composables/useThemeVars': { useThemeVars: () => ({}) },

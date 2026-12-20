@@ -7,7 +7,6 @@ import { authMiddleware, getOpenId } from '../auth/middleware'
 import { getPrisma } from '../db/prisma'
 import { computeBalances, minimizeTransfers, validateZeroSum } from '../ledger/cardLedger'
 import { broadcastToRoom } from '../ws/roomChannel'
-import { deleteRoomQrcode } from '../wechat/wxacode'
 import { withRoomTransaction } from '../services/roomTransaction'
 
 export const settleRouter = Router()
@@ -198,13 +197,6 @@ settleRouter.post('/:id/settle', authMiddleware, async (req, res) => {
     })
     if (!result) return
     const { room, settlement, balances, plan, matrix } = result
-
-    // 结算后二维码立即失效并删除；房间已归档，之后需要重新生成也不会允许进房。
-    try {
-      deleteRoomQrcode(roomId)
-    } catch (err) {
-      console.error('[qrcode] 结算后删除失败:', err)
-    }
 
     // WS 广播（终态：客户端据此把房间切到"已结束"态）
     broadcastToRoom(roomId, 'round.settled', {

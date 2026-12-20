@@ -23,7 +23,7 @@ statsRouter.post('/me/profile', authMiddleware, async (req, res) => {
   const openId = getOpenId(req)
   const nickName = typeof req.body?.nickName === 'string' ? req.body.nickName.trim() : ''
   const avatarUrl = typeof req.body?.avatarUrl === 'string' ? req.body.avatarUrl : ''
-  if (!nickName || nickName.length > 12 || (avatarUrl && !/^https?:\/\//.test(avatarUrl))) {
+  if (!nickName || nickName.length > 4 || (avatarUrl && !/^https?:\/\//.test(avatarUrl))) {
     res
       .status(400)
       .json({ code: 6005, data: null, message: '昵称或头像无效', serverTime: Date.now() })

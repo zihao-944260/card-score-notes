@@ -30,9 +30,6 @@ services:
       DATABASE_URL: mysql://${MYSQL_USER:-carduser}:${MYSQL_PASSWORD}@db:3306/${MYSQL_DATABASE:-card_score_notes}
     ports:
       - '127.0.0.1:3000:3000'
-    volumes:
-      - qrcodes:/app/public/qrcodes
 
 volumes:
   dbdata:
-  qrcodes:

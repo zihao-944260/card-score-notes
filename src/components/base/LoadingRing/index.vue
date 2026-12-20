@@ -1,9 +1,14 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { loadAnimation, setup } from 'lottie-miniprogram'
 import motion from './motion.json'
 
+const props = defineProps<{ size?: number }>()
 const frameUrl = ref('')
+const boxStyle = computed(() => ({
+  width: `${props.size ?? 34}rpx`,
+  height: `${props.size ?? 34}rpx`,
+}))
 let timer: ReturnType<typeof setTimeout> | undefined
 let player: ReturnType<typeof loadAnimation> | undefined
 let disposed = false
@@ -52,10 +57,11 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <image v-if="frameUrl" class="loading-ring" :src="frameUrl" mode="aspectFit" />
+  <image v-if="frameUrl" class="loading-ring" :style="boxStyle" :src="frameUrl" mode="aspectFit" />
   <image
     v-else
     class="loading-ring loading-ring--fallback"
+    :style="boxStyle"
     src="/static/icons/settle-loading-ring.svg"
     mode="aspectFit"
   />
