@@ -76,10 +76,11 @@ export function useRoomSession() {
     if (lifetime.disposed || !card.isCurrentRoom(roomId.value) || settleNavigated.value) return
     const snapshot = card.settlement
     const settlementId = snapshot?.roomId === roomId.value ? snapshot.settlementId : ''
+    if (playIntro && (!isArchived.value || !settlementId)) return
     const intro = playIntro && card.prepareSettlementIntro(roomId.value, settlementId)
-    if (playIntro && settlementId && !intro) return
+    if (playIntro && !intro) return
     settleNavigated.value = true
-    if (lifetime.beforeSettlementNavigation) await lifetime.beforeSettlementNavigation()
+    if (intro) await lifetime.beforeSettlementNavigation?.()
     if (lifetime.disposed || !lifetime.visible || !card.isCurrentRoom(roomId.value)) {
       settleNavigated.value = false
       return

@@ -93,6 +93,7 @@ const {
 } = ledger
 
 const {
+  isOwner,
   settling,
   settlementPhase,
   settlementPrompt,
@@ -354,7 +355,10 @@ onShow(() => {
       </view>
     </scroll-view>
 
-    <view v-if="!isArchived || settlementPhase !== 'idle'" class="room-action-bar">
+    <view
+      v-if="isOwner && (!isArchived || settling || settlementPhase !== 'idle')"
+      class="room-action-bar"
+    >
       <view
         :class="[
           'room-button',
@@ -365,9 +369,7 @@ onShow(() => {
         @tap="settlementPhase === 'idle' && !isArchived ? onSettle() : undefined"
       >
         <view class="room-button__label"
-          ><BaseIcon name="check" tone="white" />　{{
-            isArchived ? '查看结算结果' : '结算本局'
-          }}</view
+          ><BaseIcon name="check" tone="white" />　{{ settling ? '结算中…' : '结算本局' }}</view
         >
         <LoadingRing v-if="settlementPhase === 'loading'" />
         <view v-if="settlementPhase === 'success'" class="room-button__success"
@@ -375,7 +377,7 @@ onShow(() => {
         /></view>
       </view>
     </view>
-    <view v-else class="room-action-bar">
+    <view v-else-if="isArchived" class="room-action-bar">
       <view class="room-button room-button-primary" @tap="navigateToSettlement(false)"
         >查看结算结果</view
       >
@@ -1059,10 +1061,6 @@ onShow(() => {
 .card-hint {
   font-size: 22rpx;
   color: #8a8f99;
-}
-.ring-card :deep(.member-ring) {
-  gap: 30rpx 0;
-  padding: 22rpx 18rpx 28rpx;
 }
 .room-empty,
 .claims-empty {

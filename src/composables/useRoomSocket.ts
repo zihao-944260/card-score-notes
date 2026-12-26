@@ -271,6 +271,7 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
 
   /** 结算事件（终态：结算即整场结束，房间归档） */
   function handleRoundSettled(payload: Record<string, unknown>): void {
+    if (typeof payload.settlementId !== 'string' || !payload.settlementId) return
     const { balances, plan, matrix, round } = payload as {
       balances: Array<{ openId: string; netCent: number }>
       plan: Array<{ from: string; to: string; amountCent: number }>
@@ -278,7 +279,7 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
       round: number
     }
     const accepted = card.archiveRoom({
-      settlementId: String(payload['settlementId'] || ''),
+      settlementId: payload.settlementId,
       roomId: rid(),
       round,
       balances,

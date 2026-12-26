@@ -29,7 +29,19 @@ const page = ref(0)
 const totalRecords = ref(0)
 const winRate = ref('0%')
 const totalRounds = ref(0)
-const totalNetLabel = ref('0')
+const totalNet = ref(0)
+function groupDigits(value: string): string {
+  return value.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+}
+const totalNetLabel = computed(() => groupDigits(formatScore(totalNet.value)))
+const roundsLabel = computed(() => groupDigits(String(totalRounds.value)))
+
+// 按 ScoreTomorrow 最宽数字 0.73em 和逗号 0.31em 估算，留出斜体边距。
+function metricSize(label: string, width: number, maxSize: number): number {
+  const commas = label.split(',').length - 1
+  const em = (label.length - commas) * 0.73 + commas * 0.31 + 0.15
+  return Math.min(maxSize, Math.floor(width / em))
+}
 const rooms = ref<import('@/api/card').MyStatsRes['rooms']>([])
 async function load(reset = true): Promise<void> {
   if (loadPromise) return loadPromise
@@ -48,7 +60,7 @@ async function fetchStats(reset: boolean): Promise<void> {
     const summary = localStats(listLanRooms(), localMemberId())
     totalRounds.value = summary.totalRounds
     winRate.value = `${Math.round(summary.winRate * 100)}%`
-    totalNetLabel.value = formatScore(summary.totalNetCent)
+    totalNet.value = summary.totalNetCent
     rooms.value = summary.rooms
     page.value = 1
     totalRecords.value = summary.total
@@ -64,7 +76,7 @@ async function fetchStats(reset: boolean): Promise<void> {
     if (reset) {
       totalRounds.value = s.totalRounds
       winRate.value = `${Math.round(s.winRate * 100)}%`
-      totalNetLabel.value = formatScore(s.totalNetCent)
+      totalNet.value = s.totalNetCent
       rooms.value = s.rooms
     } else {
       rooms.value = [...rooms.value, ...s.rooms]
@@ -110,26 +122,31 @@ onShow(() => {
   <view class="stats-page" :style="rootStyle">
     <BaseNavbar title="我的战绩" />
     <view class="summary-card card">
-      <view class="metrics">
-        <view class="metric"
-          ><text class="metric-value primary">{{ totalRounds }}</text
-          ><text class="metric-label">总局数</text></view
-        >
-        <view class="metric"
-          ><text class="metric-value">{{ winRate }}</text
-          ><text class="metric-label">胜率</text></view
-        >
-        <view class="metric metric-hero"
-          ><text
-            :class="[
-              'metric-value',
-              Number(totalNetLabel) > 0 ? 'pos' : Number(totalNetLabel) < 0 ? 'neg' : '',
-            ]"
-            >{{ totalNetLabel }}</text
-          ><text class="metric-label">累计积分</text></view
+      <view class="metric-hero">
+        <image class="metric-suits" src="/static/icons/stats-suits.svg" aria-hidden="true" />
+        <text class="hero-label">累计积分</text>
+        <text
+          class="metric-value hero-score"
+          :class="{ pos: totalNet > 0, neg: totalNet < 0 }"
+          :style="{ fontSize: metricSize(totalNetLabel, 600, 78) + 'rpx' }"
+          >{{ totalNetLabel }}</text
         >
       </view>
-      <text class="summary-caveat">各房间单价不同，累计金额仅供参考 · 平局不计入胜率</text>
+      <view class="metrics">
+        <view class="metric">
+          <text
+            class="metric-value primary"
+            :style="{ fontSize: metricSize(roundsLabel, 300, 46) + 'rpx' }"
+            >{{ roundsLabel }}</text
+          >
+          <text class="metric-label">总局数</text>
+        </view>
+        <view class="metric">
+          <text class="metric-value">{{ winRate }}</text>
+          <text class="metric-label">胜率</text>
+        </view>
+      </view>
+      <text class="summary-caveat">各房间单价不同，金额仅供参考 · 平局不计入胜率</text>
     </view>
     <view class="games-section">
       <view class="games-head"
@@ -542,39 +559,60 @@ onShow(() => {
 }
 
 .summary-card {
-  padding: 24rpx;
+  padding: 12rpx;
   border-radius: 40rpx;
   margin-top: 12rpx;
+  text-align: center;
+}
+
+.metric-hero {
+  position: relative;
+  padding: 32rpx 24rpx;
+  border-radius: 32rpx;
+  background: linear-gradient(115deg, #e9f2ff, #f4f8ff);
+}
+
+.metric-suits {
+  position: absolute;
+  top: 28rpx;
+  right: 26rpx;
+  width: 120rpx;
+  height: 25rpx;
+}
+
+.hero-label {
+  font-size: 28rpx;
+  font-weight: 500;
+  color: #536682;
 }
 
 .metrics {
   display: flex;
-  gap: 20rpx;
+  margin: 36rpx 0 28rpx;
 }
 
 .metric {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 28rpx 12rpx 24rpx;
-  border: 2rpx solid #f4f2f2;
-  border-radius: 32rpx;
-  background: #fff;
-  text-align: center;
-  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+  min-width: 0;
 }
 
-.metric-hero {
-  background: linear-gradient(135deg, #eaf1fe, #f4f8ff);
+.metric + .metric {
+  border-left: 2rpx solid #e8edf4;
 }
 
 .metric-value {
+  display: block;
   @include score-display;
-  font-size: 54rpx;
-  line-height: 1.1;
+  font-size: 46rpx;
+  line-height: 54rpx;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   color: #1a1d24;
+}
+
+.hero-score {
+  margin-top: 10rpx;
+  line-height: 94rpx;
 }
 
 .metric-value.primary {
@@ -590,14 +628,17 @@ onShow(() => {
 }
 
 .metric-label {
-  margin-top: 12rpx;
+  display: block;
+  margin-top: 8rpx;
   font-size: 24rpx;
   color: #8a8f99;
 }
 
 .summary-caveat {
   display: block;
-  margin: 20rpx 8rpx 0;
+  margin: 0 18rpx;
+  padding: 22rpx 0 12rpx;
+  border-top: 2rpx solid #eff1f6;
   text-align: center;
   font-size: 22rpx;
   color: #8a8f99;

@@ -13,9 +13,24 @@ const props = defineProps<{
 
 const orderedMembers = computed(() => {
   const current = props.members.find((member) => member.openId === props.myOpenId)
-  return [current, ...props.members.filter((member) => member.openId !== props.myOpenId)]
-    .filter(Boolean)
-    .slice(0, 8) as typeof props.members
+  const others = props.members
+    .filter((member) => member.openId !== props.myOpenId)
+    .sort((a, b) => netFor(b.openId) - netFor(a.openId))
+  if (current) others.unshift(current)
+  return others.slice(0, 8)
+})
+
+// 保持节点按房间原序渲染，只更新位移，让连续记分时的过渡从当前位置接续。
+const positionedMembers = computed(() => {
+  const ranks = new Map(orderedMembers.value.map((member, rank) => [member.openId, rank]))
+  return props.members
+    .filter((member) => ranks.has(member.openId))
+    .map((member, index) => {
+      const rank = ranks.get(member.openId)!
+      const x = (rank % 4) - (index % 4)
+      const y = Math.floor(rank / 4) - Math.floor(index / 4)
+      return { ...member, transform: `translate(${x * 100}%, ${y * 100}%)` }
+    })
 })
 
 function netFor(openId: string): number {
@@ -39,8 +54,9 @@ function onTap(member: { openId: string; nickName: string }): void {
 <template>
   <view class="member-ring">
     <view
-      v-for="m in orderedMembers"
+      v-for="m in positionedMembers"
       :key="m.openId"
+      :style="{ transform: m.transform }"
       :class="['member-ring__item', { 'member-ring__item--self': m.openId === props.myOpenId }]"
       @tap="onTap(m)"
     >
@@ -80,8 +96,7 @@ function onTap(member: { openId: string; nickName: string }): void {
   flex-direction: row;
   flex-wrap: wrap;
   justify-content: flex-start;
-  row-gap: 28rpx;
-  padding: $space-3;
+  padding: 7rpx 18rpx 13rpx;
 }
 
 .member-ring__item {
@@ -89,6 +104,9 @@ function onTap(member: { openId: string; nickName: string }): void {
   flex-direction: column;
   align-items: center;
   gap: $space-1;
+  // 行距计入成员自身高度，跨行移动 100% 正好是一行。
+  padding: 15rpx 0;
+  transition: transform 320ms cubic-bezier(0.22, 0.8, 0.3, 1);
   width: 25%;
   flex: 0 0 25%;
   box-sizing: border-box;
@@ -190,6 +208,7 @@ function onTap(member: { openId: string; nickName: string }): void {
 }
 
 .member-ring__name {
+  line-height: 34rpx;
   font-size: 24rpx;
   color: $color-text-2;
   @include ellipsis;
@@ -199,6 +218,8 @@ function onTap(member: { openId: string; nickName: string }): void {
 
 .member-ring__net {
   @include score-number;
+  line-height: 40rpx;
+  white-space: nowrap;
   font-size: 28rpx;
   font-variant-numeric: tabular-nums;
 }

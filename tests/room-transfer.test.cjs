@@ -626,3 +626,51 @@ test('房主结算期间广播先到，HTTP 成功后只跳转一次，历史入
   assert.match(navigation[1], /intro=0$/)
   hooks.unload()
 })
+
+for (const mode of ['server', 'lan']) {
+  test(mode + ' 普通成员不能通过按钮或确认回调提交结算', async () => {
+    const { page, hooks, submissions, navigation } = await openRoom(mode)
+    assert.equal(page.isOwner.value, false)
+    await page.onSettle()
+    page.settleWithoutConversion()
+    assert.equal(submissions.length, 0)
+    assert.equal(navigation.length, 0)
+    hooks.unload()
+  })
+}
+
+test('房主提交失败不启动动画或跳转', async () => {
+  const { page, hooks, api, card, navigation } = await openRoom('server', { owner: true })
+  assert.equal(page.isOwner.value, true)
+  card.currentRoom.conversionRateLocked = true
+  api.settle = async () => {
+    throw new Error('提交失败')
+  }
+  const pending = page.onSettle()
+  assert.equal(page.settlementPhase.value, 'idle')
+  await pending
+  assert.equal(page.settlementPhase.value, 'idle')
+  assert.equal(navigation.length, 0)
+  hooks.unload()
+})
+
+test('成员仅在收到有效结算广播后播放一次动画', async () => {
+  const { page, hooks, navigation } = await openRoom('server')
+  emitRoomEvent(hooks, 'round.settled', {})
+  assert.equal(page.isArchived.value, false)
+  const result = {
+    settlementId: 'final',
+    round: 1,
+    balances: [],
+    plan: [],
+    matrix: [],
+    status: 'archived',
+  }
+  emitRoomEvent(hooks, 'round.settled', result)
+  emitRoomEvent(hooks, 'round.settled', result)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(navigation, [
+    '/pages/settle/index?roomId=r&mode=server&settlementId=final&intro=1',
+  ])
+  hooks.unload()
+})

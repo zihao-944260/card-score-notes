@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 我的（tab）：账号资料 / 房间历史 / 未读转送 / 房间设置入口
+ * 我的（tab）：账号资料 / 战绩概览 / 未读转送 / 房间设置入口
  */
 import { onShow } from '@dcloudio/uni-app'
 import { ref, computed } from 'vue'
@@ -17,9 +17,9 @@ import ProfileEditSheet from '@/components/card/ProfileEditSheet/index.vue'
 import BaseTabBar from '@/components/base/BaseTabBar/index.vue'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 import BaseIcon from '@/components/base/BaseIcon/index.vue'
-import { ensureRoomMode, isLanOnlyMode } from '@/utils/roomMode'
+import { ensureRoomMode } from '@/utils/roomMode'
 import { listLanRooms } from '@/room/lan/storage'
-import { localMemberId, localRoomItem, localStats } from '@/room/lan/localData'
+import { localMemberId, localStats } from '@/room/lan/localData'
 
 const { vars } = useThemeVars()
 const { topInset } = useSafeInset()
@@ -32,22 +32,14 @@ const settingsVisible = ref(false)
 const editVisible = ref(false)
 const displayName = ref('')
 const avatarUrl = ref('')
-const myRooms = ref<Awaited<ReturnType<typeof getMyRooms>>['items']>([])
 const stats = ref({ totalRounds: 0, winRate: 0, totalNetCent: 0 })
-const displayRooms = computed(() =>
-  [...myRooms.value].sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active')),
-)
-const roomsPage = ref(0)
 const roomsTotal = ref(0)
-const roomsHasMore = ref(true)
-const roomsLoading = ref(false)
 const refreshing = ref(false)
 let loadPromise: Promise<void> | null = null
 
-async function loadRooms(reset = true): Promise<void> {
+async function loadOverview(): Promise<void> {
   if (loadPromise) return loadPromise
-  if (!reset && !roomsHasMore.value) return
-  const task = fetchRooms(reset)
+  const task = fetchOverview()
   loadPromise = task
   try {
     await task
@@ -56,7 +48,7 @@ async function loadRooms(reset = true): Promise<void> {
   }
 }
 
-async function fetchRooms(reset: boolean): Promise<void> {
+async function fetchOverview(): Promise<void> {
   const mode = await ensureRoomMode()
   if (mode === 'lan') {
     const memberId = localMemberId()
@@ -65,10 +57,7 @@ async function fetchRooms(reset: boolean): Promise<void> {
     const profile = readLanProfile(memberId)
     displayName.value = profile.nickName
     avatarUrl.value = profile.avatarUrl
-    myRooms.value = rooms.map((room) => localRoomItem(room, memberId))
-    roomsTotal.value = myRooms.value.length
-    roomsHasMore.value = false
-    roomsLoading.value = false
+    roomsTotal.value = rooms.length
     const summary = localStats(rooms, memberId)
     stats.value = {
       totalRounds: summary.totalRounds,
@@ -81,28 +70,21 @@ async function fetchRooms(reset: boolean): Promise<void> {
   const profile = readLocalProfile(card.authOpenId)
   displayName.value = profile.nickName
   avatarUrl.value = profile.avatarUrl
-  roomsLoading.value = true
   try {
-    const nextPage = reset ? 1 : roomsPage.value + 1
-    const rooms = await getMyRooms(nextPage)
-    myRooms.value = reset ? rooms.items : [...myRooms.value, ...rooms.items]
-    roomsPage.value = rooms.page
+    const rooms = await getMyRooms()
     roomsTotal.value = rooms.total
-    roomsHasMore.value = rooms.hasMore
-    if (reset && rooms.summary) stats.value = rooms.summary
+    if (rooms.summary) stats.value = rooms.summary
   } catch {
     // ignore
-  } finally {
-    roomsLoading.value = false
   }
 }
 
-async function refreshRooms(): Promise<void> {
+async function refreshOverview(): Promise<void> {
   if (refreshing.value) return
   refreshing.value = true
   try {
     if (loadPromise) await loadPromise
-    await loadRooms(true)
+    await loadOverview()
   } finally {
     refreshing.value = false
   }
@@ -112,14 +94,6 @@ function onProfileSaved(profile: LocalProfile): void {
   displayName.value = profile.nickName
   avatarUrl.value = profile.avatarUrl
   editVisible.value = false
-}
-
-function openRoom(room: (typeof myRooms.value)[number]): void {
-  const url =
-    room.status === 'active'
-      ? `/pages/room/index?roomId=${room.roomId}&mode=${isLanOnlyMode() ? 'lan' : 'server'}`
-      : `/pages/stats/detail/index?roomId=${room.roomId}&mode=${isLanOnlyMode() ? 'lan' : 'server'}`
-  uni.navigateTo({ url })
 }
 
 async function openFeedback(): Promise<void> {
@@ -137,7 +111,7 @@ function openAbout(): void {
 onShow(async () => {
   tabbar.go('mine')
   card.clearUnreadTransfers()
-  loadRooms()
+  loadOverview()
 })
 </script>
 
@@ -148,11 +122,9 @@ onShow(async () => {
       class="mine-scroll"
       scroll-y
       :show-scrollbar="false"
-      lower-threshold="120"
       refresher-enabled
       :refresher-triggered="refreshing"
-      @refresherrefresh="refreshRooms"
-      @scrolltolower="loadRooms(false)"
+      @refresherrefresh="refreshOverview"
     >
       <view class="mine-content">
         <view class="profile-card">
@@ -203,75 +175,6 @@ onShow(async () => {
           </view>
         </view>
 
-        <view class="history-section">
-          <view class="section-head"
-            ><text>房间历史</text
-            ><text class="history-hint">共 {{ roomsTotal }} 个 · 进行中在上</text>
-          </view>
-          <view class="history-list">
-            <view v-if="myRooms.length === 0 && !roomsLoading" class="history-empty card"
-              >暂无房间记录</view
-            >
-            <view v-else-if="myRooms.length === 0 && roomsLoading" class="history-empty card"
-              >正在加载房间…</view
-            >
-            <open-container
-              v-for="(r, i) in displayRooms"
-              :key="r.roomId"
-              class="history-open-container"
-              closed-color="#ffffff"
-              :closed-elevation="2"
-              :closed-border-radius="24"
-              open-color="#f5f6f8"
-              :open-elevation="0"
-              :open-border-radius="0"
-              transition-type="fade"
-              :transition-duration="300"
-              @tap="openRoom(r)"
-            >
-              <view class="history-room card">
-                <view class="playing-card" :class="i % 2 ? 'red' : ''"
-                  ><text>{{ i % 2 ? 'Q' : 'A' }}</text
-                  ><text>{{ i % 2 ? '♦' : '♠' }}</text
-                  ><text class="bold">{{ i % 2 ? '♦' : '♠' }}</text></view
-                >
-                <view class="history-room-main">
-                  <view class="room-title-line"
-                    ><text class="history-room-title">{{ r.title }}</text
-                    ><text v-if="isLanOnlyMode()" class="badge live">局域网</text
-                    ><text :class="['badge', r.status === 'active' ? 'live' : 'done']">{{
-                      r.status === 'active' ? '进行中' : '已结算'
-                    }}</text></view
-                  ><text class="history-room-meta"
-                    >{{ r.code
-                    }}{{
-                      r.status === 'active'
-                        ? ''
-                        : ` · 共
-                    ${r.round} 局`
-                    }}</text
-                  >
-                </view>
-                <view class="history-room-side"
-                  ><text
-                    :class="[
-                      'history-net',
-                      r.myNetCent > 0 ? 'pos' : r.myNetCent < 0 ? 'neg' : 'zero',
-                    ]"
-                    >{{ formatScore(r.myNetCent) }}</text
-                  ><text class="history-net-label">{{
-                    r.status === 'active' ? '我的净额' : '已结清'
-                  }}</text></view
-                >
-                <BaseIcon class="chevron" name="chevron-right" tone="muted" />
-              </view>
-            </open-container>
-            <view v-if="roomsLoading && myRooms.length" class="rooms-page-hint">加载中…</view>
-            <view v-else-if="!roomsHasMore && myRooms.length" class="rooms-page-hint"
-              >没有更多了</view
-            >
-          </view>
-        </view>
         <view class="mine-tabbar-space" />
       </view>
     </scroll-view>
@@ -334,69 +237,6 @@ onShow(async () => {
   flex-shrink: 0;
 }
 
-.mine-page__history {
-  @include panel;
-  padding: $space-4;
-  margin-bottom: $card-gap;
-  flex: 1;
-}
-
-.mine-page__section-title {
-  display: block;
-  font-size: $font-lg;
-  font-weight: 800;
-  color: $color-text-1;
-  margin-bottom: $space-3;
-}
-
-.mine-room-cell {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: $space-3;
-  background-color: $color-fill-light;
-  border-radius: $radius-panel;
-  margin-bottom: $space-2;
-}
-
-.mine-room-cell__left {
-  display: flex;
-  flex-direction: column;
-  gap: $space-1;
-}
-
-.mine-room-cell__title {
-  font-size: $font-base;
-  font-weight: $font-weight-medium;
-  color: $color-text-1;
-}
-
-.mine-room-cell__sub {
-  font-size: $font-xs;
-  color: $color-text-3;
-}
-
-.mine-room-cell__status {
-  @include chip($color-fill, $color-text-2);
-}
-
-.mine-room-cell__status.on {
-  @include chip($color-agree-light, $color-agree);
-}
-
-.mine-room-cell__status.off {
-  @include chip($color-fill-deep, $color-text-3);
-}
-
-.mine-page__empty {
-  padding: $space-4;
-}
-
-.mine-page__empty-text {
-  font-size: $font-sm;
-  color: $color-text-3;
-}
-
 .mine-page__settings {
   @include card;
   padding: $space-3;
@@ -433,17 +273,6 @@ onShow(async () => {
   background: linear-gradient(120deg, #2b6de8, #4a86f0);
   border-radius: 32rpx;
   box-shadow: 0 12rpx 32rpx rgba(43, 109, 232, 0.2);
-}
-
-.mine-page__history {
-  border-radius: 32rpx;
-  box-shadow: 0 4rpx 16rpx rgba(26, 29, 36, 0.04);
-}
-
-.mine-room-cell {
-  background: #fff;
-  border: 1rpx solid #ebedf2;
-  border-radius: 24rpx;
 }
 
 .mine-page__settings {
@@ -539,168 +368,16 @@ onShow(async () => {
   color: #1a1d24;
 }
 
-.stat-value.pos,
-.history-net.pos {
+.stat-value.pos {
   color: #2bb673;
 }
 
-.stat-value.neg,
-.history-net.neg {
+.stat-value.neg {
   color: #e8544b;
 }
 
 .stat-label {
   font-size: 22rpx;
-  color: #8a8f99;
-}
-
-.history-section {
-  margin-bottom: 36rpx;
-}
-
-.history-section .section-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 12rpx 8rpx 24rpx;
-  font-size: 36rpx;
-  font-weight: 700;
-  color: #1a1d24;
-}
-
-.history-hint {
-  font-size: 22rpx;
-  color: #8a8f99;
-  font-weight: 400;
-}
-
-.history-room {
-  display: flex;
-  align-items: center;
-  gap: 20rpx;
-  padding: 24rpx;
-  margin-bottom: 20rpx;
-}
-
-.playing-card {
-  position: relative;
-  flex: none;
-  width: 80rpx;
-  height: 80rpx;
-  border: 2rpx solid #1a1d24;
-  border-radius: 12rpx;
-  color: #1a1d24;
-  background: #fff;
-  padding: 6rpx 8rpx;
-  font-family: Georgia, serif;
-}
-
-.playing-card.red {
-  color: #e8544b;
-  border-color: #e8544b;
-}
-
-.playing-card text:first-child {
-  display: block;
-  font-size: 18rpx;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.playing-card text:nth-child(2) {
-  display: block;
-  font-size: 14rpx;
-  line-height: 1;
-}
-
-.playing-card .bold {
-  position: absolute;
-  right: 6rpx;
-  bottom: 3rpx;
-  font-size: 24rpx;
-}
-
-.history-room-main {
-  flex: 1;
-  min-width: 0;
-}
-
-.room-title-line {
-  display: flex;
-  align-items: center;
-  gap: 14rpx;
-}
-
-.history-room-title {
-  font-size: 30rpx;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6rpx;
-  padding: 4rpx 16rpx;
-  border-radius: 12rpx;
-  font-size: 22rpx;
-  white-space: nowrap;
-}
-
-.badge.live {
-  background: #e9f7f0;
-  color: #2bb673;
-}
-
-.badge.live:before {
-  content: '';
-  width: 12rpx;
-  height: 12rpx;
-  border-radius: 50%;
-  background: #2bb673;
-}
-
-.badge.done {
-  background: #f2f3f5;
-  color: #52586a;
-}
-
-.history-room-meta {
-  display: block;
-  margin-top: 14rpx;
-  font-size: 22rpx;
-  color: #8a8f99;
-}
-
-.history-room-side {
-  flex: none;
-  text-align: right;
-}
-
-.history-net {
-  @include score-number;
-  font-size: 36rpx;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-
-.history-net.zero {
-  color: #8a8f99;
-}
-
-.history-net-label {
-  display: block;
-  margin-top: 6rpx;
-  font-size: 20rpx;
-  color: #8a8f99;
-}
-
-.history-empty {
-  padding: 30rpx;
-  text-align: center;
-  font-size: 24rpx;
   color: #8a8f99;
 }
 
@@ -874,62 +551,9 @@ onShow(async () => {
   margin-bottom: 24rpx;
 }
 
-.history-section {
-  flex: none;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  margin-bottom: 24rpx;
-}
-
-.history-section > .section-head {
-  flex: none;
-}
-
-.history-list {
-  padding-bottom: 0;
-}
-
-.rooms-page-hint {
-  padding: 16rpx;
-  text-align: center;
-  font-size: 22rpx;
-  color: #8a8f99;
-}
-
 .mine-tabbar-space {
   height: 320rpx;
   flex: none;
-}
-
-.history-room .playing-card {
-  width: 56rpx;
-  height: 82rpx;
-  border-radius: 10rpx;
-  padding: 5rpx 6rpx;
-}
-
-.history-room .playing-card text:first-child {
-  font-size: 18rpx;
-}
-
-.history-room .playing-card text:nth-child(2) {
-  font-size: 14rpx;
-}
-
-.history-room .playing-card .bold {
-  right: 5rpx;
-  bottom: 3rpx;
-  font-size: 22rpx;
-}
-
-.history-open-container {
-  display: block;
-  margin-bottom: 20rpx;
-}
-
-.history-open-container .history-room {
-  margin-bottom: 0;
 }
 
 .avatar-choices {
