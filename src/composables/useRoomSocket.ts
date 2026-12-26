@@ -8,7 +8,8 @@
  *
  * 驱动 stores/card.ts 的 currentRoom / balances / activeTransferToast
  */
-import { isRef, onUnmounted, ref, type Ref } from 'vue'
+import { reportPlayback, voiceFile } from './transferVoice'
+import { watch, isRef, onUnmounted, ref, type Ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { useCardStore } from '@/stores/card'
 import { isServerMode } from '@/utils/roomMode'
@@ -171,7 +172,14 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
         if (!Number.isSafeInteger(version) || version > card.lastKnownVersion) void syncState(true)
         break
       }
+      case 'room.voice.updated':
+        card.beginRoomRead(rid())(msg.payload as unknown as import('@/stores/card').RoomState)
+        break
       case 'room.pot.updated':
+        if (msg.payload.payout) {
+          const item = msg.payload.payout as RoomClaimsSnapshot['items'][number]
+          notifyTransfer(item.id, item.fromOpenId, item.amountCent, '底池', item.toOpenId, true)
+        }
         void syncState(true)
         break
       case 'claim.withdrawn':
@@ -221,11 +229,10 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     }
 
     if (!showTransferToast || !to || from === to || card.currentRoom?.status === 'archived') return
-    if (to !== card.authOpenId && to !== uni.getStorageSync('card_openid')) return
-    notifyTransfer(String(payload.claimId || ''), from, amountCent, fromName)
+    notifyTransfer(String(payload.claimId || ''), from, amountCent, fromName, to)
   }
 
-  // 仅负责收款反馈，局域网也可调用，不会建立 WebSocket 连接。
+  // 房主全房播报和个人收款提醒共用事件去重。
   const notified = new Set<string>()
   let transferTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -236,13 +243,32 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     card.activeTransferToast = null
   }
 
-  function notifyTransfer(id: string, from: string, amountCent: number, fromName?: string): void {
+  function personalVoice() {
+    return card.currentRoom?.members?.find((m) => m.openId === card.authOpenId)?.personalVoice
+  }
+
+  function notifyTransfer(
+    id: string,
+    from: string,
+    amountCent: number,
+    fromName?: string,
+    to = card.authOpenId,
+    pot = false,
+  ): void {
     if (disposed || (id && notified.has(id))) return
+    const state = card.currentRoom
+    const me = card.authOpenId || uni.getStorageSync('card_openid')
+    if (to !== me && !(state?.roomVoice && state.ownerOpenId === me)) return
     if (id) notified.add(id)
+    const sender = state?.members.find((m) => m.openId === from)
+    if (state?.roomVoice && state.ownerOpenId === me && personalVoice() != null) {
+      const receiver = state.members.find((m) => m.openId === to)
+      enqueue(id, fromName || sender?.nickName || '用户', amountCent, receiver?.nickName || '用户')
+    }
+    if (pot || to !== me) return
     card.unreadTransferCount++
     if (!card.settings.transferReminder) return
 
-    const sender = card.currentRoom?.members.find((member) => member.openId === from)
     clearTimeout(transferTimer)
     card.activeTransferToast = { fromName: fromName || sender?.nickName || '牌友', amountCent }
     transferTimer = setTimeout(clearTransferToast, 2_000)
@@ -255,7 +281,53 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
         logger.warn('useRoomSocket', '当前设备无法长震动', err)
       }
     }
-    if (card.settings.transferVoice) playTransferSound()
+    if (!state?.roomVoice && personalVoice() === true)
+      enqueue(id, card.activeTransferToast.fromName, amountCent)
+  }
+
+  let epoch = 0
+  watch(
+    () =>
+      [
+        card.currentRoom?.roomId,
+        card.currentRoom?.roomVoice === true,
+        personalVoice(),
+        card.currentRoom?.status,
+        card.currentRoom?.ownerOpenId,
+      ].join('|'),
+    () => {
+      epoch++
+      stopAudio()
+      playback = Promise.resolve()
+    },
+    { flush: 'sync' },
+  )
+
+  function enqueue(id: string, name: string, amountCent: number, toName?: string) {
+    const room = rid()
+    const generation = epoch
+    const enabled = () =>
+      !disposed &&
+      isServerMode() &&
+      generation === epoch &&
+      rid() === room &&
+      card.currentRoom?.status === 'active' &&
+      (toName
+        ? personalVoice() != null &&
+          card.currentRoom.roomVoice &&
+          card.currentRoom.ownerOpenId === card.authOpenId
+        : !card.currentRoom.roomVoice && card.settings.transferReminder && personalVoice() === true)
+    playback = playback
+      .then(async () => {
+        if (!enabled()) return
+        try {
+          const { path, source } = await voiceFile(room, id, name, amountCent, toName)
+          if (enabled()) await play(path, () => reportPlayback(room, id, !!toName, source))
+        } catch {
+          if (enabled()) await play('/static/audio/ding.wav')
+        }
+      })
+      .catch(() => logger.warn('useRoomSocket', '语音播放失败'))
   }
 
   /** 成员资料变动：资料接口不增加 stateVersion，直接应用 WS 里的成员字段。 */
@@ -315,44 +387,40 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     }
   }
 
-  /** v1 音效（spike 结论：无原生 TTS，InnerAudioContext 播预置 ding） */
-  let transferAudio: UniApp.InnerAudioContext | null = null
-
-  function ensureAudio(
-    context: UniApp.InnerAudioContext | null,
-    src: string,
-  ): UniApp.InnerAudioContext {
-    if (!context) {
-      const a = uni.createInnerAudioContext()
-      a.src = src
-      return a
-    }
-    return context
-  }
-
-  function playTransferSound(): void {
-    try {
-      transferAudio = ensureAudio(transferAudio, '/static/audio/ding.wav')
-      // 重触发：从头播
-      transferAudio.stop()
-      transferAudio.play()
-    } catch (err) {
-      logger.warn('useRoomSocket', '转送音效播放失败', err)
-    }
-  }
-
-  function stopAudio(): void {
-    for (const a of [transferAudio]) {
-      if (a) {
-        try {
-          a.stop()
-          a.destroy()
-        } catch {
-          // ignore
-        }
+  let playback = Promise.resolve()
+  let stopAudio: () => void = () => {}
+  function play(path: string, onStart?: () => void): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const audio = uni.createInnerAudioContext()
+      let finished = false
+      const finish = (failed = false) => {
+        if (finished) return
+        finished = true
+        clearTimeout(timer)
+        stopAudio = () => {}
+        if (failed) reject(new Error('playback'))
+        else resolve()
+        audio.destroy()
       }
-    }
-    transferAudio = null
+      const timer = setTimeout(() => finish(true), 15000)
+      stopAudio = () => finish()
+      if (onStart) {
+        let reported = false
+        audio.onPlay(() => {
+          if (finished || reported) return
+          reported = true
+          onStart()
+        })
+      }
+      audio.onEnded(() => finish())
+      audio.onError(() => finish(true))
+      try {
+        audio.src = path
+        audio.play()
+      } catch {
+        finish(true)
+      }
+    })
   }
 
   /** 心跳：周期发 ping，探测连接是否假死（连续一个周期收不到 pong 即强制重连） */

@@ -26,6 +26,7 @@ export interface LanRoomState {
   members: LanMember[]
   balances: Array<{ memberId: string; netCent: number }>
   conversionRate: number
+  roomVoice?: boolean
   conversionRateLocked: boolean
   potEnabled: boolean
   potStakeCent: number

@@ -86,6 +86,7 @@ export function localRoomState(record: LanRoomRecord): RoomStateRes {
     ownerOpenId: state.ownerMemberId,
     conversionRate: state.conversionRate ?? 1,
     conversionRateLocked: state.conversionRateLocked === true,
+    roomVoice: false,
     potEnabled: state.potEnabled === true,
     potStakeCent: state.potStakeCent || 1,
     currentPot: state.currentPot ? localPotHand(state.currentPot) : null,

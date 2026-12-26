@@ -18,3 +18,4 @@ dist/
 
 # ── 运行时二维码（按房间生成，共享，结算/每日 0 点清理）──
 server/public/qrcodes/*.png
+.transfer-voice/

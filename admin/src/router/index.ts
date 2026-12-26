@@ -38,6 +38,23 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '用户详情' },
       },
       {
+        path: 'items',
+        name: 'items',
+        component: () => import('@/views/ItemsView.vue'),
+        meta: { title: '道具卡管理', menu: true, icon: 'Ticket', hint: '查询和发放道具卡' },
+      },
+      {
+        path: 'voice-stats',
+        name: 'voice-stats',
+        component: () => import('@/views/VoiceStatsView.vue'),
+        meta: {
+          title: '语音播报统计',
+          menu: true,
+          icon: 'Headset',
+          hint: '查看播报、缓存和讯飞用量',
+        },
+      },
+      {
         path: 'rooms',
         name: 'rooms',
         component: () => import('@/views/RoomsView.vue'),

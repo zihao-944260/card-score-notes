@@ -96,6 +96,10 @@ function onProfileSaved(profile: LocalProfile): void {
   editVisible.value = false
 }
 
+function openProps() {
+  uni.navigateTo({ url: '/pages/items/index' })
+}
+
 async function openFeedback(): Promise<void> {
   if ((await ensureRoomMode()) === 'lan') {
     uni.showToast({ title: '局域网模式暂不支持提交反馈', icon: 'none' })
@@ -157,10 +161,17 @@ onShow(async () => {
         </view>
 
         <view class="settings-list card">
+          <view class="settings-row" @tap="openProps">
+            <view class="settings-icon blue"
+              ><image style="width: 36rpx; height: 36rpx" src="/static/icons/ticket.svg"
+            /></view>
+            <text class="settings-label">道具卡</text><text class="settings-value">播报卡</text>
+            <BaseIcon class="chevron" name="chevron-right" tone="muted" />
+          </view>
           <view class="settings-row" @tap="settingsVisible = true">
             <view class="settings-icon blue"> <BaseIcon name="settings" tone="primary" /> </view
             ><text class="settings-label">房间设置</text
-            ><text class="settings-value">提醒 · 语音 · 震动</text>
+            ><text class="settings-value">提醒 · 震动</text>
             <BaseIcon class="chevron" name="chevron-right" tone="muted" />
           </view>
           <view class="settings-row" @tap="openFeedback">

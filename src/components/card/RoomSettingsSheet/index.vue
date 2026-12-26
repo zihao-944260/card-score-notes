@@ -5,7 +5,7 @@
  */
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useCardStore } from '@/stores/card'
-import { setRoomConversionRate, updatePotSettings } from '@/api/card'
+import { getVoiceCards, setRoomVoice, setRoomConversionRate, updatePotSettings } from '@/api/card'
 import { useSafeInset } from '@/composables/useSafeInset'
 import BaseButton from '@/components/base/BaseButton/index.vue'
 import { isLanOnlyMode } from '@/utils/roomMode'
@@ -76,12 +76,88 @@ function switchVal(e: unknown): boolean {
   return !!(e as { detail?: { value?: boolean } }).detail?.value
 }
 
-function onToggle(key: 'transferReminder', value: boolean): void {
+function onToggle(key: 'transferReminder' | 'transferVibrate', value: boolean): void {
   card.updateSettings({ [key]: value })
 }
 
-function onToggleSub(key: 'transferVibrate', value: boolean): void {
-  card.updateSettings({ [key]: value })
+const lanVoiceDisabled = computed(() => props.mode === 'lan' || isLanOnlyMode())
+const lanVoiceHint = '局域网模式暂不支持语音播报'
+const canEditRoomVoice = computed(
+  () =>
+    !!props.roomId &&
+    card.currentRoom?.roomId === props.roomId &&
+    card.currentRoom.status === 'active' &&
+    card.currentRoom.ownerOpenId === card.authOpenId,
+)
+const roomVoice = computed(
+  () =>
+    !!props.roomId &&
+    card.currentRoom?.roomId === props.roomId &&
+    !lanVoiceDisabled.value &&
+    card.currentRoom.roomVoice === true,
+)
+const savingVoice = ref(false)
+const voiceAvailable = computed(
+  () =>
+    !!props.roomId &&
+    !lanVoiceDisabled.value &&
+    card.currentRoom?.roomId === props.roomId &&
+    card.currentRoom.status === 'active',
+)
+const personalVoice = computed(
+  () => card.currentRoom?.members?.find((m) => m.openId === card.authOpenId)?.personalVoice,
+)
+// 原生 switch 在 change 前已切换外观。语音开关只显示服务端确认的房间状态。
+const personalChecked = computed(
+  () => voiceAvailable.value && !roomVoice.value && personalVoice.value === true,
+)
+const unlocked = computed(() => personalVoice.value != null)
+function confirmCard(remaining: number, all: boolean): Promise<boolean> {
+  return new Promise((resolve) =>
+    uni.showModal({
+      title: '使用 1 张播报卡？',
+      content: `开启${all ? '全房流水' : '个人收款'}播报，剩余 ${remaining} 张，使用后还剩 ${remaining - 1} 张。本房间重复开启或切换播报模式不再扣卡。`,
+      confirmText: '确认使用',
+      cancelText: '取消',
+      success: (r) => resolve(r.confirm),
+      fail: () => resolve(false),
+    }),
+  )
+}
+async function changeVoice(enabled: boolean, scope: 'room' | 'personal') {
+  const id = props.roomId
+  if (!id || savingVoice.value || !voiceAvailable.value) return
+  if (scope === 'room' ? !canEditRoomVoice.value : roomVoice.value) return
+  const active = card.captureRoomSession(id)
+  const account = card.authOpenId
+  savingVoice.value = true
+  try {
+    const consume = enabled && !unlocked.value
+    if (consume) {
+      const { remaining } = await getVoiceCards()
+      if (!active() || !props.visible || account !== card.authOpenId) return
+      if (!remaining) {
+        uni.showModal({
+          title: '播报卡已用完',
+          content: '已解锁的房间仍可继续使用语音播报。',
+          showCancel: false,
+        })
+        return
+      }
+      if (!(await confirmCard(remaining, scope === 'room'))) return
+    }
+    if (!active() || account !== card.authOpenId || !props.visible) return
+    const apply = card.beginRoomRead(id)
+    apply(await setRoomVoice(id, enabled, scope, consume))
+    if (consume) uni.showToast({ title: '本房间已解锁播报', icon: 'none' })
+  } catch (error) {
+    uni.showToast({
+      title: error instanceof Error ? error.message : '设置失败，请重试',
+      icon: 'none',
+    })
+  } finally {
+    savingVoice.value = false
+  }
 }
 
 function onRateInput(e: unknown): void {
@@ -328,19 +404,97 @@ onBeforeUnmount(() => {
                   @change="onToggle('transferReminder', switchVal($event))"
                 />
               </view>
-              <view v-if="card.settings.transferReminder" class="room-settings__subs">
+              <text v-if="!props.roomId && !lanVoiceDisabled" class="room-settings__hint"
+                >语音播报需在联网房间内使用播报卡开启。</text
+              >
+              <view
+                v-if="
+                  card.settings.transferReminder ||
+                  lanVoiceDisabled ||
+                  canEditRoomVoice ||
+                  roomVoice
+                "
+                class="room-settings__subs"
+              >
                 <view
-                  class="room-settings__row room-settings__row--sub room-settings__row--disabled"
+                  v-if="canEditRoomVoice || (voiceAvailable && roomVoice)"
+                  class="room-settings__row room-settings__row--sub"
                 >
-                  <text class="room-settings__label">语音播报（暂不可用）</text>
-                  <switch :checked="card.settings.transferVoice" :disabled="true" color="#2b6de8" />
+                  <view class="room-settings__voice-copy">
+                    <text class="room-settings__label">{{
+                      canEditRoomVoice ? '全房流水播报' : '房主已开启全房流水播报'
+                    }}</text>
+                    <text class="room-settings__hint">{{
+                      lanVoiceDisabled ? lanVoiceHint : '仅房主设备播报，暂停全员个人语音'
+                    }}</text>
+                    <text v-if="canEditRoomVoice && voiceAvailable" class="room-settings__hint">{{
+                      unlocked ? '本房间已解锁' : '与个人播报共用 1 张播报卡'
+                    }}</text>
+                  </view>
+                  <view v-if="canEditRoomVoice" class="voice-control">
+                    <switch
+                      :checked="roomVoice"
+                      :disabled="!voiceAvailable"
+                      color="#2b6de8"
+                      aria-hidden="true"
+                    />
+                    <!-- 由透明点击层发起确认，原生开关仅展示已保存的状态。 -->
+                    <view
+                      class="voice-control__tap"
+                      aria-role="switch"
+                      :aria-label="'全房流水播报，' + (roomVoice ? '已开启' : '已关闭')"
+                      :aria-disabled="!voiceAvailable || savingVoice"
+                      @tap.stop="changeVoice(!roomVoice, 'room')"
+                    />
+                  </view>
                 </view>
-                <view class="room-settings__row room-settings__row--sub">
+                <view
+                  v-if="
+                    (card.settings.transferReminder && voiceAvailable) ||
+                    lanVoiceDisabled ||
+                    roomVoice
+                  "
+                  :class="{ 'room-settings__row--disabled': roomVoice }"
+                  class="room-settings__row room-settings__row--sub"
+                >
+                  <view
+                    ><text class="room-settings__label">个人语音播报</text>
+                    <text class="room-settings__hint">{{
+                      lanVoiceDisabled
+                        ? lanVoiceHint
+                        : roomVoice
+                          ? '全房播报中，个人语音已暂停'
+                          : unlocked
+                            ? '本房间已解锁'
+                            : '首次开启消耗 1 张播报卡'
+                    }}</text></view
+                  >
+                  <view class="voice-control">
+                    <switch
+                      :checked="personalChecked"
+                      :disabled="!voiceAvailable || roomVoice"
+                      color="#2b6de8"
+                      aria-hidden="true"
+                    />
+                    <!-- 由透明点击层发起确认，原生开关仅展示已保存的状态。 -->
+                    <view
+                      class="voice-control__tap"
+                      aria-role="switch"
+                      :aria-label="'个人语音播报，' + (personalChecked ? '已开启' : '已关闭')"
+                      :aria-disabled="!voiceAvailable || roomVoice || savingVoice"
+                      @tap.stop="changeVoice(!personalChecked, 'personal')"
+                    />
+                  </view>
+                </view>
+                <view
+                  v-if="card.settings.transferReminder"
+                  class="room-settings__row room-settings__row--sub"
+                >
                   <text class="room-settings__label">震动</text>
                   <switch
                     :checked="card.settings.transferVibrate"
                     color="#2b6de8"
-                    @change="onToggleSub('transferVibrate', switchVal($event))"
+                    @change="onToggle('transferVibrate', switchVal($event))"
                   />
                 </view>
               </view>
@@ -578,11 +732,29 @@ onBeforeUnmount(() => {
 .room-settings__row--disabled {
   opacity: 0.5;
 }
+.room-settings__voice-copy {
+  flex: 1;
+  min-width: 0;
+  padding-right: $space-2;
+}
 .room-settings__row--sub {
   padding-left: $space-4;
 }
 .room-settings__label {
   font-size: $font-base;
   color: $color-text-1;
+}
+.voice-control {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+.voice-control__tap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 1;
 }
 </style>

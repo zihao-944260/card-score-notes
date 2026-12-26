@@ -3,6 +3,8 @@
  * POST /rooms/:id/claims — 记一笔（幂等 clientToken，creator==from 强校验）
  * GET  /rooms/:id/claims — 流水明细（分页）
  */
+import { recordPlayback } from '../services/voiceMetrics'
+import { announcement, transferVoice } from '../services/transferVoice'
 import { buildRoomSnapshot } from '../services/roomSnapshot'
 import { withRoomTransaction } from '../services/roomTransaction'
 import { Router } from 'express'
@@ -387,3 +389,80 @@ claimRouter.get('/:id/claims', authMiddleware, async (req, res) => {
     res.status(500).json({ code: 500, data: null, message: '获取流水失败', serverTime: Date.now() })
   }
 })
+
+claimRouter.post(
+  '/:id/claims/:claimId/:action(voice|voice-played)',
+  authMiddleware,
+  async (req, res) => {
+    res.set('Cache-Control', 'no-store')
+    try {
+      const db = getPrisma()
+      const { id: roomId, claimId } = req.params
+      const roomVoice = req.body?.roomVoice === true
+      const user = getOpenId(req)
+      const claim = await db.cardClaim.findFirst({
+        select: {
+          id: true,
+          fromOpenId: true,
+          toOpenId: true,
+          amountCent: true,
+          type: true,
+          room: { select: { code: true } },
+        },
+        where: {
+          id: claimId,
+          roomId,
+          ...(roomVoice ? { type: { in: ['pay', 'pot_out'] } } : { type: 'pay', toOpenId: user }),
+          status: 'active',
+          createdAt: { gte: new Date(Date.now() - 120000) },
+          room: {
+            status: 'active',
+            roomVoice,
+            members: {
+              some: { openId: user, leftAt: null, personalVoice: roomVoice ? { not: null } : true },
+            },
+            ...(roomVoice ? { ownerOpenId: user } : {}),
+          },
+        },
+      })
+      if (!claim) {
+        res
+          .status(404)
+          .json({ code: 6001, message: '转送不可用', data: null, serverTime: Date.now() })
+        return
+      }
+      const member = await db.cardMember.findUnique({
+        where: { roomId_openId: { roomId, openId: claim.fromOpenId } },
+      })
+      const name = claim.type === 'pot_out' ? '底池' : member?.nickName || '用户'
+      const receiver = roomVoice
+        ? await db.cardMember.findUnique({
+            where: { roomId_openId: { roomId, openId: claim.toOpenId } },
+          })
+        : null
+      const toName = roomVoice ? receiver?.nickName || '用户' : undefined
+      const content = announcement(name, claim.amountCent, toName)
+      if (req.params.action === 'voice-played') {
+        if (!(await recordPlayback(claim.id, req.body?.source, content, claim.room.code))) {
+          res
+            .status(400)
+            .json({ code: 6005, message: '播报来源无效', data: null, serverTime: Date.now() })
+          return
+        }
+        res.json({ code: 0, data: true, serverTime: Date.now() })
+        return
+      }
+      const { audio, source } = await transferVoice(content, claim.room.code)
+      res.json({
+        code: 0,
+        data: { audio, source, name, toName, points: claim.amountCent },
+        serverTime: Date.now(),
+      })
+    } catch (error) {
+      console.warn('[voice]', error instanceof Error ? error.message.slice(0, 60) : 'unavailable')
+      res
+        .status(503)
+        .json({ code: 6010, message: '语音暂不可用', data: null, serverTime: Date.now() })
+    }
+  },
+)

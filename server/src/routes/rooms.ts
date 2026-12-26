@@ -6,7 +6,7 @@
  * GET  /rooms/:id/state — 房间全量态
  */
 import { Prisma } from '@prisma/client'
-import { readRoomSnapshot } from '../services/roomSnapshot'
+import { buildRoomSnapshot, readRoomSnapshot } from '../services/roomSnapshot'
 import { Router } from 'express'
 import { authMiddleware, getOpenId } from '../auth/middleware'
 import { getPrisma } from '../db/prisma'
@@ -270,5 +270,87 @@ roomRouter.get('/:id/state', authMiddleware, async (req, res) => {
     res
       .status(500)
       .json({ code: 500, data: null, message: '获取房间状态失败', serverTime: Date.now() })
+  }
+})
+
+roomRouter.get('/voice-cards', authMiddleware, async (req, res) => {
+  res.set('Cache-Control', 'no-store')
+  try {
+    const wallet = await getPrisma().voiceWallet.findUnique({ where: { openId: getOpenId(req) } })
+    res.json({ code: 0, data: { remaining: wallet?.remaining ?? 3 }, serverTime: Date.now() })
+  } catch {
+    res
+      .status(500)
+      .json({ code: 500, message: '无法读取播报卡', data: null, serverTime: Date.now() })
+  }
+})
+
+roomRouter.post('/:id/room-voice', authMiddleware, async (req, res) => {
+  const { id } = req.params
+  const openId = getOpenId(req)
+  const { enabled, scope, consume } = req.body ?? {}
+  if (typeof enabled !== 'boolean' || (scope !== 'room' && scope !== 'personal')) {
+    res
+      .status(400)
+      .json({ code: 6005, message: '播报设置无效', data: null, serverTime: Date.now() })
+    return
+  }
+  const all = scope === 'room'
+  try {
+    const result = await withRoomTransaction(id, async (tx) => {
+      const room = await tx.cardRoom.findUnique({ where: { id } })
+      const where = { roomId_openId: { roomId: id, openId } }
+      const member = await tx.cardMember.findUnique({ where })
+      if (
+        !room ||
+        room.status !== 'active' ||
+        !member ||
+        member.leftAt ||
+        (all && room.ownerOpenId !== openId)
+      )
+        return { message: '无权设置此房间播报' } as const
+      if (!all && enabled && room.roomVoice) return { message: '房主已开启全房播报' } as const
+      const locked = member.personalVoice === null
+      if (enabled && locked) {
+        if (consume !== true) return { message: '请先确认使用播报卡' } as const
+        // 房间行锁保证同房重试只扣一次，余额条件更新防止不同房间并发超扣。
+        await tx.$executeRaw`INSERT INTO VoiceWallet (openId) VALUES (${openId}) ON DUPLICATE KEY UPDATE openId=openId`
+        const debit = await tx.voiceWallet.updateMany({
+          where: { openId, remaining: { gt: 0 } },
+          data: { remaining: { decrement: 1 } },
+        })
+        if (!debit.count) return { message: '播报卡已用完' } as const
+        await tx.voiceCardUsage.create({
+          data: {
+            openId,
+            roomId: id,
+            code: room.code,
+            title: room.title,
+            scope,
+            usedAt: new Date(),
+          },
+        })
+      }
+      if ((enabled && locked) || (!all && !locked)) {
+        await tx.cardMember.update({ where, data: { personalVoice: !all && enabled } })
+      }
+      const updated = await tx.cardRoom.update({
+        where: { id },
+        data: { ...(all ? { roomVoice: enabled } : {}), stateVersion: { increment: 1 } },
+      })
+      return { state: (await buildRoomSnapshot(tx, updated)).roomState }
+    })
+    if ('message' in result) {
+      res
+        .status(403)
+        .json({ code: 6003, message: result.message, data: null, serverTime: Date.now() })
+      return
+    }
+    broadcastToRoom(id, 'room.voice.updated', result.state)
+    res.json({ code: 0, data: result.state, serverTime: Date.now() })
+  } catch {
+    res
+      .status(500)
+      .json({ code: 500, message: '播报设置失败，请刷新房间', data: null, serverTime: Date.now() })
   }
 })

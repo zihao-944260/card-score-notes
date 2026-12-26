@@ -91,12 +91,14 @@ export interface RoomStateRes {
   status: string
   ownerOpenId: string
   conversionRate: number
+  roomVoice?: boolean
   conversionRateLocked: boolean
   potEnabled: boolean
   potStakeCent: number
   currentPot: PotHand | null
   lastPot: PotHand | null
   members: Array<{
+    personalVoice?: boolean | null
     openId: string
     nickName: string
     avatarUrl?: string
@@ -332,4 +334,21 @@ export function getMyRooms(page = 1): Promise<MyRoomsPage> {
 /** 首页只需要用户参加的进行中牌局 */
 export function getMyActiveRooms(): Promise<MyRoomsPage> {
   return post<MyRoomsPage>('/stats/me/rooms', { status: 'active', page: 1 })
+}
+
+export function getVoiceCards() {
+  return get<{ remaining: number }>('/rooms/voice-cards', { silent: true })
+}
+
+export function setRoomVoice(
+  roomId: string,
+  enabled: boolean,
+  scope: 'personal' | 'room',
+  consume: boolean,
+) {
+  return post<RoomStateRes>(
+    `/rooms/${roomId}/room-voice`,
+    { enabled, scope, consume },
+    { silent: true },
+  )
 }

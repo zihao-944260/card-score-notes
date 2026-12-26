@@ -51,6 +51,7 @@ export async function buildRoomSnapshot(prisma: Prisma.TransactionClient, room: 
       ownerOpenId: room.ownerOpenId,
       conversionRate: room.conversionRate,
       conversionRateLocked: room.conversionRateLocked,
+      roomVoice: room.roomVoice,
       potEnabled: room.potEnabled,
       potStakeCent: room.potStakeCent,
       currentPot: await prisma.cardPotHand.findFirst({
@@ -63,6 +64,7 @@ export async function buildRoomSnapshot(prisma: Prisma.TransactionClient, room: 
       }),
       members: members.map((item) => ({
         openId: item.openId,
+        personalVoice: item.personalVoice,
         nickName: item.nickName,
         avatarUrl: item.avatarUrl,
         role: item.role,

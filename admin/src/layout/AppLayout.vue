@@ -94,7 +94,7 @@ async function logout() {
       <div v-if="!collapsed" class="layout__foot">
         <span class="layout__dot" />
         <div class="layout__foot-text">
-          <p>用户与房间数据只读</p>
+          <p>用户资料与房间记录只读</p>
           <span>{{ lastLogin }}</span>
         </div>
       </div>

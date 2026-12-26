@@ -89,6 +89,11 @@ function openRoom(row: AdminUserRoomRow) {
     note="「本房净额」取该房间结算快照中本人那条 netCent；未结算的房间没有净额，显示「—」而不是 0。累计净额只统计最近 200 间房（JSON 列无索引，超出部分不计）。"
   >
     <template #actions>
+      <GlassButton
+        v-if="detail"
+        @click="router.push({ path: '/items', query: { keyword: openId } })"
+        >道具卡管理</GlassButton
+      >
       <GlassButton @click="router.push('/users')">返回列表</GlassButton>
       <GlassButton type="primary" plain @click="copyOpenId">复制 openId</GlassButton>
     </template>

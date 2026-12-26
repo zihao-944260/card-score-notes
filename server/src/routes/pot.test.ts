@@ -104,6 +104,61 @@ describe.skipIf(!enabled)('房间账本与真实数据库事务', () => {
     return getPrisma().cardPotHand.findFirstOrThrow({ where: { roomId, status: 'open' } })
   }
 
+  it('播报卡按账号和房间扣减，防止重复和跨房超扣', async () => {
+    const balance = async (actor = owner) => {
+      const res = await fetch(base + '/voice-cards', {
+        headers: { Authorization: 'Bearer ' + signJwt(actor) },
+      })
+      return ((await res.json()) as { data: { remaining: number } }).data.remaining
+    }
+    const first = await createRoom()
+    const toggle = (
+      room: string,
+      scope = 'personal',
+      enabled = true,
+      consume = true,
+      actor = owner,
+    ) => post(room, 'room-voice', { scope, enabled, consume }, actor)
+    try {
+      expect(await balance()).toBe(3)
+      expect((await toggle(first, 'personal', true, false)).code).not.toBe(0)
+      expect((await toggle(first, 'room', true, true, peer)).code).not.toBe(0)
+      expect((await toggle(first, 'room', false)).code).toBe(0)
+      expect(await balance()).toBe(3)
+      const repeated = await Promise.all([toggle(first, 'room'), toggle(first, 'room')])
+      expect(repeated.map((r) => r.code)).toEqual([0, 0])
+      expect(await balance()).toBe(2)
+      expect((await toggle(first, 'personal', true, true, peer)).code).not.toBe(0)
+      expect(await balance(peer)).toBe(3)
+      expect((await toggle(first, 'room', false, false)).code).toBe(0)
+      expect((await toggle(first, 'personal', true, false)).code).toBe(0)
+      expect((await toggle(first, 'personal', true, true, peer)).code).toBe(0)
+      expect(await balance(peer)).toBe(2)
+      expect(await balance()).toBe(2)
+      const others = [await createRoom(), await createRoom(), await createRoom()]
+      const results = await Promise.all(others.map((r) => toggle(r)))
+      expect(results.filter((r) => r.code === 0)).toHaveLength(2)
+      expect(await balance()).toBe(0)
+      expect((await toggle(first, 'personal', false, false)).code).toBe(0)
+      expect((await toggle(first, 'personal', true, false)).code).toBe(0)
+      expect((await toggle(first, 'room', true, false)).code).toBe(0)
+      expect(await balance()).toBe(0)
+      const usage = getPrisma().voiceCardUsage
+      const records = await usage.findMany({ where: { openId: owner } })
+      expect(records).toHaveLength(3)
+      expect(records.find((row) => row.roomId === first)).toMatchObject({
+        scope: 'room',
+        usedAt: expect.any(Date),
+      })
+      expect(await usage.findMany({ where: { openId: peer } })).toMatchObject([
+        { roomId: first, scope: 'personal', usedAt: expect.any(Date) },
+      ])
+    } finally {
+      await getPrisma().voiceCardUsage.deleteMany({ where: { openId: { in: [owner, peer] } } })
+      await getPrisma().voiceWallet.deleteMany({ where: { openId: { in: [owner, peer] } } })
+    }
+  })
+
   it.each(dualModeCases)('双模式 · 服务端 · $name', async (scenario) => {
     const roomId = await createRoom()
     const db = getPrisma()

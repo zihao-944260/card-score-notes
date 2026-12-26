@@ -4,6 +4,12 @@
  */
 import { api, type RequestOptions } from './http'
 import type {
+  ItemRow,
+  GrantRow,
+  UsageRow,
+  VoiceDay,
+  VoiceDetail,
+  ListResult,
   FeedbackList,
   FeedbackDetail,
   FeedbackStatus,
@@ -102,6 +108,35 @@ export const adminApi = {
 
   overview: (staleDays?: number, options?: RequestOptions) =>
     api.get<AdminOverview>('/admin/overview', { staleDays }, options),
+
+  voiceDetails: (query: PageQuery & { day: string; filter: string }, options?: RequestOptions) =>
+    api.get<ListResult<VoiceDetail>>('/admin/voice-stats/details', pageParams(query), options),
+
+  voiceStats: (days: number, options?: RequestOptions) =>
+    api.get<{ start: string; list: VoiceDay[] }>('/admin/voice-stats', { days }, options),
+
+  items: (query: UserListQuery, options?: RequestOptions) =>
+    api.get<ListResult<ItemRow>>('/admin/items', pageParams(query), options),
+
+  cardUsage: (openId: string, query: PageQuery, options?: RequestOptions) =>
+    api.get<ListResult<UsageRow>>(
+      `/admin/items/${encodeURIComponent(openId)}/usage`,
+      pageParams(query),
+      options,
+    ),
+
+  grants: (openId: string, query: PageQuery, options?: RequestOptions) =>
+    api.get<ListResult<GrantRow>>(
+      `/admin/items/${encodeURIComponent(openId)}/grants`,
+      pageParams(query),
+      options,
+    ),
+
+  grantCards: (openId: string, quantity: number, requestId: string) =>
+    api.post<{ remaining: number }>(`/admin/items/${encodeURIComponent(openId)}/grants`, {
+      quantity,
+      requestId,
+    }),
 
   users: (query: UserListQuery, options?: RequestOptions) =>
     api.get<AdminUserList>('/admin/users', pageParams(query), options),

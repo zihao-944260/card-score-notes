@@ -1,0 +1,1 @@
+ALTER TABLE `CardRoom` ADD COLUMN `roomVoice` BOOLEAN NOT NULL DEFAULT false;

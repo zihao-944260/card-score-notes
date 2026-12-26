@@ -69,6 +69,7 @@ export type LanCommandPayload =
   | { kind: 'profile'; nickName: string; avatarUrl: string }
   | { kind: 'claim'; toMemberId: string; amountCent: number; note?: string }
   | { kind: 'withdraw'; claimId: string }
+  | { kind: 'room-voice'; enabled: boolean }
   | { kind: 'conversion-rate'; conversionRate: number }
   | { kind: 'pot-settings'; enabled: boolean; stakeCent: number }
   | { kind: 'pot-claim'; handId: string }

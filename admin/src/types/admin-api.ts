@@ -213,3 +213,44 @@ export type AdminUserList = ListResult<AdminUserRow>
 export type AdminUserRoomList = ListResult<AdminUserRoomRow>
 export type AdminRoomList = ListResult<AdminRoomRow>
 export type AdminClaimList = ListResult<AdminClaimRow>
+
+export interface ItemRow {
+  openId: string
+  nickName: string
+  avatarUrl: string | null
+  remaining: number
+  granted: number
+  lastSeenAt: string
+}
+
+export interface GrantRow {
+  requestId: string
+  operator: string
+  quantity: number
+  createdAt: string
+}
+
+export interface UsageRow {
+  roomId: string
+  code: string
+  title: string
+  scope: string | null
+  usedAt: string | null
+}
+
+export interface VoiceDay {
+  day: string
+  plays: number
+  local: number
+  server: number
+  shared: number
+  xfyun: number
+}
+
+export interface VoiceDetail {
+  id: string
+  kind: string
+  recordedAt: string | null
+  content: string | null
+  roomCode: string | null
+}

@@ -32,6 +32,10 @@
       }
     },
     {
+      "path": "pages/items/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "道具卡" }
+    },
+    {
       "path": "pages/feedback/index",
       "style": {
         "navigationStyle": "custom",

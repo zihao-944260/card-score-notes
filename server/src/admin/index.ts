@@ -10,6 +10,8 @@ import { adminAuthRouter } from './auth'
 import { adminOverviewRouter } from './overview'
 import { adminRoomsRouter } from './rooms'
 import { AdminErrorCode, adminFail } from './respond'
+import { voiceStatsRouter } from './voiceStats'
+import { itemsRouter } from './items'
 import { adminUsersRouter } from './users'
 import { adminJwtSecret } from './token'
 
@@ -25,6 +27,8 @@ adminRouter.use((_req, res, next) => {
 })
 
 adminRouter.use(adminAuthRouter)
+adminRouter.use('/items', itemsRouter)
+adminRouter.use('/voice-stats', voiceStatsRouter)
 adminRouter.use('/mini-program-config', configRouter)
 
 // 查询类接口：每个子路由内部第一句就挂 adminAuthMiddleware，避免漏挂

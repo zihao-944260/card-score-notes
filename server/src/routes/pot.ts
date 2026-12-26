@@ -112,7 +112,7 @@ potRouter.post('/:id/pot/claim', authMiddleware, async (req, res) => {
         where: { roomId, round: room.round },
         orderBy: { seq: 'desc' },
       })
-      await tx.cardClaim.create({
+      const payout = await tx.cardClaim.create({
         data: {
           roomId,
           round: room.round,
@@ -133,6 +133,8 @@ potRouter.post('/:id/pot/claim', authMiddleware, async (req, res) => {
       })
       const nextHand = await createPotHand(tx, room, room.ownerOpenId)
       return {
+        payout,
+        roomVoice: room.roomVoice,
         handId,
         winnerOpenId,
         claimantOpenId: openId,
@@ -140,8 +142,12 @@ potRouter.post('/:id/pot/claim', authMiddleware, async (req, res) => {
         stateVersion: updated.stateVersion,
       }
     })
-    broadcastToRoom(roomId, 'room.pot.updated', { stateVersion: result.stateVersion })
-    res.json({ code: 0, data: result, serverTime: Date.now() })
+    const { payout, roomVoice, ...response } = result
+    broadcastToRoom(roomId, 'room.pot.updated', {
+      stateVersion: result.stateVersion,
+      ...(roomVoice ? { payout } : {}),
+    })
+    res.json({ code: 0, data: response, serverTime: Date.now() })
   } catch (error) {
     fail(res, error)
   }

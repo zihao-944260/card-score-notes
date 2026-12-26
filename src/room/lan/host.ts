@@ -515,6 +515,8 @@ export function applyLanCommand(
     state.claims[index] = { ...claim, status: 'reversed' }
     balance(state, claim.fromMemberId).netCent += claim.amountCent
     balance(state, claim.toMemberId).netCent -= claim.amountCent
+  } else if (command.kind === 'room-voice') {
+    throw new Error('局域网模式暂不支持语音播报')
   } else if (command.kind === 'conversion-rate') {
     if (state.ownerMemberId !== memberId || state.conversionRateLocked)
       throw new Error('无权修改换算比例')

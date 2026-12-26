@@ -77,7 +77,16 @@ async function openRoom(mode, { owner = false, create = false } = {}) {
   const navigation = []
   const qrGenerated = []
   let vibrations = 0
+  hooks.voices = []
+  hooks.reports = []
   const dependencies = {
+    './transferVoice': {
+      reportPlayback: (...args) => hooks.reports.push(args),
+      voiceFile: async (...args) => {
+        hooks.voices.push(args)
+        return { path: 'test.mp3', source: 'local' }
+      },
+    },
     vue: { ...vue, onUnmounted() {}, onBeforeUnmount() {} },
     '@/stores/tabbar': { useTabBarStore: () => ({}) },
     '@/utils/roomMode': {
@@ -165,6 +174,24 @@ async function openRoom(mode, { owner = false, create = false } = {}) {
       module,
       require: (id) => dependencies[id] || {},
       uni: {
+        createInnerAudioContext() {
+          let end, start
+          return {
+            onPlay(fn) {
+              start = fn
+            },
+            onEnded(fn) {
+              end = fn
+            },
+            onError() {},
+            play() {
+              start?.()
+              start?.()
+              end()
+            },
+            destroy() {},
+          }
+        },
         onKeyboardHeightChange() {},
         setClipboardData() {},
         showToast() {},
@@ -671,6 +698,58 @@ test('成员仅在收到有效结算广播后播放一次动画', async () => {
   await new Promise((resolve) => setImmediate(resolve))
   assert.deepEqual(navigation, [
     '/pages/settle/index?roomId=r&mode=server&settlementId=final&intro=1',
+  ])
+  hooks.unload()
+})
+
+test('全房播报优先于个人开关，仅房主读双方姓名，关闭后恢复个人语音', async () => {
+  const { hooks, card, vibrations } = await openRoom('server')
+  card.currentRoom = {
+    roomId: 'r',
+    ownerOpenId: 'me',
+    roomVoice: true,
+    status: 'active',
+    members: [
+      { openId: 'other', nickName: '小红' },
+      { openId: 'me', nickName: '房主', personalVoice: true },
+    ],
+  }
+  const send = async (claimId, to) => {
+    hooks.message({
+      data: JSON.stringify({
+        event: 'claim.created',
+        payload: {
+          claimId,
+          from: 'sender',
+          fromName: '小明',
+          to,
+          amountCent: 20,
+          roomState: { ...card.currentRoom, stateVersion: 1 },
+        },
+      }),
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  card.settings.transferReminder = false
+  await send('a', 'other')
+  await send('a', 'other')
+  assert.deepEqual(hooks.voices, [['r', 'a', '小明', 20, '小红']])
+  card.settings.transferReminder = true
+  await send('b', 'me')
+  assert.equal(hooks.voices.length, 2)
+  assert.equal(hooks.voices[1][4], '房主')
+  card.currentRoom.ownerOpenId = 'other'
+  await send('c', 'me')
+  assert.equal(hooks.voices.length, 2)
+  assert.equal(vibrations(), 2)
+  card.currentRoom.roomVoice = false
+  await send('d', 'me')
+  assert.equal(hooks.voices.length, 3)
+  assert.equal(hooks.voices[2][4], undefined)
+  assert.deepEqual(hooks.reports, [
+    ['r', 'a', true, 'local'],
+    ['r', 'b', true, 'local'],
+    ['r', 'd', false, 'local'],
   ])
   hooks.unload()
 })

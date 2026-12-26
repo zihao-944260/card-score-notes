@@ -13,12 +13,14 @@ export interface RoomState {
   status: 'active' | 'archived'
   ownerOpenId: string
   conversionRate: number
+  roomVoice?: boolean
   conversionRateLocked: boolean
   potEnabled: boolean
   potStakeCent: number
   currentPot: import('@/api/card').PotHand | null
   lastPot: import('@/api/card').PotHand | null
   members: Array<{
+    personalVoice?: boolean | null
     openId: string
     nickName: string
     avatarUrl?: string
@@ -60,8 +62,6 @@ export interface SettlementItem {
 export interface RoomSettings {
   /** 转送提醒（to==我 时语音+震动）默认开 */
   transferReminder: boolean
-  /** 转送提醒-语音子项 */
-  transferVoice: boolean
   /** 转送提醒-震动子项 */
   transferVibrate: boolean
   /** 结算展示换算比例；确认后锁定 */
@@ -71,7 +71,6 @@ export interface RoomSettings {
 
 export const DEFAULT_SETTINGS: RoomSettings = {
   transferReminder: true,
-  transferVoice: false,
   transferVibrate: true,
   conversionRate: 1,
   conversionRateLocked: false,
@@ -103,7 +102,6 @@ export const useCardStore = defineStore('card', () => {
         const parsed = JSON.parse(stored) as Partial<RoomSettings>
         return {
           transferReminder: parsed.transferReminder ?? DEFAULT_SETTINGS.transferReminder,
-          transferVoice: false,
           transferVibrate: parsed.transferVibrate ?? DEFAULT_SETTINGS.transferVibrate,
           conversionRate:
             Number.isInteger(parsed.conversionRate) && Number(parsed.conversionRate) > 0

@@ -18,6 +18,7 @@ model CardRoom {
   unitCent             Int       @default(0) // 0=直接金额
   conversionRate       Int       @default(1)
   conversionRateLocked Boolean   @default(false)
+  roomVoice            Boolean   @default(false)
   potEnabled           Boolean   @default(false)
   potStakeCent         Int       @default(1)
   status               String    @default("active") @db.VarChar(16) // active / archived
@@ -39,6 +40,8 @@ model CardRoom {
 
 // ─── 成员 ───────────────────────────────────────────────────
 model CardMember {
+  /// null 未解锁，false 已解锁但个人播报关闭，true 已开启个人播报
+  personalVoice Boolean?
   roomId     String
   openId     String
   nickName   String    @default("") @db.VarChar(30)
@@ -188,4 +191,47 @@ model FeedbackImageReceipt {
   expiresAt DateTime
 
   @@index([expiresAt])
+}
+
+model VoiceWallet {
+  openId String @id
+  remaining Int @default(3)
+}
+
+model VoiceCardGrant {
+  requestId String @id @db.Char(32)
+  openId    String
+  adminId   String
+  operator  String @db.VarChar(32)
+  quantity  Int
+  createdAt DateTime @default(now())
+
+  @@index([openId, createdAt])
+}
+
+// 每个账号在同一房间首次消费时保存房间快照。旧记录没有准确时间和首次模式。
+model VoiceCardUsage {
+  openId    String
+  roomId    String
+  code      String    @db.VarChar(4)
+  title     String    @db.VarChar(20)
+  scope     String?   @db.VarChar(16)
+  usedAt    DateTime? @default(now())
+
+  @@id([openId, roomId])
+  @@index([openId, usedAt])
+}
+
+// 播放用流水 ID 去重，讯飞调用逐次记录。day 为北京时间。
+model VoiceMetric {
+  id   String @id @default(uuid())
+  day  String @db.Char(10)
+  kind String @db.VarChar(16)
+
+  content    String?   @db.VarChar(256)
+  recordedAt DateTime?
+  roomCode   String?   @db.VarChar(4)
+
+  @@index([day, kind])
+  @@index([day, recordedAt])
 }

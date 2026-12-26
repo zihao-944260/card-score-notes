@@ -23,6 +23,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    volumes:
+      - voicecache:/app/.transfer-voice
     env_file:
       - .env
     environment:
@@ -33,3 +35,4 @@ services:
 
 volumes:
   dbdata:
+  voicecache:
