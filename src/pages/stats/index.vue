@@ -124,7 +124,6 @@ onShow(() => {
     <BaseNavbar title="我的战绩" />
     <view class="summary-card card">
       <view class="metric-hero">
-        <image class="metric-suits" src="/static/icons/stats-suits.svg" aria-hidden="true" />
         <text class="hero-label">累计积分</text>
         <text
           class="metric-value hero-score"
@@ -133,6 +132,7 @@ onShow(() => {
           >{{ totalNetLabel }}</text
         >
       </view>
+      <view class="hero-divider" />
       <view class="metrics">
         <view class="metric">
           <text
@@ -172,6 +172,7 @@ onShow(() => {
             v-for="(r, i) in rooms"
             :key="`${r.roomId}:${r.round}`"
             class="game-row card"
+            hover-class="game-row-hover"
             @tap="openDetail(r.roomId)"
           >
             <view :class="['playing-card', cardFaceAt(i).red ? 'red' : '']"
@@ -562,18 +563,14 @@ onShow(() => {
 }
 
 .metric-hero {
-  position: relative;
-  padding: 32rpx 24rpx;
-  border-radius: 32rpx;
-  background: linear-gradient(115deg, #e9f2ff, #f4f8ff);
+  padding: 12rpx 0 0;
 }
 
-.metric-suits {
-  position: absolute;
-  top: 28rpx;
-  right: 26rpx;
-  width: 120rpx;
-  height: 25rpx;
+/* 累计积分与下方指标之间的分隔线（对齐 caveat 的 inset + 发丝线） */
+.hero-divider {
+  height: 1rpx;
+  margin: 16rpx 18rpx;
+  background: #eef1f6;
 }
 
 .hero-label {
@@ -584,7 +581,7 @@ onShow(() => {
 
 .metrics {
   display: flex;
-  margin: 36rpx 0 28rpx;
+  margin: 0 0 20rpx;
 }
 
 .metric {
@@ -593,7 +590,7 @@ onShow(() => {
 }
 
 .metric + .metric {
-  border-left: 2rpx solid #e8edf4;
+  border-left: 1rpx solid #eceff4;
 }
 
 .metric-value {
@@ -607,8 +604,8 @@ onShow(() => {
 }
 
 .hero-score {
-  margin-top: 10rpx;
-  line-height: 94rpx;
+  margin-top: 8rpx;
+  line-height: 84rpx;
 }
 
 .metric-value.primary {
@@ -633,8 +630,8 @@ onShow(() => {
 .summary-caveat {
   display: block;
   margin: 0 18rpx;
-  padding: 22rpx 0 12rpx;
-  border-top: 2rpx solid #eff1f6;
+  padding: 14rpx 0 8rpx;
+  border-top: 1rpx solid #eef1f6;
   text-align: center;
   font-size: 22rpx;
   color: #8a8f99;
@@ -669,6 +666,12 @@ onShow(() => {
   padding: 26rpx 28rpx;
   margin-bottom: 20rpx;
   border-radius: 40rpx;
+}
+
+/* 按下反馈：整行轻微下沉，与 BaseTabBar/Navbar 的 hover-class 语言一致 */
+.game-row.game-row-hover {
+  background: #f7f8fa;
+  box-shadow: 0 2rpx 8rpx rgba(26, 29, 36, 0.03);
 }
 
 .playing-card {

@@ -7,6 +7,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { TABBAR_ITEMS, TABBAR_SLOT_WIDTH, type TabBarKey } from '@/constants/tabbar'
 import { useTabMotion } from './useTabMotion'
 import { useTabBarStore } from '@/stores/tabbar'
+import { useSafeInset } from '@/composables/useSafeInset'
 
 const props = withDefaults(defineProps<{ active: TabBarKey }>(), {})
 
@@ -19,6 +20,13 @@ tabBar.go(props.active)
 const activeKey = computed(() => tabBar.active)
 const icons = useTabMotion(props.active, activeKey)
 const targetIndex = computed(() => tabBar.activeIndex)
+
+// Skyline 下 env(safe-area-inset-bottom) 冷启动不可靠，胶囊会贴到屏幕最底边，
+// 切页后才解析出 inset。改用 useSafeInset 的 JS 同步 safeBottom，首帧即正确。
+// 16 == $tabbar-bottom-gap（16rpx）
+const { safeBottom } = useSafeInset()
+const tabbarBottomPx = computed(() => safeBottom.value + uni.upx2px(16))
+const tabbarStyle = computed(() => ({ bottom: `${tabbarBottomPx.value}px` }))
 
 const sliderIndex = ref(tabBar.prevIndex)
 const jellySeq = ref(0)
@@ -63,7 +71,7 @@ function labelClass(key: TabBarKey): string[] {
 </script>
 
 <template>
-  <view class="base-tabbar">
+  <view class="base-tabbar" :style="tabbarStyle">
     <view class="base-tabbar__capsule">
       <view class="base-tabbar__slider" :style="sliderStyle">
         <view :class="jellyClass" />
@@ -92,7 +100,8 @@ function labelClass(key: TabBarKey): string[] {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: calc(#{$tabbar-bottom-gap} + env(safe-area-inset-bottom));
+  /* 兜底；真实 bottom 由 :style 里的 JS safeBottom + gap 覆盖（Skyline 下 env 不可靠） */
+  bottom: #{$tabbar-bottom-gap};
   display: flex;
   flex-direction: column;
   padding: 0 $space-4;
