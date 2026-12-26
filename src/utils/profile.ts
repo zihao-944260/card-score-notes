@@ -27,10 +27,14 @@ function profileKey(openId: string, field: keyof LocalProfile): string {
 
 export function readLocalProfile(openId: string): LocalProfile {
   if (!openId) return { ...DEFAULT_PROFILE }
-  return {
-    nickName: uni.getStorageSync(profileKey(openId, 'nickName')) || DEFAULT_PROFILE.nickName,
-    avatarUrl: uni.getStorageSync(profileKey(openId, 'avatarUrl')) || DEFAULT_PROFILE.avatarUrl,
+  let nickName = uni.getStorageSync(profileKey(openId, 'nickName'))
+  let avatarUrl = uni.getStorageSync(profileKey(openId, 'avatarUrl'))
+  if (!nickName || !avatarUrl) {
+    nickName = nickName || DEFAULT_PROFILE.nickName
+    avatarUrl = avatarUrl || DEFAULT_PROFILE.avatarUrl
+    saveLocalProfile(openId, { nickName, avatarUrl })
   }
+  return { nickName, avatarUrl }
 }
 
 export function saveLocalProfile(openId: string, profile: LocalProfile): void {

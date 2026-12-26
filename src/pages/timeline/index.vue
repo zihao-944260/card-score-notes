@@ -252,6 +252,7 @@ function closeSheet(): void {
   left: 0;
   z-index: 0;
   background: rgba(20, 25, 36, 0.48);
+  animation: sheet-overlay-mask-in 0.2s ease-out;
 }
 
 .sheet-overlay__viewport {
@@ -279,6 +280,25 @@ function closeSheet(): void {
   background-color: $color-bg-page;
   border-radius: $radius-lg $radius-lg 0 0;
   box-shadow: $shadow-popup;
+  animation: sheet-overlay-rise-in 0.24s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+@keyframes sheet-overlay-mask-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes sheet-overlay-rise-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
 }
 
 /* ── Sheet content ─────────────────────────────────────── */

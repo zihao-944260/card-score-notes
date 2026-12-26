@@ -995,7 +995,7 @@ onShow(() => {
   line-height: 1.5;
 }
 .pot-confirm {
-  padding: 34rpx 32rpx 26rpx;
+  padding: 34rpx 24rpx 26rpx;
 }
 .pot-confirm__title {
   display: block;
@@ -1290,7 +1290,7 @@ onShow(() => {
   max-width: 100%;
   box-sizing: border-box;
   overflow: hidden;
-  padding: 36rpx 32rpx 28rpx;
+  padding: 36rpx 24rpx 28rpx;
 }
 .conversion-prompt__title {
   display: block;

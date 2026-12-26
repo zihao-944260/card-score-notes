@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { useCardStore } from '@/stores/card'
 import { updateMyProfile } from '@/api/card'
+import BasePopup from '@/components/base/BasePopup/index.vue'
 import {
   DEFAULT_PROFILE,
   PROFILE_AVATARS,
@@ -76,8 +77,8 @@ async function saveProfile(): Promise<void> {
 </script>
 
 <template>
-  <view v-if="props.visible" class="edit-overlay" @tap.self="emit('close')">
-    <view class="edit-sheet" @tap.stop>
+  <BasePopup :visible="props.visible" position="bottom" @close="emit('close')">
+    <view class="edit-sheet">
       <view class="sheet-grab" />
       <text class="edit-title">编辑资料</text>
       <image class="edit-avatar" :src="draftAvatar" mode="aspectFill" />
@@ -104,29 +105,15 @@ async function saveProfile(): Promise<void> {
         profileSaving ? '保存中…' : '保存'
       }}</view>
     </view>
-  </view>
+  </BasePopup>
 </template>
 
 <style lang="scss" scoped>
-.edit-overlay {
-  position: fixed;
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  z-index: 200;
-  background: rgba(0, 0, 0, 0.45);
-  display: flex;
-  align-items: flex-end;
-}
 .edit-sheet {
   width: 100%;
-  padding: 24rpx 40rpx calc(40rpx + env(safe-area-inset-bottom));
-  background: #fff;
-  border-radius: 32rpx 32rpx 0 0;
+  padding-bottom: calc(40rpx + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
-  animation: edit-sheet-rise 520ms cubic-bezier(0.22, 0.8, 0.25, 1) both;
 }
 .sheet-grab {
   align-self: center;
@@ -202,12 +189,4 @@ async function saveProfile(): Promise<void> {
   opacity: 0.6;
 }
 
-@keyframes edit-sheet-rise {
-  from {
-    transform: translateY(100%);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
 </style>

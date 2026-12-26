@@ -10,6 +10,7 @@ import { useSafeInset } from '@/composables/useSafeInset'
 import { ensureAuth } from '@/composables/useAuth'
 import { getMyStats } from '@/api/card'
 import { formatScore, formatDateTime } from '@/utils/format'
+import { cardFaceAt } from '@/constants/playingCard'
 import BaseTabBar from '@/components/base/BaseTabBar/index.vue'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 import BaseIcon from '@/components/base/BaseIcon/index.vue'
@@ -151,12 +152,7 @@ onShow(() => {
     <view class="games-section">
       <view class="games-head"
         ><text class="games-title">对局记录</text
-        ><text class="games-hint">{{
-          totalRecords
-            ? `共
-          ${totalRecords} 局`
-            : ''
-        }}</text></view
+        ><text class="games-hint">{{ totalRecords ? `共 ${totalRecords} 局` : '' }}</text></view
       >
       <scroll-view
         class="games-scroll"
@@ -178,10 +174,10 @@ onShow(() => {
             class="game-row card"
             @tap="openDetail(r.roomId)"
           >
-            <view :class="['playing-card', i % 2 ? 'red' : '']"
-              ><text>{{ ['A', 'Q', '7', 'K'][i % 4] }}</text
-              ><text>{{ ['♠', '♦', '♣', '♥'][i % 4] }}</text
-              ><text class="bold">{{ ['♠', '♦', '♣', '♥'][i % 4] }}</text></view
+            <view :class="['playing-card', cardFaceAt(i).red ? 'red' : '']"
+              ><text>{{ cardFaceAt(i).rank }}</text
+              ><text>{{ cardFaceAt(i).suit }}</text
+              ><text class="bold">{{ cardFaceAt(i).suit }}</text></view
             >
             <view class="game-main"
               ><text class="game-name">{{ r.title || r.roomId }}</text

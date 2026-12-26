@@ -9,6 +9,7 @@ import { formatScore } from '@/utils/format'
 import { useNavbarPageStyle } from '@/composables/useNavbarPageStyle'
 import { isDebugEnvironment } from '@/utils/runtimeEnvironment'
 import { shareContent } from '@/constants/share'
+import { cardFaceAt } from '@/constants/playingCard'
 import { useActiveRooms } from '@/pages/home/useActiveRooms'
 import { useJoinModal } from '@/pages/home/useJoinModal'
 import { useRoomEntry } from '@/pages/home/useRoomEntry'
@@ -163,10 +164,10 @@ onShow(async () => {
               @tap="openRoomCard(r)"
             >
               <view class="room-card card">
-                <view class="playing-card" :class="i % 2 ? 'red' : ''"
-                  ><text>{{ i % 2 ? 'Q' : 'A' }}</text
-                  ><text>{{ i % 2 ? '♦' : '♠' }}</text
-                  ><text class="bold">{{ i % 2 ? '♦' : '♠' }}</text></view
+                <view class="playing-card" :class="cardFaceAt(i).red ? 'red' : ''"
+                  ><text>{{ cardFaceAt(i).rank }}</text
+                  ><text>{{ cardFaceAt(i).suit }}</text
+                  ><text class="bold">{{ cardFaceAt(i).suit }}</text></view
                 >
                 <view class="room-main"
                   ><view class="room-title-line"
