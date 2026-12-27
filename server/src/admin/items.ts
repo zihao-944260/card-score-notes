@@ -1,3 +1,4 @@
+import { grantVoiceCards } from '../services/voiceGrant'
 import { Prisma } from '@prisma/client'
 import { Router } from 'express'
 import { getPrisma } from '../db/prisma'
@@ -127,26 +128,15 @@ itemsRouter.post('/:openId/grants', async (req, res) => {
     const member = await db.cardMember.findFirst({ where: { openId }, select: { openId: true } })
     if (member?.openId !== openId) return adminFail(res, 404, 404, '用户不存在')
     const admin = await db.adminUser.findUniqueOrThrow({ where: { id: adminId } })
-    try {
-      await db.$transaction(async (tx) => {
-        await tx.voiceCardGrant.create({
-          data: { requestId, openId, adminId, operator: admin.username, quantity },
-        })
-        // 与小程序首次开卡使用相同的数据库默认值，和扣卡并发时直接累加。
-        await tx.$executeRaw`INSERT INTO VoiceWallet (openId) VALUES (${openId}) ON DUPLICATE KEY UPDATE openId=openId`
-        await tx.voiceWallet.update({
-          where: { openId },
-          data: { remaining: { increment: quantity } },
-        })
-      })
-    } catch (err) {
-      if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')) throw err
-      const prior = await db.voiceCardGrant.findUniqueOrThrow({ where: { requestId } })
-      if (prior.adminId !== adminId || prior.openId !== openId || prior.quantity !== quantity)
-        return adminFail(res, 409, 409, '请求编号已用于其他发放，请核对记录')
-    }
-    const { remaining } = await db.voiceWallet.findUniqueOrThrow({ where: { openId } })
-    adminOk(res, { remaining })
+    const wallet = await grantVoiceCards({
+      requestId,
+      openId,
+      adminId,
+      operator: admin.username,
+      quantity,
+    })
+    if (!wallet) return adminFail(res, 409, 409, '请求编号已用于其他发放，请核对记录')
+    adminOk(res, wallet)
   } catch (err) {
     console.error('[admin:grant]', err)
     adminFail(res, 500, 500, '发放结果未确认，请核对记录或重试')

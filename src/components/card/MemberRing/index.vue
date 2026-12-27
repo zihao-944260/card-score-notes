@@ -96,7 +96,6 @@ function onTap(member: { openId: string; nickName: string }): void {
   flex-direction: row;
   flex-wrap: wrap;
   justify-content: flex-start;
-  padding: 7rpx 18rpx 13rpx;
 }
 
 .member-ring__item {
@@ -105,7 +104,7 @@ function onTap(member: { openId: string; nickName: string }): void {
   align-items: center;
   gap: $space-1;
   // 行距计入成员自身高度，跨行移动 100% 正好是一行。
-  padding: 15rpx 0;
+  padding-top: $space-2-half;
   transition: transform 320ms cubic-bezier(0.22, 0.8, 0.3, 1);
   width: 25%;
   flex: 0 0 25%;
@@ -121,7 +120,7 @@ function onTap(member: { openId: string; nickName: string }): void {
   width: 108rpx;
   height: 108rpx;
   border-radius: 50%;
-  border: 4rpx solid #fff;
+  border: 4rpx solid $color-bg-card;
   background-color: $color-fill;
   box-shadow: 0 4rpx 16rpx rgba(26, 29, 36, 0.12);
   display: flex;
@@ -134,10 +133,10 @@ function onTap(member: { openId: string; nickName: string }): void {
   border: 4rpx solid $color-primary;
 }
 .member-ring__avatar--self {
-  border: 4rpx solid #2b6de8;
+  border: 4rpx solid $color-primary;
 }
 .member-ring__avatar--fake {
-  border: 4rpx solid #e8544b;
+  border: 4rpx solid $color-danger;
 }
 .member-ring__tag {
   position: absolute;
@@ -145,18 +144,18 @@ function onTap(member: { openId: string; nickName: string }): void {
   top: -14rpx;
   z-index: 2;
   transform: translateX(-50%);
-  padding: 2rpx 12rpx;
-  border-radius: 12rpx;
-  background: #2b6de8;
-  color: #fff;
-  font-size: 18rpx;
-  font-weight: 600;
+  padding: 2rpx $space-1-half;
+  border-radius: $radius-badge;
+  background: $color-primary;
+  color: $color-text-inverse;
+  font-size: $font-micro;
+  font-weight: $font-weight-semibold;
   white-space: nowrap;
 }
 .member-ring__tag--fake {
-  padding-left: 20rpx;
-  padding-right: 20rpx;
-  background: #e8544b;
+  padding-left: $space-2-half;
+  padding-right: $space-2-half;
+  background: $color-danger;
 }
 .member-ring__plus {
   position: absolute;
@@ -164,15 +163,15 @@ function onTap(member: { openId: string; nickName: string }): void {
   bottom: -4rpx;
   width: 40rpx;
   height: 40rpx;
-  border: 4rpx solid #fff;
+  border: 4rpx solid $color-bg-card;
   border-radius: 50%;
-  background: #2b6de8;
-  color: #fff;
+  background: $color-primary;
+  color: $color-text-inverse;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 21rpx;
-  font-weight: 700;
+  font-size: $font-xs;
+  font-weight: $font-weight-bold;
   line-height: 1;
 }
 
@@ -202,14 +201,14 @@ function onTap(member: { openId: string; nickName: string }): void {
 }
 
 .member-ring__badge-text {
-  font-size: 18rpx;
-  color: #fff;
+  font-size: $font-micro;
+  color: $color-text-inverse;
   font-weight: $font-weight-bold;
 }
 
 .member-ring__name {
   line-height: 34rpx;
-  font-size: 24rpx;
+  font-size: $font-caption;
   color: $color-text-2;
   @include ellipsis;
   max-width: 120rpx;
@@ -220,16 +219,16 @@ function onTap(member: { openId: string; nickName: string }): void {
   @include score-number;
   line-height: 40rpx;
   white-space: nowrap;
-  font-size: 28rpx;
+  font-size: $font-body;
   font-variant-numeric: tabular-nums;
 }
 .member-ring__net.pos {
-  color: #2bb673;
+  color: $color-agree;
 }
 .member-ring__net.neg {
-  color: #e8544b;
+  color: $color-danger;
 }
 .member-ring__net.zero {
-  color: #8a8f99;
+  color: $color-text-3;
 }
 </style>

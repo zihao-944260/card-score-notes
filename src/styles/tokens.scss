@@ -66,30 +66,41 @@ $page-grad: var(--d-page-grad, linear-gradient(180deg, #e9f1ff, #f4f0ff));
 // 柔阴影
 $shadow-soft: var(--d-shadow-soft, 0 10rpx 30rpx rgba(43, 109, 232, 0.14));
 // 更大圆角（卡片/胶囊）
-$radius-card: 30rpx;
+$radius-card: 32rpx;
 $radius-panel: 20rpx;
 // 超大粗体（mockup hero/指标）
 $font-hero: 52rpx;
 
-// ─── 间距（8 倍数，rpx）──────────────────────────────────
+// ─── 间距（rpx）──────────────────────────────────
+$space-half: 4rpx;
 $space-1: 8rpx;
+$space-1-half: 12rpx;
 $space-2: 16rpx;
+$space-2-half: 20rpx;
 $space-3: 24rpx;
+$space-3-half: 28rpx;
 $space-4: 32rpx;
+$space-5: 40rpx;
 $space-6: 48rpx;
-$card-gap: 40rpx;
 
 // ─── 圆角 ────────────────────────────────────────────────
 $radius-sm: 8rpx;
+$radius-badge: 12rpx;
 $radius-md: 16rpx;
 $radius-lg: 24rpx;
 $radius-round: 999rpx;
 
 // ─── 字号 ────────────────────────────────────────────────
+$font-micro: 18rpx;
+$font-tiny: 20rpx;
 $font-xs: 22rpx;
+$font-caption: 24rpx;
 $font-sm: 26rpx;
+$font-body: 28rpx;
 $font-base: 30rpx;
+$font-action: 32rpx;
 $font-md: 34rpx;
+$font-section: 36rpx;
 $font-lg: 40rpx;
 $font-xl: 48rpx;
 $line-base: 1.5;
@@ -100,6 +111,30 @@ $font-weight-normal: 400;
 $font-weight-medium: 500;
 $font-weight-semibold: 600;
 $font-weight-bold: 700;
+
+// 页面与卡片
+$page-gutter: $space-4;
+$card-gap: $space-3;
+$card-padding: $space-4;
+$card-compact-padding: $space-3;
+$card-row-padding: $space-2-half $card-padding;
+$card-title-size: $font-base;
+$card-title-color: $color-text-1;
+$card-title-weight: $font-weight-bold;
+
+// 底部弹层贴边，居中弹窗两侧各留 10%
+$popup-radius: 40rpx;
+$popup-inset: 10%;
+$dialog-padding: $space-5;
+$popup-padding-x: $space-4;
+$popup-padding-y: $space-3;
+$popup-bottom: calc($popup-padding-y + env(safe-area-inset-bottom));
+$popup-gap: $space-3;
+$popup-submit-height: 96rpx;
+$popup-title-size: $font-md;
+$popup-grip-color: #d9dce2;
+$shadow-dialog: 0 20rpx 60rpx rgba(26, 29, 36, 0.18);
+$grad-brand: linear-gradient(120deg, $color-primary, #4a86f0);
 
 // ─── 尺寸 ────────────────────────────────────────────────
 $avatar-sm: 56rpx;

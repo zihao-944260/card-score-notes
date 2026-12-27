@@ -2,7 +2,7 @@
 /**
  * 战绩（tab）：总局数 / 胜率 / 累计积分 + 局列表
  */
-import { onShow } from '@dcloudio/uni-app'
+import { onHide, onShow } from '@dcloudio/uni-app'
 import { ref, computed } from 'vue'
 import { useTabBarStore } from '@/stores/tabbar'
 import { useThemeVars } from '@/composables/useThemeVars'
@@ -35,6 +35,28 @@ function groupDigits(value: string): string {
   return value.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 }
 const totalNetLabel = computed(() => groupDigits(formatScore(totalNet.value)))
+const rolling = ref(false)
+let firstScore = true
+let visible = false
+
+function setTotalNet(score: number) {
+  totalNet.value = score
+  rolling.value = firstScore && visible
+  if (visible) firstScore = false
+}
+
+// 每列从 0 起滚，末尾一圈按目标数字排列。符号和千分位始终留在原位。
+const scoreColumns = computed(() => {
+  let digitIndex = 0
+  return [...totalNetLabel.value].map((char) => {
+    if (!/[0-9]/.test(char)) return { char, digits: [], delay: 0 }
+    return {
+      char,
+      digits: Array.from({ length: 10 }, (_, step) => (Number(char) + step + 1) % 10),
+      delay: digitIndex++ * 120,
+    }
+  })
+})
 const roundsLabel = computed(() => groupDigits(String(totalRounds.value)))
 
 // 按 ScoreTomorrow 最宽数字 0.73em 和逗号 0.31em 估算，留出斜体边距。
@@ -61,7 +83,7 @@ async function fetchStats(reset: boolean): Promise<void> {
     const summary = localStats(listLanRooms(), localMemberId())
     totalRounds.value = summary.totalRounds
     winRate.value = `${Math.round(summary.winRate * 100)}%`
-    totalNet.value = summary.totalNetCent
+    setTotalNet(summary.totalNetCent)
     rooms.value = summary.rooms
     page.value = 1
     totalRecords.value = summary.total
@@ -77,7 +99,7 @@ async function fetchStats(reset: boolean): Promise<void> {
     if (reset) {
       totalRounds.value = s.totalRounds
       winRate.value = `${Math.round(s.winRate * 100)}%`
-      totalNet.value = s.totalNetCent
+      setTotalNet(s.totalNetCent)
       rooms.value = s.rooms
     } else {
       rooms.value = [...rooms.value, ...s.rooms]
@@ -115,8 +137,13 @@ function gameTimeLabel(iso: string): string {
   return formatDateTime(iso)
 }
 onShow(() => {
+  visible = true
   tabbar.go('stats')
   load()
+})
+onHide(() => {
+  visible = false
+  rolling.value = false
 })
 </script>
 <template>
@@ -125,12 +152,29 @@ onShow(() => {
     <view class="summary-card card">
       <view class="metric-hero">
         <text class="hero-label">累计积分</text>
-        <text
+        <view
           class="metric-value hero-score"
           :class="{ pos: totalNet > 0, neg: totalNet < 0 }"
           :style="{ fontSize: metricSize(totalNetLabel, 600, 78) + 'rpx' }"
-          >{{ totalNetLabel }}</text
         >
+          <!-- 停稳时保留原列，避免动画结束和页面隐藏同时卸载数字节点。 -->
+          <view class="score-roll" :aria-label="totalNetLabel">
+            <block v-for="(column, index) in scoreColumns" :key="index">
+              <view
+                v-if="column.digits.length"
+                class="score-reel"
+                :class="{ 'score-reel--rolling': rolling }"
+                :style="{ animationDelay: column.delay + 'ms' }"
+              >
+                <view class="score-digit">0</view>
+                <view v-for="(digit, step) in column.digits" :key="step" class="score-digit">{{
+                  digit
+                }}</view>
+              </view>
+              <view v-else>{{ column.char }}</view>
+            </block>
+          </view>
+        </view>
       </view>
       <view class="hero-divider" />
       <view class="metrics">
@@ -213,7 +257,7 @@ onShow(() => {
 <style lang="scss" scoped>
 .stats-page {
   min-height: 100vh;
-  padding: $space-4;
+  padding: $page-gutter;
   display: flex;
   flex-direction: column;
 }
@@ -396,9 +440,7 @@ onShow(() => {
 }
 
 .room-cell__title {
-  font-size: $font-base;
-  font-weight: $font-weight-semibold;
-  color: $color-text-1;
+  @include card-title;
   @include ellipsis;
 }
 
@@ -440,9 +482,7 @@ onShow(() => {
 }
 
 .stats-page .card {
-  background: #fff;
-  border-radius: 40rpx;
-  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+  @include card;
 }
 
 .stats-page__hero3d {
@@ -460,7 +500,7 @@ onShow(() => {
 .stats-page__hero {
   background: transparent;
   box-shadow: none;
-  padding: 12rpx 4rpx 24rpx;
+  padding: $space-1-half $space-half $space-3;
   margin-bottom: 0;
 }
 
@@ -480,9 +520,9 @@ onShow(() => {
 }
 
 .stats-page__summary {
-  background: #fff;
-  border-radius: 32rpx;
-  padding: 24rpx 12rpx;
+  background: $color-bg-card;
+  border-radius: $radius-card;
+  padding: $space-3 $space-1-half;
   gap: 0;
   box-shadow: 0 4rpx 16rpx rgba(26, 29, 36, 0.04);
 }
@@ -494,55 +534,55 @@ onShow(() => {
   background: transparent;
   box-shadow: none;
   border-radius: 0;
-  padding: 8rpx;
+  padding: $space-1;
 }
 
 .stats-page__metric + .stats-page__metric {
-  border-left: 1rpx solid #ebedf2;
+  border-left: 1rpx solid $color-border;
 }
 
 .stats-page__metric-value {
   color: $color-text-1;
-  font-size: 36rpx;
+  font-size: $font-section;
 }
 
 .stats-page__metric-label {
   color: $color-text-3;
-  font-weight: 400;
+  font-weight: $font-weight-normal;
 }
 
 .stats-page__list-title {
-  font-size: 36rpx;
-  font-weight: 700;
+  font-size: $font-section;
+  font-weight: $font-weight-bold;
 }
 
 .room-cell {
-  border-radius: 28rpx;
+  border-radius: $radius-card;
   box-shadow: 0 4rpx 16rpx rgba(26, 29, 36, 0.04);
-  margin-bottom: 20rpx;
+  margin-bottom: $space-2-half;
 }
 
 .room-cell--a .room-cell__rank,
 .room-cell--b .room-cell__rank,
 .room-cell--c .room-cell__rank {
-  background: #f2f3f5;
-  color: #52586a;
+  background: $color-fill;
+  color: $color-text-2;
 }
 
 .room-cell__net,
 .room-cell__net--up,
 .room-cell__net--down {
   background: transparent;
-  color: #52586a;
-  font-size: 28rpx;
+  color: $color-text-2;
+  font-size: $font-body;
 }
 
 .room-cell__net--up {
-  color: #2bb673;
+  color: $color-agree;
 }
 
 .room-cell__net--down {
-  color: #e8544b;
+  color: $color-danger;
 }
 
 .stats-scroll {
@@ -552,36 +592,35 @@ onShow(() => {
 }
 
 .stats-content {
-  padding-bottom: 20rpx;
+  padding-bottom: $space-2-half;
 }
 
 .summary-card {
-  padding: 12rpx;
-  border-radius: 40rpx;
-  margin-top: 12rpx;
+  padding: $space-1-half;
+  margin-top: $space-1-half;
   text-align: center;
 }
 
 .metric-hero {
-  padding: 12rpx 0 0;
+  padding: $space-1-half 0 0;
 }
 
 /* 累计积分与下方指标之间的分隔线（对齐 caveat 的 inset + 发丝线） */
 .hero-divider {
   height: 1rpx;
-  margin: 16rpx 18rpx;
+  margin: $space-2 18rpx;
   background: #eef1f6;
 }
 
 .hero-label {
-  font-size: 28rpx;
-  font-weight: 500;
+  font-size: $font-body;
+  font-weight: $font-weight-medium;
   color: #536682;
 }
 
 .metrics {
   display: flex;
-  margin: 0 0 20rpx;
+  margin: 0 0 $space-2-half;
 }
 
 .metric {
@@ -600,77 +639,109 @@ onShow(() => {
   line-height: 54rpx;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  color: #1a1d24;
+  color: $color-text-1;
 }
 
 .hero-score {
-  margin-top: 8rpx;
+  margin-top: $space-1;
   line-height: 84rpx;
 }
 
+.score-roll {
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  overflow: hidden;
+  height: 84rpx;
+}
+
+.score-reel {
+  display: flex;
+  flex-direction: column;
+  height: 84rpx;
+  flex: none;
+  transform: translateY(-1000%);
+}
+
+.score-reel--rolling {
+  animation: roll-score 800ms cubic-bezier(0.18, 0.65, 0.25, 1) both;
+}
+
+.score-digit {
+  flex: none;
+  height: 84rpx;
+  line-height: 84rpx;
+}
+
+@keyframes roll-score {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-1000%);
+  }
+}
+
 .metric-value.primary {
-  color: #2b6de8;
+  color: $color-primary;
 }
 
 .metric-value.pos {
-  color: #2bb673;
+  color: $color-agree;
 }
 
 .metric-value.neg {
-  color: #e8544b;
+  color: $color-danger;
 }
 
 .metric-label {
   display: block;
-  margin-top: 8rpx;
-  font-size: 24rpx;
-  color: #8a8f99;
+  margin-top: $space-1;
+  font-size: $font-caption;
+  color: $color-text-3;
 }
 
 .summary-caveat {
   display: block;
   margin: 0 18rpx;
-  padding: 14rpx 0 8rpx;
+  padding: 14rpx 0 $space-1;
   border-top: 1rpx solid #eef1f6;
   text-align: center;
-  font-size: 22rpx;
-  color: #8a8f99;
+  font-size: $font-xs;
+  color: $color-text-3;
 }
 
 .games-section {
-  margin-top: 36rpx;
+  margin-top: $card-gap;
 }
 
 .games-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  padding: 12rpx 8rpx 24rpx;
+  padding: $space-1-half $space-1 $space-3;
 }
 
 .games-title {
-  font-size: 36rpx;
-  font-weight: 700;
-  color: #1a1d24;
+  @include section-title;
 }
 
 .games-hint {
-  font-size: 22rpx;
-  color: #8a8f99;
+  font-size: $font-xs;
+  color: $color-text-3;
 }
 
 .game-row {
   display: flex;
   align-items: center;
-  gap: 20rpx;
-  padding: 26rpx 28rpx;
-  margin-bottom: 20rpx;
-  border-radius: 40rpx;
+  gap: $space-2-half;
+  padding: $card-compact-padding;
+  margin-bottom: $card-gap;
 }
 
 /* 按下反馈：整行轻微下沉，与 BaseTabBar/Navbar 的 hover-class 语言一致 */
 .game-row.game-row-hover {
-  background: #f7f8fa;
+  background: $color-fill-light;
   box-shadow: 0 2rpx 8rpx rgba(26, 29, 36, 0.03);
 }
 
@@ -679,24 +750,24 @@ onShow(() => {
   flex: none;
   width: 80rpx;
   height: 80rpx;
-  border: 2rpx solid #1a1d24;
-  border-radius: 12rpx;
-  color: #1a1d24;
-  background: #fff;
-  padding: 6rpx 8rpx;
+  border: 2rpx solid $color-text-1;
+  border-radius: $radius-badge;
+  color: $color-text-1;
+  background: $color-bg-card;
+  padding: 6rpx $space-1;
   font-family: Georgia, serif;
   box-shadow: 0 4rpx 10rpx rgba(26, 29, 36, 0.1);
 }
 
 .playing-card.red {
-  color: #e8544b;
-  border-color: #e8544b;
+  color: $color-danger;
+  border-color: $color-danger;
 }
 
 .playing-card text:first-child {
   display: block;
-  font-size: 18rpx;
-  font-weight: 700;
+  font-size: $font-micro;
+  font-weight: $font-weight-bold;
   line-height: 1;
 }
 
@@ -710,7 +781,7 @@ onShow(() => {
   position: absolute;
   right: 6rpx;
   bottom: 3rpx;
-  font-size: 24rpx;
+  font-size: $font-caption;
 }
 
 .game-main {
@@ -719,9 +790,8 @@ onShow(() => {
 }
 
 .game-name {
+  @include card-title;
   display: block;
-  font-size: 30rpx;
-  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -730,8 +800,8 @@ onShow(() => {
 .game-meta {
   display: block;
   margin-top: 10rpx;
-  font-size: 22rpx;
-  color: #8a8f99;
+  font-size: $font-xs;
+  color: $color-text-3;
 }
 
 .game-side {
@@ -742,51 +812,51 @@ onShow(() => {
 .game-net {
   @include score-number;
   display: block;
-  font-size: 36rpx;
+  font-size: $font-section;
   font-variant-numeric: tabular-nums;
 }
 
 .game-net.pos {
-  color: #2bb673;
+  color: $color-agree;
 }
 
 .game-net.neg {
-  color: #e8544b;
+  color: $color-danger;
 }
 
 .game-net.zero {
-  color: #8a8f99;
+  color: $color-text-3;
 }
 
 .result-badge {
   display: inline-block;
   margin-top: 6rpx;
-  padding: 2rpx 16rpx;
-  border-radius: 12rpx;
-  font-size: 22rpx;
-  font-weight: 600;
+  padding: 2rpx $space-2;
+  border-radius: $radius-badge;
+  font-size: $font-xs;
+  font-weight: $font-weight-semibold;
 }
 
 .result-badge.win {
-  background: #e9f7f0;
-  color: #2bb673;
+  background: $color-agree-light;
+  color: $color-agree;
 }
 
 .result-badge.lose {
-  background: #fdeceb;
-  color: #e8544b;
+  background: $color-danger-light;
+  color: $color-danger;
 }
 
 .result-badge.draw {
-  background: #f2f3f5;
-  color: #52586a;
+  background: $color-fill;
+  color: $color-text-2;
 }
 
 .stats-empty {
-  padding: 40rpx;
+  padding: $space-5;
   text-align: center;
-  color: #8a8f99;
-  font-size: 24rpx;
+  color: $color-text-3;
+  font-size: $font-caption;
 }
 
 .stats-tabbar-space {
@@ -796,8 +866,8 @@ onShow(() => {
 .stats-page {
   height: 100vh;
   min-height: 100vh;
-  padding-left: 32rpx;
-  padding-right: 32rpx;
+  padding-left: $page-gutter;
+  padding-right: $page-gutter;
   padding-bottom: 0;
   box-sizing: border-box;
   overflow: hidden;
@@ -825,7 +895,7 @@ onShow(() => {
 }
 
 .games-list {
-  padding-bottom: 12rpx;
+  padding-bottom: $space-1-half;
 }
 
 .stats-tabbar-space {
@@ -836,12 +906,12 @@ onShow(() => {
 .game-row .playing-card {
   width: 56rpx;
   height: 82rpx;
-  border-radius: 10rpx;
+  border-radius: $radius-badge;
   padding: 5rpx 6rpx;
 }
 
 .game-row .playing-card text:first-child {
-  font-size: 18rpx;
+  font-size: $font-micro;
 }
 
 .game-row .playing-card text:nth-child(2) {
@@ -851,13 +921,13 @@ onShow(() => {
 .game-row .playing-card .bold {
   right: 5rpx;
   bottom: 3rpx;
-  font-size: 22rpx;
+  font-size: $font-xs;
 }
 
 .stats-page-hint {
-  padding: 16rpx;
+  padding: $space-2;
   text-align: center;
-  font-size: 22rpx;
-  color: #8a8f99;
+  font-size: $font-xs;
+  color: $color-text-3;
 }
 </style>

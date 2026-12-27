@@ -49,6 +49,13 @@ const columns = computed<TableColumn<AdminUserRow>[]>(() => [
   { prop: 'openId', label: 'openId', slot: 'openId', minWidth: 270 },
   { prop: 'roomCount', label: '参与房间', width: 100, align: 'right', sortable: 'custom' },
   { prop: 'ownedRoomCount', label: '房主房间', width: 100, align: 'right' },
+  {
+    prop: 'rewardedAdCount',
+    label: '激励广告完播次数',
+    width: 160,
+    align: 'right',
+    sortable: 'custom',
+  },
   { prop: 'firstSeenAt', label: '首次出现', width: 160, sortable: 'custom' },
   { prop: 'lastSeenAt', label: '最近活跃', width: 160, sortable: 'custom' },
   { prop: 'suspicious', label: '标记', width: 110, slot: 'flag' },
@@ -91,7 +98,7 @@ function onSearch(payload: Record<string, unknown>) {
   <PageContainer
     title="用户"
     description="按进房记录聚合出的用户列表"
-    note="库里没有独立注册表，用户身份在进房时才落库：这里的「用户数」= 至少进过一次房间的人，「首次出现」不等于注册时间。「疑似测试号」仅按 openId 格式启发式判断，不能作为删除依据。"
+    note="库里没有独立注册表，用户身份在进房时才落库：这里的「用户数」= 至少进过一次房间的人，「首次出现」不等于注册时间。「疑似测试号」仅按 openId 格式启发式判断，不能作为删除依据。激励广告仅统计完整观看并成功领卡的次数。"
   >
     <SearchForm :fields="fields" :model-value="filters" @search="onSearch" @reset="onSearch" />
     <AdminTable

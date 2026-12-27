@@ -125,7 +125,7 @@ function closeSheet(): void {
 
 .timeline-list {
   position: relative;
-  padding: $space-4;
+  padding: $page-gutter;
   padding-bottom: calc($space-4 + env(safe-area-inset-bottom));
 }
 
@@ -151,8 +151,8 @@ function closeSheet(): void {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  padding-right: 20rpx;
-  padding-top: 28rpx;
+  padding-right: $space-2-half;
+  padding-top: $space-3-half;
 }
 
 .timeline-item__version {
@@ -165,7 +165,7 @@ function closeSheet(): void {
 .timeline-item__date {
   font-size: $font-xs;
   color: $color-text-3;
-  margin-top: 4rpx;
+  margin-top: $space-half;
   line-height: 1.3;
 }
 
@@ -183,18 +183,16 @@ function closeSheet(): void {
   flex-shrink: 0;
   border-radius: 50%;
   background: $color-primary;
-  margin-top: 28rpx;
+  margin-top: $space-3-half;
 }
 
 .timeline-item__body {
+  @include card;
   flex: 1;
-  background: $color-bg-card;
-  border-radius: 20rpx;
-  padding: 28rpx 24rpx;
-  box-shadow: 0 4rpx 16rpx rgba(26, 29, 36, 0.04);
+  padding: $card-compact-padding;
   display: flex;
   flex-direction: column;
-  margin-bottom: $space-3;
+  margin-bottom: $card-gap;
 }
 
 .timeline-item:last-child .timeline-item__body {
@@ -202,24 +200,21 @@ function closeSheet(): void {
 }
 
 .timeline-item__title {
-  font-size: $font-base;
-  font-weight: $font-weight-semibold;
-  color: $color-text-1;
-  line-height: 1.3;
+  @include card-title;
 }
 
 .timeline-item__desc {
   font-size: $font-sm;
   color: $color-text-2;
-  margin-top: 8rpx;
+  margin-top: $space-1;
   line-height: 1.5;
 }
 
 .timeline-item__more {
   display: flex;
   align-items: center;
-  gap: 4rpx;
-  margin-top: 16rpx;
+  gap: $space-half;
+  margin-top: $space-2;
 }
 
 .timeline-item__more-label {
@@ -251,7 +246,7 @@ function closeSheet(): void {
   bottom: 0;
   left: 0;
   z-index: 0;
-  background: rgba(20, 25, 36, 0.48);
+  background: $color-mask;
   animation: sheet-overlay-mask-in 0.2s ease-out;
 }
 
@@ -273,13 +268,9 @@ function closeSheet(): void {
 }
 
 .sheet-overlay__scroll {
+  @include popup-sheet($color-bg-page, 0);
   width: 100%;
   height: 100%;
-  box-sizing: border-box;
-  padding: $space-4;
-  background-color: $color-bg-page;
-  border-radius: $radius-lg $radius-lg 0 0;
-  box-shadow: $shadow-popup;
   animation: sheet-overlay-rise-in 0.24s cubic-bezier(0.22, 0.8, 0.3, 1);
 }
 
@@ -308,7 +299,7 @@ function closeSheet(): void {
   flex-direction: column;
   width: 100%;
   min-height: 100%;
-  padding-bottom: calc(env(safe-area-inset-bottom) + $space-2);
+  padding-bottom: $popup-bottom;
   box-sizing: border-box;
 }
 
@@ -318,7 +309,6 @@ function closeSheet(): void {
   align-items: center;
   justify-content: center;
   width: 100%;
-  padding-top: 18rpx;
 }
 
 .sheet__grabber {
@@ -328,23 +318,18 @@ function closeSheet(): void {
 }
 
 .sheet__grabber-pill {
-  width: 80rpx;
-  height: 8rpx;
-  border-radius: 999rpx;
-  background: $color-text-3;
+  @include popup-grip;
 }
 
 .sheet__head {
   display: flex;
   flex-direction: column;
   gap: 6rpx;
-  padding: 20rpx 0 24rpx;
+  padding: $popup-gap 0;
 }
 
 .sheet__title {
-  font-size: $font-md;
-  font-weight: $font-weight-bold;
-  color: $color-text-1;
+  @include popup-title;
 }
 
 .sheet__date {
@@ -359,11 +344,9 @@ function closeSheet(): void {
 }
 
 .sheet__item {
-  background: $color-bg-card;
-  border-radius: 20rpx;
-  padding: 24rpx;
-  box-shadow: 0 4rpx 16rpx rgba(26, 29, 36, 0.04);
-  margin-bottom: $space-2;
+  @include card;
+  padding: $card-compact-padding;
+  margin-bottom: $card-gap;
 }
 
 .sheet__item:last-child {
@@ -371,11 +354,9 @@ function closeSheet(): void {
 }
 
 .sheet__item-title {
+  @include card-title;
   display: block;
-  font-size: $font-sm;
-  font-weight: $font-weight-semibold;
-  color: $color-text-1;
-  margin-bottom: 8rpx;
+  margin-bottom: $space-1;
 }
 
 .sheet__item-desc {

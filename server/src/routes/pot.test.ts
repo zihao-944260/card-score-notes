@@ -104,6 +104,32 @@ describe.skipIf(!enabled)('房间账本与真实数据库事务', () => {
     return getPrisma().cardPotHand.findFirstOrThrow({ where: { roomId, status: 'open' } })
   }
 
+  it('激励视频每个凭证只发一张，拒绝跨账号领取', async () => {
+    const openId = 'reward-' + randomUUID()
+    const db = getPrisma()
+    async function post(path: string, ticket?: string, actor = openId) {
+      const res = await fetch(base + '/voice-cards/' + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + signJwt(actor) },
+        body: JSON.stringify({ ticket, quantity: 100 }),
+      })
+      return res.json() as Promise<{ code: number; data: { ticket: string; remaining: number } }>
+    }
+    try {
+      const { ticket } = (await post('video')).data
+      expect((await post('reward', ticket, peer)).code).toBe(6010)
+      expect((await post('reward', ticket + 'x')).code).toBe(6010)
+      const results = await Promise.all([post('reward', ticket), post('reward', ticket)])
+      expect(results.map((r) => r.data.remaining)).toEqual([4, 4])
+      const next = (await post('video')).data.ticket
+      expect((await post('reward', next)).data.remaining).toBe(5)
+      expect(await db.voiceCardGrant.count({ where: { openId } })).toBe(2)
+    } finally {
+      await db.voiceCardGrant.deleteMany({ where: { openId } })
+      await db.voiceWallet.deleteMany({ where: { openId } })
+    }
+  })
+
   it('播报卡按账号和房间扣减，防止重复和跨房超扣', async () => {
     const balance = async (actor = owner) => {
       const res = await fetch(base + '/voice-cards', {

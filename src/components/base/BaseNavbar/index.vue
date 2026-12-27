@@ -80,7 +80,7 @@ function onBack(): void {
   top: 0;
   width: 120rpx;
   height: 100%;
-  font-size: 40rpx;
+  font-size: $font-lg;
   line-height: 1;
   display: flex;
   align-items: center;
@@ -94,7 +94,7 @@ function onBack(): void {
 
 .base-navbar__title {
   max-width: 70%;
-  font-size: 34rpx;
+  font-size: $font-md;
   font-weight: $font-weight-semibold;
   line-height: 1.2;
   color: $color-text-1;

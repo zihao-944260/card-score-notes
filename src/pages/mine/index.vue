@@ -275,19 +275,17 @@ onShow(async () => {
 }
 
 .mine-page .card {
-  background: #fff;
-  border-radius: 40rpx;
-  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+  @include card;
 }
 
 .mine-page__profile {
-  background: linear-gradient(120deg, #2b6de8, #4a86f0);
-  border-radius: 32rpx;
+  background: $grad-brand;
+  border-radius: $radius-card;
   box-shadow: 0 12rpx 32rpx rgba(43, 109, 232, 0.2);
 }
 
 .mine-page__settings {
-  border-radius: 28rpx;
+  border-radius: $radius-card;
   box-shadow: 0 4rpx 16rpx rgba(26, 29, 36, 0.04);
 }
 
@@ -298,18 +296,18 @@ onShow(async () => {
 }
 
 .mine-content {
-  padding: 0 32rpx 24rpx;
+  padding: 0 $page-gutter $space-3;
 }
 
 .profile-card {
   display: flex;
   align-items: center;
-  gap: 32rpx;
-  padding: 40rpx 36rpx;
-  margin: 16rpx 0 24rpx;
-  border-radius: 40rpx;
-  background: linear-gradient(120deg, #2b6de8, #4a86f0);
-  color: #fff;
+  gap: $space-4;
+  padding: $card-padding;
+  margin: $space-2 0 $card-gap;
+  border-radius: $radius-card;
+  background: $grad-brand;
+  color: $color-text-inverse;
   box-shadow: 0 16rpx 44rpx rgba(43, 109, 232, 0.22);
 }
 
@@ -319,7 +317,7 @@ onShow(async () => {
   height: 132rpx;
   border: 6rpx solid rgba(255, 255, 255, 0.5);
   border-radius: 50%;
-  background: #fff;
+  background: $color-bg-card;
 }
 
 .profile-info {
@@ -329,8 +327,8 @@ onShow(async () => {
 
 .profile-name {
   display: block;
-  font-size: 40rpx;
-  font-weight: 700;
+  font-size: $font-lg;
+  font-weight: $font-weight-bold;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -338,25 +336,24 @@ onShow(async () => {
 
 .profile-sub {
   display: block;
-  margin-top: 8rpx;
-  font-size: 22rpx;
+  margin-top: $space-1;
+  font-size: $font-xs;
   opacity: 0.88;
 }
 
 .profile-edit {
   flex: none;
-  padding: 12rpx 18rpx;
-  border-radius: 16rpx;
+  padding: $space-1-half 18rpx;
+  border-radius: $radius-md;
   background: rgba(255, 255, 255, 0.2);
-  font-size: 22rpx;
+  font-size: $font-xs;
 }
 
 .stat-strip {
   display: flex;
-  padding: 24rpx 12rpx;
-  margin-bottom: 24rpx;
+  padding: $space-3 $space-1-half;
+  margin-bottom: $card-gap;
   border: 1rpx solid #f4f2f2;
-  border-radius: 32rpx;
 }
 
 .stat-item {
@@ -368,40 +365,40 @@ onShow(async () => {
 }
 
 .stat-item + .stat-item {
-  border-left: 1rpx solid #ebedf2;
+  border-left: 1rpx solid $color-border;
 }
 
 .stat-value {
   @include score-display;
-  font-size: 48rpx;
+  font-size: $font-xl;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
-  color: #1a1d24;
+  color: $color-text-1;
 }
 
 .stat-value.pos {
-  color: #2bb673;
+  color: $color-agree;
 }
 
 .stat-value.neg {
-  color: #e8544b;
+  color: $color-danger;
 }
 
 .stat-label {
-  font-size: 22rpx;
-  color: #8a8f99;
+  font-size: $font-xs;
+  color: $color-text-3;
 }
 
 .settings-list {
-  padding: 0 28rpx;
+  padding: 0 $card-padding;
 }
 
 .settings-row {
   display: flex;
   align-items: center;
-  gap: 20rpx;
+  gap: $space-2-half;
   min-height: 104rpx;
-  border-bottom: 1rpx solid #ebedf2;
+  border-bottom: 1rpx solid $color-border;
 }
 
 .settings-row:last-child {
@@ -412,122 +409,42 @@ onShow(async () => {
   width: 64rpx;
   height: 64rpx;
   flex: none;
-  border-radius: 18rpx;
+  border-radius: $radius-md;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 30rpx;
+  font-size: $font-base;
 }
 
 .settings-icon.blue {
-  background: #eaf1fe;
-  color: #2b6de8;
+  background: $color-primary-light;
+  color: $color-primary;
 }
 
 .settings-icon.gray {
-  background: #f2f3f5;
-  color: #52586a;
+  background: $color-fill;
+  color: $color-text-2;
 }
 
 .settings-icon.green {
-  background: #e9f7f0;
-  color: #2bb673;
+  background: $color-agree-light;
+  color: $color-agree;
 }
 
 .settings-label {
   flex: 1;
-  font-size: 28rpx;
-  color: #1a1d24;
+  font-size: $font-body;
+  color: $color-text-1;
 }
 
 .settings-value {
-  font-size: 22rpx;
-  color: #8a8f99;
+  font-size: $font-xs;
+  color: $color-text-3;
   white-space: nowrap;
 }
 
 .mine-tabbar-space {
   height: 160rpx;
-}
-
-.edit-overlay {
-  position: fixed;
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  z-index: 200;
-  background: rgba(0, 0, 0, 0.45);
-  display: flex;
-  align-items: flex-end;
-}
-
-.edit-sheet {
-  width: 100%;
-  padding: 24rpx 40rpx calc(40rpx + env(safe-area-inset-bottom));
-  background: #fff;
-  border-radius: 32rpx 32rpx 0 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.sheet-grab {
-  align-self: center;
-  width: 72rpx;
-  height: 8rpx;
-  border-radius: 8rpx;
-  background: #d9dce2;
-  margin-bottom: 26rpx;
-}
-
-.edit-title {
-  font-size: 34rpx;
-  font-weight: 700;
-  text-align: center;
-}
-
-.edit-avatar {
-  align-self: center;
-  margin-top: 24rpx;
-  width: 152rpx;
-  height: 152rpx;
-  border-radius: 50%;
-  border: 6rpx solid #eaf1fe;
-}
-
-.edit-hint {
-  margin: 14rpx 0 28rpx;
-  text-align: center;
-  color: #2b6de8;
-  font-size: 24rpx;
-}
-
-.edit-label {
-  font-size: 24rpx;
-  color: #8a8f99;
-  margin-bottom: 10rpx;
-}
-
-.edit-input {
-  height: 92rpx;
-  padding: 0 28rpx;
-  border: 2rpx solid #ebedf2;
-  border-radius: 24rpx;
-  font-size: 30rpx;
-}
-
-.edit-save {
-  height: 100rpx;
-  margin-top: 32rpx;
-  border-radius: 999rpx;
-  background: #2b6de8;
-  color: #fff;
-  font-size: 32rpx;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 16rpx 40rpx rgba(43, 109, 232, 0.26);
 }
 
 .mine-page {
@@ -559,36 +476,11 @@ onShow(async () => {
 }
 
 .settings-list {
-  margin-bottom: 24rpx;
+  margin-bottom: $card-gap;
 }
 
 .mine-tabbar-space {
   height: 320rpx;
   flex: none;
-}
-
-.avatar-choices {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 16rpx 20rpx;
-  margin: 8rpx 0 28rpx;
-}
-
-.avatar-choice {
-  flex: 0 0 76rpx;
-  width: 76rpx;
-  height: 76rpx;
-  border: 4rpx solid transparent;
-  border-radius: 50%;
-}
-
-.avatar-choice.selected {
-  border-color: #2b6de8;
-  box-shadow: 0 0 0 4rpx #eaf1fe;
-}
-
-.edit-save.disabled {
-  opacity: 0.6;
 }
 </style>

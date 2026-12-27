@@ -1,9 +1,9 @@
 // 打牌记账 · SCSS mixins（Skyline 兼容：一个节点一个类名 + 平铺 class）
 
-// 卡片：圆角 24 + 阴影 + 白底
+// 卡片：阴影 + 白底
 @mixin card {
   background-color: $color-bg-card;
-  border-radius: $radius-lg;
+  border-radius: $radius-card;
   box-shadow: $shadow-card;
 }
 
@@ -48,7 +48,7 @@
   box-shadow: $shadow-soft;
 }
 
-// 大圆角白卡（比默认 @card 更圆 + 柔阴影）
+// 内嵌面板
 @mixin panel {
   background-color: $color-bg-card;
   border-radius: $radius-panel;
@@ -117,4 +117,69 @@
 @mixin score-display {
   font-family: 'ScoreTomorrow', sans-serif;
   font-weight: 700;
+}
+
+@mixin card-title($color: $card-title-color) {
+  color: $color;
+  font-size: $card-title-size;
+  font-weight: $card-title-weight;
+  line-height: $line-tight;
+}
+
+@mixin section-title {
+  color: $color-text-1;
+  font-size: $font-section;
+  font-weight: $font-weight-bold;
+}
+
+@mixin popup-title {
+  color: $color-text-1;
+  font-size: $popup-title-size;
+  font-weight: $font-weight-bold;
+  line-height: $line-tight;
+}
+
+// 全高滚动弹层在内容末尾单独留出安全区。
+@mixin popup-sheet($background: $color-bg-sheet, $bottom: $popup-bottom) {
+  box-sizing: border-box;
+  padding: $popup-padding-y $popup-padding-x $bottom;
+  border-radius: $popup-radius $popup-radius 0 0;
+  background-color: $background;
+  box-shadow: $shadow-popup;
+}
+
+@mixin popup-grip {
+  align-self: center;
+  width: 72rpx;
+  height: 8rpx;
+  border-radius: $radius-round;
+  background: $popup-grip-color;
+}
+
+@mixin popup-action {
+  box-sizing: border-box;
+  height: $min-tap-height;
+  border-radius: $radius-round;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: $font-body;
+  font-weight: $font-weight-semibold;
+  white-space: nowrap;
+}
+
+@mixin popup-submit {
+  @include popup-action;
+  height: $popup-submit-height;
+  font-size: $font-action;
+  font-weight: $font-weight-bold;
+  color: $color-text-inverse;
+  background: $color-primary;
+  box-shadow: $shadow-soft;
+}
+
+@mixin popup-submit-disabled {
+  color: $color-text-3;
+  background: $color-fill-deep;
+  box-shadow: none;
 }

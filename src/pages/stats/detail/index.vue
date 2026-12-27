@@ -164,6 +164,7 @@ onLoad(async (query) => {
 
           <view class="detail-card card">
             <view class="detail-card-head"><text>各家累计净额</text></view>
+            <view class="detail-card-divider" />
             <view v-for="b in orderedBalances" :key="b.openId" class="balance-row">
               <view
                 :class="[
@@ -200,14 +201,20 @@ onLoad(async (query) => {
           <view class="detail-card detail-card--claims card">
             <view class="detail-card-head"
               ><text>流水明细</text
-              ><text>{{ claims.length }} / {{ settlement.claimCount }} 笔 · 含时间</text></view
+              ><text class="detail-card-meta"
+                >{{ claims.length }} / {{ settlement.claimCount }} 笔 · 含时间</text
+              ></view
             >
-            <ClaimFilterSelect
-              :filter="claimFilter"
-              :members="members"
-              :my-open-id="card.authOpenId"
-              @change="onClaimFilterChange"
-            />
+            <view class="detail-card-divider" />
+            <view class="detail-card-filter">
+              <ClaimFilterSelect
+                flush
+                :filter="claimFilter"
+                :members="members"
+                :my-open-id="card.authOpenId"
+                @change="onClaimFilterChange"
+              />
+            </view>
             <view v-if="claims.length === 0" class="detail-empty-inline">暂无流水明细</view>
             <view
               v-for="c in claims"
@@ -301,9 +308,11 @@ onLoad(async (query) => {
 </template>
 
 <style lang="scss" scoped>
+@import '@/styles/detail-card.scss';
+
 .detail-page {
   min-height: 100vh;
-  padding: $space-4;
+  padding: $page-gutter;
   background-color: $color-bg-page;
   display: flex;
   flex-direction: column;
@@ -404,28 +413,26 @@ onLoad(async (query) => {
   background: $color-bg-page;
 }
 .round-card {
-  border-radius: 32rpx;
+  border-radius: $radius-card;
   box-shadow: 0 4rpx 16rpx rgba(26, 29, 36, 0.04);
-  margin-bottom: 20rpx;
+  margin-bottom: $card-gap;
 }
 .round-card__section {
-  padding: 16rpx;
-  background: #f7f8fa;
-  border-radius: 20rpx;
+  padding: $space-2;
+  background: $color-fill-light;
+  border-radius: $radius-panel;
 }
 .detail-page {
   height: 100vh;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  padding: 0 32rpx;
+  padding: 0 $page-gutter;
   overflow: hidden;
-  background: #f5f6f8;
+  background: $color-bg-page;
 }
 .detail-page .card {
-  background: #fff;
-  border-radius: 40rpx;
-  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+  @include card;
 }
 .detail-scroll {
   flex: 1;
@@ -433,22 +440,22 @@ onLoad(async (query) => {
   min-height: 0;
 }
 .detail-content {
-  padding: 12rpx 0 20rpx;
+  padding: $space-1-half 0 $space-2-half;
 }
 .detail-empty {
-  padding: 38rpx;
+  padding: $card-padding;
   text-align: center;
-  color: #8a8f99;
-  font-size: 24rpx;
+  color: $color-text-3;
+  font-size: $font-caption;
 }
 .result-card {
   display: flex;
   align-items: center;
-  gap: 24rpx;
-  padding: 28rpx 30rpx;
+  gap: $space-3;
+  padding: $card-padding;
   border: 2rpx solid #cdeeda;
-  border-radius: 36rpx;
-  background: linear-gradient(120deg, #e9f7f0, #f3fbf7);
+  border-radius: $radius-card;
+  background: linear-gradient(120deg, $color-agree-light, #f3fbf7);
 }
 .result-card.loss {
   border-color: #f5d5d2;
@@ -456,7 +463,7 @@ onLoad(async (query) => {
 }
 .result-card.draw {
   border-color: #e5e7eb;
-  background: linear-gradient(120deg, #f2f3f5, #fafafa);
+  background: linear-gradient(120deg, $color-fill, #fafafa);
 }
 .result-score {
   @include score-display;
@@ -465,84 +472,52 @@ onLoad(async (query) => {
   line-height: 1;
 }
 .result-score.pos {
-  color: #2bb673;
+  color: $color-agree;
 }
 .result-score.neg {
-  color: #e8544b;
+  color: $color-danger;
 }
 .result-score.zero {
-  color: #8a8f99;
+  color: $color-text-3;
 }
 .result-copy {
   flex: 1;
   min-width: 0;
 }
 .result-title {
+  @include card-title($color-agree);
   display: flex;
   align-items: center;
-  gap: 8rpx;
-  font-size: 32rpx;
-  font-weight: 700;
-  color: #2bb673;
+  gap: $space-1;
 }
 .result-card.loss .result-title {
-  color: #e8544b;
+  color: $color-danger;
 }
 .result-card.draw .result-title {
-  color: #52586a;
+  color: $color-text-2;
 }
 .result-meta {
   display: block;
-  margin-top: 12rpx;
-  font-size: 22rpx;
-  color: #52586a;
+  margin-top: $space-1-half;
+  font-size: $font-xs;
+  color: $color-text-2;
 }
 .winner-icon {
   width: 92rpx;
   height: 92rpx;
   border-radius: 50%;
-  background: #2bb673;
-  color: #fff;
+  background: $color-agree;
+  color: $color-text-inverse;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 44rpx;
 }
 .result-card.loss .winner-icon {
-  background: #e8544b;
+  background: $color-danger;
 }
 .result-card.draw .winner-icon {
-  background: #8a8f99;
-}
-.detail-card {
-  margin-top: 24rpx;
-  padding: 12rpx 0;
-  border-radius: 32rpx;
-  overflow: hidden;
-}
-.detail-card--claims {
-  position: relative;
-  z-index: 100000;
-  overflow: visible;
-}
-.detail-card-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 18rpx 32rpx 8rpx;
-  font-size: 30rpx;
-  font-weight: 700;
-}
-.detail-card-head text:last-child {
-  font-size: 22rpx;
-  font-weight: 400;
-  color: #8a8f99;
-}
-.balance-row {
-  display: flex;
-  align-items: center;
-  gap: 18rpx;
-  padding: 18rpx 32rpx;
+  background: $color-text-3;
 }
 .balance-avatar-wrap {
   position: relative;
@@ -561,7 +536,7 @@ onLoad(async (query) => {
 }
 .balance-avatar-wrap--self .balance-avatar {
   box-sizing: border-box;
-  border: 4rpx solid #2b6de8;
+  border: 4rpx solid $color-primary;
 }
 .balance-me-tag {
   position: absolute;
@@ -569,12 +544,12 @@ onLoad(async (query) => {
   top: -14rpx;
   z-index: 2;
   transform: translateX(-50%);
-  padding: 2rpx 12rpx;
-  border-radius: 12rpx;
-  background: #2b6de8;
-  color: #fff;
-  font-size: 18rpx;
-  font-weight: 600;
+  padding: 2rpx $space-1-half;
+  border-radius: $radius-badge;
+  background: $color-primary;
+  color: $color-text-inverse;
+  font-size: $font-micro;
+  font-weight: $font-weight-semibold;
   white-space: nowrap;
 }
 .balance-avatar.fallback,
@@ -582,46 +557,37 @@ onLoad(async (query) => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #eaf1fe;
-  color: #2b6de8;
-  font-size: 22rpx;
+  background: $color-primary-light;
+  color: $color-primary;
+  font-size: $font-xs;
 }
 .balance-name {
   flex: 1;
   min-width: 0;
-  font-size: 28rpx;
+  font-size: $font-body;
 }
 .balance-net {
   @include score-number;
-  font-size: 32rpx;
+  font-size: $font-action;
   font-variant-numeric: tabular-nums;
 }
 .balance-net.pos {
-  color: #2bb673;
+  color: $color-agree;
 }
 .balance-net.neg {
-  color: #e8544b;
+  color: $color-danger;
 }
 .balance-net.zero {
-  color: #8a8f99;
+  color: $color-text-3;
 }
 .balance-avatar-wrap--fake .balance-avatar {
   box-sizing: border-box;
-  border: 4rpx solid #e8544b;
+  border: 4rpx solid $color-danger;
 }
 .balance-me-tag--fake {
-  padding-left: 20rpx;
-  padding-right: 20rpx;
-  background: #e8544b;
-}
-.history-claim {
-  display: flex;
-  position: relative;
-  z-index: 0;
-  align-items: center;
-  gap: 18rpx;
-  padding: 20rpx 28rpx;
-  border-top: 1rpx solid #ebedf2;
+  padding-left: $space-2-half;
+  padding-right: $space-2-half;
+  background: $color-danger;
 }
 .history-claim--withdrawn {
   opacity: 0.5;
@@ -637,10 +603,10 @@ onLoad(async (query) => {
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: #e9f7f0;
+  background: $color-agree-light;
   color: #20875b;
-  font-size: 22rpx;
-  font-weight: 700;
+  font-size: $font-xs;
+  font-weight: $font-weight-bold;
 }
 .detail-claim-avatar-wrap {
   position: relative;
@@ -650,11 +616,11 @@ onLoad(async (query) => {
 }
 .detail-claim-avatar-wrap--self image {
   box-sizing: border-box;
-  border: 4rpx solid #2b6de8;
+  border: 4rpx solid $color-primary;
 }
 .detail-claim-avatar-wrap--fake image {
   box-sizing: border-box;
-  border: 4rpx solid #e8544b;
+  border: 4rpx solid $color-danger;
 }
 .detail-claim-me-tag {
   position: absolute;
@@ -662,23 +628,23 @@ onLoad(async (query) => {
   top: -14rpx;
   z-index: 2;
   transform: translateX(-50%);
-  padding: 2rpx 12rpx;
-  border-radius: 12rpx;
-  background: #2b6de8;
-  color: #fff;
-  font-size: 18rpx;
-  font-weight: 600;
+  padding: 2rpx $space-1-half;
+  border-radius: $radius-badge;
+  background: $color-primary;
+  color: $color-text-inverse;
+  font-size: $font-micro;
+  font-weight: $font-weight-semibold;
   white-space: nowrap;
 }
 .detail-claim-me-tag--fake {
-  padding-left: 20rpx;
-  padding-right: 20rpx;
-  background: #e8544b;
+  padding-left: $space-2-half;
+  padding-right: $space-2-half;
+  background: $color-danger;
 }
 .claim-pair > text {
   margin: 0 6rpx;
-  color: #2b6de8;
-  font-size: 22rpx;
+  color: $color-primary;
+  font-size: $font-xs;
 }
 .claim-copy {
   flex: 1;
@@ -686,20 +652,20 @@ onLoad(async (query) => {
 }
 .claim-names {
   display: block;
-  font-size: 22rpx;
+  font-size: $font-xs;
   line-height: 1.5;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .claim-names .bold {
-  font-weight: 600;
+  font-weight: $font-weight-semibold;
 }
 .claim-time {
   display: block;
-  margin-top: 4rpx;
-  font-size: 20rpx;
-  color: #8a8f99;
+  margin-top: $space-half;
+  font-size: $font-tiny;
+  color: $color-text-3;
 }
 .claim-score {
   @include score-number;
@@ -708,8 +674,8 @@ onLoad(async (query) => {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  font-size: 30rpx;
-  font-weight: 700;
+  font-size: $font-base;
+  font-weight: $font-weight-bold;
   white-space: nowrap;
 }
 .claim-amount--withdrawn {
@@ -717,21 +683,15 @@ onLoad(async (query) => {
 }
 .withdrawn-label {
   display: block;
-  margin-top: 4rpx;
-  font-size: 18rpx;
-  font-weight: 400;
-  color: #8a8f99;
+  margin-top: $space-half;
+  font-size: $font-micro;
+  font-weight: $font-weight-normal;
+  color: $color-text-3;
 }
 .claim-amount .small-text {
-  font-size: 20rpx;
-  font-weight: 400;
-  color: #8a8f99;
-}
-.detail-empty-inline {
-  padding: 30rpx;
-  text-align: center;
-  color: #8a8f99;
-  font-size: 24rpx;
+  font-size: $font-tiny;
+  font-weight: $font-weight-normal;
+  color: $color-text-3;
 }
 .detail-bottom-space {
   height: calc(152rpx + env(safe-area-inset-bottom));
@@ -743,8 +703,8 @@ onLoad(async (query) => {
   bottom: 0;
   z-index: 10;
   display: flex;
-  gap: 16rpx;
-  padding: 16rpx 32rpx calc(16rpx + env(safe-area-inset-bottom));
+  gap: $space-2;
+  padding: $space-2 $page-gutter calc($space-2 + env(safe-area-inset-bottom));
   background: transparent;
 }
 .detail-back,
@@ -752,14 +712,14 @@ onLoad(async (query) => {
   flex: 1;
   height: 96rpx;
   border: 0;
-  border-radius: 999rpx;
+  border-radius: $radius-round;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 27rpx;
-  font-weight: 600;
-  background: #2b6de8;
-  color: #fff;
+  font-size: $font-body;
+  font-weight: $font-weight-semibold;
+  background: $color-primary;
+  color: $color-text-inverse;
   box-shadow:
     0 8rpx 18rpx rgba(25, 75, 170, 0.2),
     0 16rpx 36rpx rgba(43, 109, 232, 0.32);

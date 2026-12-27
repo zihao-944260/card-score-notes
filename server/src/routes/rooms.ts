@@ -5,6 +5,9 @@
  * POST /rooms/:id/conversion-rate — 房主一次性设置换算比例
  * GET  /rooms/:id/state — 房间全量态
  */
+import { createHmac, randomUUID } from 'node:crypto'
+import jwt from 'jsonwebtoken'
+import { grantVoiceCards } from '../services/voiceGrant'
 import { Prisma } from '@prisma/client'
 import { buildRoomSnapshot, readRoomSnapshot } from '../services/roomSnapshot'
 import { Router } from 'express'
@@ -282,6 +285,55 @@ roomRouter.get('/voice-cards', authMiddleware, async (req, res) => {
     res
       .status(500)
       .json({ code: 500, message: '无法读取播报卡', data: null, serverTime: Date.now() })
+  }
+})
+
+// 领取凭证与登录令牌分开签名。凭证限制账号、时效和领取次数，完播由微信客户端判断。
+const rewardKey = createHmac('sha256', process.env.JWT_SECRET || 'dev-secret-change-in-production')
+  .update('voice-card-reward')
+  .digest()
+const rewardSource = 'wx:adunit-61e795f62e2384d6'
+
+roomRouter.post('/voice-cards/video', authMiddleware, (req, res) => {
+  const ticket = jwt.sign({}, rewardKey, {
+    subject: getOpenId(req),
+    audience: rewardSource,
+    jwtid: randomUUID().replace(/-/g, ''),
+    expiresIn: '1h',
+  })
+  res.json({ code: 0, data: { ticket }, serverTime: Date.now() })
+})
+
+roomRouter.post('/voice-cards/reward', authMiddleware, async (req, res) => {
+  const openId = getOpenId(req)
+  let requestId: string
+  try {
+    const payload = jwt.verify(req.body?.ticket, rewardKey, {
+      subject: openId,
+      audience: rewardSource,
+    })
+    if (typeof payload === 'string' || !payload.jti) throw new Error('Missing reward ID')
+    requestId = payload.jti
+  } catch {
+    res
+      .status(400)
+      .json({ code: 6010, message: '领取凭证无效或已过期', data: null, serverTime: Date.now() })
+    return
+  }
+  try {
+    const wallet = await grantVoiceCards({
+      openId,
+      requestId,
+      adminId: rewardSource,
+      operator: '微信激励视频',
+      quantity: 1,
+    })
+    if (!wallet) throw new Error('Reward ID conflict')
+    res.json({ code: 0, data: wallet, serverTime: Date.now() })
+  } catch {
+    res
+      .status(500)
+      .json({ code: 500, message: '领取失败，请重试', data: null, serverTime: Date.now() })
   }
 })
 

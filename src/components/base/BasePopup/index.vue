@@ -34,11 +34,8 @@ const emit = defineEmits<{ close: [] }>()
 }
 
 .base-popup__panel {
-  background-color: $color-bg-sheet;
+  @include popup-sheet;
   width: 100%;
-  border-radius: $radius-lg $radius-lg 0 0;
-  padding: $space-4;
-  box-shadow: $shadow-popup;
   animation: base-popup-rise-in 0.24s cubic-bezier(0.22, 0.8, 0.3, 1);
 }
 
@@ -65,8 +62,10 @@ const emit = defineEmits<{ close: [] }>()
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  border-radius: $radius-lg;
-  max-width: 80%;
+  border-radius: $popup-radius;
+  max-width: 100% - 2 * $popup-inset;
+  padding: $dialog-padding;
+  box-shadow: $shadow-dialog;
   opacity: 1;
   animation-name: base-popup-center-in;
 }

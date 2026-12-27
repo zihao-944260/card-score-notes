@@ -340,6 +340,14 @@ export function getVoiceCards() {
   return get<{ remaining: number }>('/rooms/voice-cards', { silent: true })
 }
 
+export function startVoiceCardVideo() {
+  return post<{ ticket: string }>('/rooms/voice-cards/video', {}, { silent: true })
+}
+
+export function claimVoiceCard(ticket: string) {
+  return post<{ remaining: number }>('/rooms/voice-cards/reward', { ticket }, { silent: true })
+}
+
 export function setRoomVoice(
   roomId: string,
   enabled: boolean,

@@ -4,18 +4,24 @@ import express from 'express'
 import dotenv from 'dotenv'
 import { it, expect } from 'vitest'
 import { getPrisma, disconnectPrisma } from '../db/prisma'
+import { adminUsersRouter } from './users'
+import { roomRouter } from '../routes/rooms'
+import { signJwt } from '../auth/middleware'
 import { itemsRouter } from './items'
 import { signAdminJwt } from './token'
 
 it.skipIf(process.env.ITEMS_INTEGRATION !== '1')(
-  '后台发卡保留初始余额，并发重试仅发一次',
+  '后台发卡保留初始余额，并发重试仅发一次，用户完播次数只统计激励广告发卡',
   async () => {
     dotenv.config()
     if (!['localhost', '127.0.0.1'].includes(new URL(process.env.DATABASE_URL!).hostname))
       throw new Error('仅限本机数据库')
     const db = getPrisma()
     const app = express()
-    app.use(express.json(), itemsRouter)
+    app.use(express.json())
+    app.use('/rooms', roomRouter)
+    app.use('/admin', adminUsersRouter)
+    app.use(itemsRouter)
     const server = app.listen(0, '127.0.0.1')
     await once(server, 'listening')
     const base = 'http://127.0.0.1:' + (server.address() as { port: number }).port
@@ -92,6 +98,27 @@ it.skipIf(process.env.ITEMS_INTEGRATION !== '1')(
       })
       await db.voiceWallet.update({ where: { openId }, data: { remaining: 0 } })
       expect(await data(post(4, randomUUID().replace(/-/g, '')))).toEqual({ remaining: 4 })
+
+      const users = base + '/admin/users'
+      const detail = () => data(fetch(users + '/' + openId, { headers }))
+      expect(await detail()).toMatchObject({ rewardedAdCount: 0 })
+      const video = (path: string, ticket?: string) =>
+        data(
+          fetch(base + '/rooms/voice-cards/' + path, {
+            method: 'POST',
+            headers: { ...headers, authorization: 'Bearer ' + signJwt(openId) },
+            body: JSON.stringify({ ticket }),
+          }),
+        )
+      const { ticket } = (await video('video')) as { ticket: string }
+      expect(await detail()).toMatchObject({ rewardedAdCount: 0 })
+      await Promise.all([video('reward', ticket), video('reward', ticket)])
+      const second = (await video('video')) as { ticket: string }
+      await video('reward', second.ticket)
+      expect(await detail()).toMatchObject({ rewardedAdCount: 2 })
+      expect(
+        await data(fetch(users + '?keyword=' + openId + '&sort=rewardedAdCount:desc', { headers })),
+      ).toMatchObject({ list: [{ openId, rewardedAdCount: 2 }] })
     } finally {
       server.close()
       await db.voiceCardUsage.deleteMany({ where: { openId } })

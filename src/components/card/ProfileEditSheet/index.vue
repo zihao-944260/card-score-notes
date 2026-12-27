@@ -111,43 +111,37 @@ async function saveProfile(): Promise<void> {
 <style lang="scss" scoped>
 .edit-sheet {
   width: 100%;
-  padding-bottom: calc(40rpx + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
 }
 .sheet-grab {
-  align-self: center;
-  width: 72rpx;
-  height: 8rpx;
-  border-radius: 8rpx;
-  background: #d9dce2;
-  margin-bottom: 26rpx;
+  @include popup-grip;
+  margin-bottom: $popup-gap;
 }
 .edit-title {
-  font-size: 34rpx;
-  font-weight: 700;
+  @include popup-title;
   text-align: center;
 }
 .edit-avatar {
   align-self: center;
-  margin-top: 24rpx;
+  margin-top: $space-3;
   width: 152rpx;
   height: 152rpx;
   border-radius: 50%;
-  border: 6rpx solid #eaf1fe;
+  border: 6rpx solid $color-primary-light;
 }
 .edit-hint {
-  margin: 14rpx 0 28rpx;
+  margin: 14rpx 0 $space-3-half;
   text-align: center;
-  color: #2b6de8;
-  font-size: 24rpx;
+  color: $color-primary;
+  font-size: $font-caption;
 }
 .avatar-choices {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 16rpx 20rpx;
-  margin: 8rpx 0 28rpx;
+  gap: $space-2 $space-2-half;
+  margin: $space-1 0 $space-3-half;
 }
 .avatar-choice {
   flex: 0 0 76rpx;
@@ -157,36 +151,26 @@ async function saveProfile(): Promise<void> {
   border-radius: 50%;
 }
 .avatar-choice.selected {
-  border-color: #2b6de8;
-  box-shadow: 0 0 0 4rpx #eaf1fe;
+  border-color: $color-primary;
+  box-shadow: 0 0 0 4rpx $color-primary-light;
 }
 .edit-label {
-  font-size: 24rpx;
-  color: #8a8f99;
+  font-size: $font-caption;
+  color: $color-text-3;
   margin-bottom: 10rpx;
 }
 .edit-input {
   height: 92rpx;
-  padding: 0 28rpx;
-  border: 2rpx solid #ebedf2;
-  border-radius: 24rpx;
-  font-size: 30rpx;
+  padding: 0 $space-3-half;
+  border: 2rpx solid $color-border;
+  border-radius: $radius-lg;
+  font-size: $font-base;
 }
 .edit-save {
-  height: 100rpx;
-  margin-top: 32rpx;
-  border-radius: 999rpx;
-  background: #2b6de8;
-  color: #fff;
-  font-size: 32rpx;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 16rpx 40rpx rgba(43, 109, 232, 0.26);
+  @include popup-submit;
+  margin-top: $popup-gap;
 }
 .edit-save.disabled {
-  opacity: 0.6;
+  @include popup-submit-disabled;
 }
-
 </style>

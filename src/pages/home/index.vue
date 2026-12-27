@@ -2,6 +2,7 @@
 /**
  * 首页（tab）：开房间 / 加入房间 / 我的房间列表
  */
+import { LIGHT } from '@/styles/theme'
 import { onShow, onLoad, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app'
 import { ref, onBeforeUnmount } from 'vue'
 import { useTabBarStore } from '@/stores/tabbar'
@@ -153,10 +154,10 @@ onShow(async () => {
               v-for="(r, i) in displayRooms"
               :key="r.roomId"
               class="room-open-container"
-              closed-color="#ffffff"
+              :closed-color="LIGHT['bg-card']"
               :closed-elevation="2"
               :closed-border-radius="24"
-              open-color="#f5f6f8"
+              :open-color="LIGHT['bg-page']"
               :open-elevation="0"
               :open-border-radius="0"
               transition-type="fade"
@@ -239,7 +240,7 @@ onShow(async () => {
             @input="joinInputFocused = true" /></view
         ><text class="join-sheet-hint">房间号由 4 位数字组成</text
         ><view
-          :class="['join-submit', { enabled: codeInput.length === 4 }]"
+          :class="['join-submit', { disabled: codeInput.length !== 4 }]"
           @tap.stop="onJoinByCode"
           >加入房间　→</view
         ></view
@@ -388,9 +389,7 @@ onShow(async () => {
 }
 
 .home-room-cell__title {
-  font-size: $font-base;
-  font-weight: $font-weight-medium;
-  color: $color-text-1;
+  @include card-title;
 }
 
 .home-room-cell__sub {
@@ -446,12 +445,12 @@ onShow(async () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8rpx 4rpx 24rpx;
+  padding: $space-1 $space-half $space-3;
 }
 .home-page__hero-copy {
   flex: 1;
   min-width: 0;
-  padding-right: 8rpx;
+  padding-right: $space-1;
 }
 .home-page__hero-title {
   display: block;
@@ -475,21 +474,21 @@ onShow(async () => {
   width: 240rpx;
   height: 240rpx;
   border-radius: 50%;
-  background: #fff;
+  background: $color-bg-card;
   box-shadow: 0 12rpx 36rpx rgba(43, 109, 232, 0.14);
 }
 .home-page__cta {
-  margin-bottom: 20rpx;
+  margin-bottom: $space-2-half;
 }
 .home-page__cta-card--primary {
   min-height: 176rpx;
-  padding: 0 32rpx;
-  background: linear-gradient(120deg, #2b6de8, #4a86f0);
-  border-radius: 40rpx;
+  padding: 0 $space-4;
+  background: $grad-brand;
+  border-radius: $radius-card;
   box-shadow: 0 16rpx 44rpx rgba(43, 109, 232, 0.24);
 }
 .home-page__cta-title {
-  font-size: 40rpx;
+  font-size: $font-lg;
 }
 .home-page__cta-emoji {
   font-size: 82rpx;
@@ -497,33 +496,33 @@ onShow(async () => {
 .home-page__entry,
 .home-page__rooms,
 .home-page__settings {
-  border-radius: 32rpx;
+  border-radius: $radius-card;
   box-shadow: 0 4rpx 16rpx rgba(26, 29, 36, 0.04);
-  margin-bottom: 20rpx;
-  padding: 28rpx;
+  margin-bottom: $space-2-half;
+  padding: $space-3-half;
 }
 .home-page__entry-title,
 .home-page__rooms-title {
-  font-size: 32rpx;
-  font-weight: 700;
-  margin-bottom: 20rpx;
+  font-size: $font-action;
+  font-weight: $font-weight-bold;
+  margin-bottom: $space-2-half;
 }
 .home-page__entry-btn {
-  background: #2b6de8;
+  background: $color-primary;
   box-shadow: none;
   min-height: 72rpx;
 }
 .home-page__entry-btn--ghost {
-  background: #fff;
-  border: 2rpx solid #ebedf2;
+  background: $color-bg-card;
+  border: 2rpx solid $color-border;
 }
 .home-page__entry-btn--ghost .home-page__entry-btn-text {
-  color: #52586a;
+  color: $color-text-2;
 }
 .home-room-cell {
-  background: #fff;
-  border: 1rpx solid #ebedf2;
-  border-radius: 24rpx;
+  background: $color-bg-card;
+  border: 1rpx solid $color-border;
+  border-radius: $radius-lg;
 }
 
 .home-scroll {
@@ -532,13 +531,13 @@ onShow(async () => {
   min-height: calc(100vh - 176rpx);
 }
 .home-content {
-  padding: 0 32rpx 24rpx;
+  padding: 0 $page-gutter $space-3;
 }
 .hero {
   position: relative;
   min-height: 300rpx;
   display: block;
-  padding: 16rpx 8rpx 24rpx;
+  padding: $space-2 $space-1 $space-3;
 }
 .hero-copy {
   position: relative;
@@ -553,7 +552,7 @@ onShow(async () => {
   line-height: 1.34;
   font-weight: 800;
   letter-spacing: 1rpx;
-  color: #1a1d24;
+  color: $color-text-1;
 }
 .hero-mark {
   background: linear-gradient(to top, rgba(43, 109, 232, 0.3) 0 38%, transparent 38%);
@@ -561,12 +560,12 @@ onShow(async () => {
 .hero-sub {
   display: block;
   margin-top: 14rpx;
-  font-size: 24rpx;
+  font-size: $font-caption;
   line-height: 1.6;
-  color: #52586a;
+  color: $color-text-2;
 }
 .hero-sub + .hero-sub {
-  margin-top: 4rpx;
+  margin-top: $space-half;
 }
 .hero-art {
   position: absolute;
@@ -588,20 +587,20 @@ onShow(async () => {
   position: absolute;
   right: 70rpx;
   top: -8rpx;
-  padding: 12rpx 20rpx;
-  background: #1a1d24;
-  color: #fff;
-  border-radius: 24rpx;
-  font-size: 26rpx;
-  font-weight: 700;
+  padding: $space-1-half $space-2-half;
+  background: $color-text-1;
+  color: $color-text-inverse;
+  border-radius: $radius-lg;
+  font-size: $font-sm;
+  font-weight: $font-weight-bold;
   box-shadow: 0 12rpx 32rpx rgba(26, 29, 36, 0.18);
 }
 .hero-net text {
   display: block;
 }
 .hero-net text:first-child {
-  font-size: 18rpx;
-  font-weight: 400;
+  font-size: $font-micro;
+  font-weight: $font-weight-normal;
   opacity: 0.75;
 }
 .hero-net-value {
@@ -614,17 +613,17 @@ onShow(async () => {
   display: flex;
   align-items: center;
   gap: 10rpx;
-  padding: 10rpx 20rpx 10rpx 12rpx;
-  background: #fff;
-  border-radius: 999rpx;
+  padding: 10rpx $space-2-half 10rpx $space-1-half;
+  background: $color-bg-card;
+  border-radius: $radius-round;
   box-shadow: 0 8rpx 28rpx rgba(26, 29, 36, 0.1);
-  font-size: 22rpx;
-  color: #52586a;
+  font-size: $font-xs;
+  color: $color-text-2;
   white-space: nowrap;
   transform: translateX(50%);
 }
 .hero-live .bold {
-  color: #1a1d24;
+  color: $color-text-1;
 }
 .avatar-stack {
   display: flex;
@@ -643,23 +642,23 @@ onShow(async () => {
 .create-room {
   display: flex;
   align-items: center;
-  gap: 28rpx;
+  gap: $space-3-half;
   height: 176rpx;
   padding: 0 36rpx;
-  border-radius: 40rpx;
-  background: linear-gradient(120deg, #2b6de8, #4a86f0);
-  color: #fff;
+  border-radius: $radius-card;
+  background: $grad-brand;
+  color: $color-text-inverse;
   box-shadow: 0 16rpx 44rpx rgba(43, 109, 232, 0.28);
 }
 .create-plus {
   width: 92rpx;
   height: 92rpx;
   border-radius: 50%;
-  background: #fff;
+  background: $color-bg-card;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #2b6de8;
+  color: $color-primary;
   font-size: 60rpx;
   font-weight: 300;
 }
@@ -669,13 +668,13 @@ onShow(async () => {
   flex-direction: column;
 }
 .create-title {
-  font-size: 40rpx;
-  font-weight: 700;
+  font-size: $font-lg;
+  font-weight: $font-weight-bold;
   letter-spacing: 1rpx;
 }
 .create-sub {
   margin-top: 6rpx;
-  font-size: 24rpx;
+  font-size: $font-caption;
   opacity: 0.84;
 }
 .create-arrow {
@@ -686,34 +685,32 @@ onShow(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 36rpx;
+  font-size: $font-section;
 }
 .card {
-  background: #fff;
-  border-radius: 40rpx;
-  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+  @include card;
 }
 .join-room {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 20rpx;
+  gap: $space-2-half;
   height: 120rpx;
-  margin-top: 20rpx;
-  padding: 0 20rpx 0 28rpx;
+  margin-top: $card-gap;
+  padding: 0 $space-2-half 0 $space-3-half;
   overflow: hidden;
 }
 .join-icon {
   width: 68rpx;
   height: 68rpx;
   flex: none;
-  border-radius: 20rpx;
-  background: #eaf1fe;
-  color: #2b6de8;
+  border-radius: $radius-panel;
+  background: $color-primary-light;
+  color: $color-primary;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 40rpx;
+  font-size: $font-lg;
 }
 .join-label {
   flex: 1;
@@ -723,74 +720,70 @@ onShow(async () => {
   gap: 2rpx;
 }
 .join-title {
-  font-size: 30rpx;
-  font-weight: 600;
-  color: #1a1d24;
+  @include card-title;
 }
 .join-sub-input {
   width: 100%;
   height: 34rpx;
-  font-size: 22rpx;
-  color: #52586a;
+  font-size: $font-xs;
+  color: $color-text-2;
   line-height: 34rpx;
 }
 .scan-button,
 .join-button {
   flex: none;
   height: 80rpx;
-  border-radius: 999rpx;
+  border-radius: $radius-round;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 .scan-button {
   width: 80rpx;
-  background: #f2f3f5;
-  color: #1a1d24;
-  font-size: 36rpx;
+  background: $color-fill;
+  color: $color-text-1;
+  font-size: $font-section;
 }
 .join-button {
   width: 120rpx;
-  gap: 8rpx;
-  background: #2b6de8;
-  color: #fff;
-  font-size: 26rpx;
-  font-weight: 600;
+  gap: $space-1;
+  background: $color-primary;
+  color: $color-text-inverse;
+  font-size: $font-sm;
+  font-weight: $font-weight-semibold;
 }
 .join-button-arrow {
-  font-size: 28rpx;
+  font-size: $font-body;
   line-height: 1;
 }
 .section {
-  margin-top: 36rpx;
+  margin-top: $card-gap;
 }
 .section-head {
+  @include section-title;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  padding: 12rpx 8rpx 24rpx;
-  font-size: 36rpx;
-  font-weight: 700;
-  color: #1a1d24;
+  padding: $space-1-half $space-1 $space-3;
 }
 .room-count {
-  font-size: 22rpx;
-  font-weight: 400;
-  color: #8a8f99;
+  font-size: $font-xs;
+  font-weight: $font-weight-normal;
+  color: $color-text-3;
 }
 .room-count .bold {
-  color: #52586a;
-  font-weight: 600;
+  color: $color-text-2;
+  font-weight: $font-weight-semibold;
 }
 .room-open-container {
   display: block;
-  margin-bottom: 20rpx;
+  margin-bottom: $card-gap;
 }
 .room-card {
   display: flex;
   align-items: center;
-  gap: 20rpx;
-  padding: 24rpx;
+  gap: $space-2-half;
+  padding: $card-compact-padding;
   margin-bottom: 0;
 }
 .playing-card {
@@ -798,22 +791,22 @@ onShow(async () => {
   flex: none;
   width: 88rpx;
   height: 88rpx;
-  border: 2rpx solid #1a1d24;
-  border-radius: 14rpx;
-  color: #1a1d24;
-  background: #fff;
+  border: 2rpx solid $color-text-1;
+  border-radius: $radius-badge;
+  color: $color-text-1;
+  background: $color-bg-card;
   font-family: Georgia, serif;
-  padding: 6rpx 8rpx;
+  padding: 6rpx $space-1;
   box-shadow: 0 4rpx 10rpx rgba(26, 29, 36, 0.1);
 }
 .playing-card.red {
-  color: #e8544b;
-  border-color: #e8544b;
+  color: $color-danger;
+  border-color: $color-danger;
 }
 .playing-card text:first-child {
   display: block;
-  font-size: 20rpx;
-  font-weight: 700;
+  font-size: $font-tiny;
+  font-weight: $font-weight-bold;
   line-height: 1;
 }
 .playing-card text:nth-child(2) {
@@ -825,7 +818,7 @@ onShow(async () => {
   position: absolute;
   right: 8rpx;
   bottom: 4rpx;
-  font-size: 28rpx;
+  font-size: $font-body;
 }
 .room-main {
   flex: 1;
@@ -837,8 +830,7 @@ onShow(async () => {
   gap: 14rpx;
 }
 .room-title {
-  font-size: 30rpx;
-  font-weight: 600;
+  @include card-title;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -847,34 +839,34 @@ onShow(async () => {
   display: inline-flex;
   align-items: center;
   gap: 6rpx;
-  padding: 4rpx 16rpx;
-  border-radius: 12rpx;
-  font-size: 22rpx;
+  padding: $space-half $space-2;
+  border-radius: $radius-badge;
+  font-size: $font-xs;
   white-space: nowrap;
 }
 .badge.live {
-  background: #e9f7f0;
-  color: #2bb673;
+  background: $color-agree-light;
+  color: $color-agree;
 }
 .badge.live:before {
   content: '';
   width: 12rpx;
   height: 12rpx;
   border-radius: 50%;
-  background: #2bb673;
+  background: $color-agree;
 }
 .badge.done {
-  background: #f2f3f5;
-  color: #52586a;
+  background: $color-fill;
+  color: $color-text-2;
 }
 .room-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8rpx;
+  gap: $space-1;
   margin-top: 14rpx;
-  font-size: 22rpx;
-  color: #8a8f99;
+  font-size: $font-xs;
+  color: $color-text-3;
 }
 .room-members-stack {
   display: flex;
@@ -884,7 +876,7 @@ onShow(async () => {
 .room-members-stack image {
   width: 40rpx;
   height: 40rpx;
-  border: 3rpx solid #fff;
+  border: 3rpx solid $color-bg-card;
   border-radius: 50%;
   margin-left: -14rpx;
 }
@@ -899,11 +891,11 @@ onShow(async () => {
   width: 40rpx;
   height: 40rpx;
   margin-left: -14rpx;
-  border: 3rpx solid #fff;
+  border: 3rpx solid $color-bg-card;
   border-radius: 50%;
-  background: #eaf1fe;
-  color: #2b6de8;
-  font-size: 20rpx;
+  background: $color-primary-light;
+  color: $color-primary;
+  font-size: $font-tiny;
   overflow: hidden;
 }
 .room-member-fallback:first-child {
@@ -915,42 +907,42 @@ onShow(async () => {
 }
 .room-net {
   @include score-number;
-  font-size: 36rpx;
+  font-size: $font-section;
   line-height: 1.1;
 }
 .room-score-cap {
   display: block;
   margin-top: 6rpx;
-  font-size: 20rpx;
-  color: #8a8f99;
+  font-size: $font-tiny;
+  color: $color-text-3;
 }
 .pos {
-  color: #2bb673;
+  color: $color-agree;
 }
 .neg {
-  color: #e8544b;
+  color: $color-danger;
 }
 .zero {
-  color: #8a8f99;
+  color: $color-text-3;
 }
 .chevron {
   flex: none;
   color: #c3c7cf;
-  font-size: 36rpx;
+  font-size: $font-section;
 }
 .room-empty {
   padding: 36rpx;
   text-align: center;
-  color: #8a8f99;
-  font-size: 24rpx;
+  color: $color-text-3;
+  font-size: $font-caption;
 }
 .home-foot {
   display: flex;
   justify-content: center;
   align-items: center;
-  margin-top: 28rpx;
-  color: #8a8f99;
-  font-size: 20rpx;
+  margin-top: $space-3-half;
+  color: $color-text-3;
+  font-size: $font-tiny;
 }
 .home-tabbar-space {
   height: 160rpx;
@@ -983,11 +975,11 @@ onShow(async () => {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  margin-top: 24rpx;
+  margin-top: $card-gap;
 }
 .home-rooms > .section-head {
   flex: none;
-  padding: 12rpx 8rpx 24rpx;
+  padding: $space-1-half $space-1 $space-3;
 }
 .home-room-list {
   padding-bottom: 0;
@@ -995,7 +987,7 @@ onShow(async () => {
 .home-foot {
   flex: none;
   height: 34rpx;
-  margin-top: 20rpx;
+  margin-top: $space-2-half;
   margin-bottom: 0;
 }
 .home-tabbar-space {
@@ -1004,7 +996,7 @@ onShow(async () => {
 }
 .join-icon text {
   font-size: 42rpx;
-  font-weight: 600;
+  font-weight: $font-weight-semibold;
   line-height: 1;
 }
 .scan-glyph {
@@ -1016,7 +1008,7 @@ onShow(async () => {
   position: absolute;
   width: 9rpx;
   height: 9rpx;
-  border-color: #52586a;
+  border-color: $color-text-2;
   border-style: solid;
   box-sizing: border-box;
 }
@@ -1047,17 +1039,17 @@ onShow(async () => {
   right: 4rpx;
   top: 16rpx;
   height: 3rpx;
-  background: #52586a;
+  background: $color-text-2;
   border-radius: 3rpx;
 }
 .home-room-list .playing-card {
   width: 56rpx;
   height: 82rpx;
-  border-radius: 10rpx;
+  border-radius: $radius-badge;
   padding: 5rpx 6rpx;
 }
 .home-room-list .playing-card text:first-child {
-  font-size: 18rpx;
+  font-size: $font-micro;
 }
 .home-room-list .playing-card text:nth-child(2) {
   font-size: 14rpx;
@@ -1065,15 +1057,12 @@ onShow(async () => {
 .home-room-list .playing-card .bold {
   right: 5rpx;
   bottom: 3rpx;
-  font-size: 22rpx;
+  font-size: $font-xs;
 }
 .join-sheet {
+  @include popup-sheet;
   position: relative;
   width: 100%;
-  box-sizing: border-box;
-  padding: 32rpx 40rpx calc(40rpx + env(safe-area-inset-bottom));
-  border-radius: 36rpx 36rpx 0 0;
-  background: #fff;
   display: flex;
   flex-direction: column;
 }
@@ -1086,68 +1075,60 @@ onShow(async () => {
   width: 100%;
   box-sizing: border-box;
   z-index: 100;
-  background: rgba(15, 20, 32, 0.42);
+  background: $color-mask;
   display: flex;
   align-items: flex-end;
 }
 .join-grabber {
-  align-self: center;
-  width: 72rpx;
-  height: 8rpx;
-  border-radius: 99rpx;
-  background: #d9dce2;
-  margin-bottom: 36rpx;
+  @include popup-grip;
+  margin-bottom: $popup-gap;
 }
 .join-sheet-close {
   position: absolute;
   z-index: 5;
-  right: 40rpx;
-  top: 64rpx;
+  right: $popup-padding-x;
+  top: $popup-padding-y + $popup-gap;
   width: 64rpx;
   height: 64rpx;
   border-radius: 50%;
-  background: #f2f3f5;
-  color: #1a1d24;
-  font-size: 48rpx;
+  background: $color-fill;
+  color: $color-text-1;
+  font-size: $font-xl;
   line-height: 58rpx;
   text-align: center;
 }
 .join-sheet-title {
-  font-size: 40rpx;
-  line-height: 1.3;
-  font-weight: 800;
-  color: #1a1d24;
-  margin-top: 12rpx;
+  @include popup-title;
 }
 .join-sheet-desc,
 .join-sheet-hint {
-  font-size: 26rpx;
-  color: #8a8f99;
-  margin-top: 16rpx;
+  font-size: $font-sm;
+  color: $color-text-3;
+  margin-top: $space-2;
 }
 .join-digits {
   position: relative;
   display: flex;
   justify-content: space-between;
-  gap: 20rpx;
-  margin-top: 52rpx;
+  gap: $space-2-half;
+  margin-top: $popup-gap;
 }
 .join-digit {
   flex: 1;
   height: 132rpx;
   border: 2rpx solid #dfe2e8;
-  border-radius: 24rpx;
+  border-radius: $radius-lg;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 48rpx;
-  color: #1a1d24;
+  font-size: $font-xl;
+  color: $color-text-1;
 }
 .join-digit.active {
-  border-color: #2b6de8;
+  border-color: $color-primary;
 }
 .join-sheet-hint {
-  margin-top: 28rpx;
+  margin-top: $space-3-half;
 }
 .join-hidden-input {
   position: absolute;
@@ -1158,20 +1139,10 @@ onShow(async () => {
   opacity: 0;
 }
 .join-submit {
-  height: 104rpx;
-  margin-top: 52rpx;
-  border-radius: 28rpx;
-  background: #e8e9ec;
-  color: #9b9da3;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 32rpx;
-  font-weight: 700;
+  @include popup-submit;
+  margin-top: $popup-gap;
 }
-.join-submit.enabled {
-  background: #2b6de8;
-  color: #fff;
-  box-shadow: 0 12rpx 24rpx rgba(43, 109, 232, 0.22);
+.join-submit.disabled {
+  @include popup-submit-disabled;
 }
 </style>

@@ -10,6 +10,7 @@ interface FilterMember {
 }
 
 const props = defineProps<{
+  flush?: boolean
   filter: ClaimFilter
   members: FilterMember[]
   myOpenId: string
@@ -89,7 +90,7 @@ function toggle(): void {
 </script>
 
 <template>
-  <view class="claim-filter-select">
+  <view :class="{ 'claim-filter-select--inset': !props.flush }">
     <view class="claim-filter-select__trigger" @click.stop="toggle">
       <text class="claim-filter-select__label">筛选：{{ label }}</text>
       <BaseIcon
@@ -158,8 +159,8 @@ function toggle(): void {
 </template>
 
 <style lang="scss" scoped>
-.claim-filter-select {
-  margin: 8rpx 28rpx 16rpx;
+.claim-filter-select--inset {
+  margin: $space-1 $space-3-half $space-2;
 }
 .claim-filter-select__trigger {
   display: flex;
@@ -167,23 +168,23 @@ function toggle(): void {
   justify-content: space-between;
   min-height: 72rpx;
   box-sizing: border-box;
-  padding: 0 20rpx;
+  padding: 0 $space-2-half;
   border: 1rpx solid #e1e6ef;
-  border-radius: 20rpx;
+  border-radius: $radius-panel;
   background: #f8faff;
   transition:
     border-color 0.2s ease,
     background-color 0.2s ease;
 }
 .claim-filter-select__label {
-  font-size: 24rpx;
+  font-size: $font-caption;
   line-height: 1.4;
   color: #3f4655;
 }
 .claim-filter-select__arrow {
   width: 28rpx;
   height: 28rpx;
-  margin-left: 16rpx;
+  margin-left: $space-2;
   transition: transform 0.2s ease;
 }
 .claim-filter-select__arrow--open {
@@ -203,8 +204,8 @@ function toggle(): void {
   box-sizing: border-box;
   overflow: hidden;
   border: 1rpx solid #dfe5ee;
-  border-radius: 20rpx;
-  background: #fff;
+  border-radius: $radius-panel;
+  background: $color-bg-card;
   box-shadow: 0 14rpx 36rpx rgba(26, 29, 36, 0.14);
 }
 .claim-filter-select__option {
@@ -212,18 +213,18 @@ function toggle(): void {
   align-items: center;
   justify-content: space-between;
   min-height: 72rpx;
-  padding: 12rpx 20rpx;
+  padding: $space-1-half $space-2-half;
   box-sizing: border-box;
-  color: #1a1d24;
-  font-size: 24rpx;
+  color: $color-text-1;
+  font-size: $font-caption;
 }
 .claim-filter-select__option + .claim-filter-select__option {
   border-top: 1rpx solid #edf0f5;
 }
 .claim-filter-select__option--selected {
   background: #eef4ff;
-  color: #2b6de8;
-  font-weight: 600;
+  color: $color-primary;
+  font-weight: $font-weight-semibold;
 }
 .claim-filter-select__option image,
 .claim-filter-select__option .base-icon {
@@ -246,8 +247,8 @@ function toggle(): void {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #eaf1fe;
-  color: #2b6de8;
-  font-size: 20rpx;
+  background: $color-primary-light;
+  color: $color-primary;
+  font-size: $font-tiny;
 }
 </style>

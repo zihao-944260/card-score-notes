@@ -3,6 +3,7 @@
  * RoomSettingsSheet —— 房间设置浮层（§8.4，本设备本地偏好）
  * 转送提醒（语音+震动子项）
  */
+import { LIGHT } from '@/styles/theme'
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useCardStore } from '@/stores/card'
 import { getVoiceCards, setRoomVoice, setRoomConversionRate, updatePotSettings } from '@/api/card'
@@ -139,8 +140,11 @@ async function changeVoice(enabled: boolean, scope: 'room' | 'personal') {
       if (!remaining) {
         uni.showModal({
           title: '播报卡已用完',
-          content: '已解锁的房间仍可继续使用语音播报。',
-          showCancel: false,
+          content: '看完视频广告可领 1 张播报卡。已解锁的房间仍可继续播报。',
+          confirmText: '去领取',
+          success: ({ confirm }) => {
+            if (confirm) uni.navigateTo({ url: '/pages/items/index' })
+          },
         })
         return
       }
@@ -355,7 +359,7 @@ onBeforeUnmount(() => {
                 <switch
                   :checked="potEnabled"
                   :disabled="potControlsDisabled"
-                  :color="potControlsDisabled ? '#a6abb2' : '#2b6de8'"
+                  :color="potControlsDisabled ? '#a6abb2' : LIGHT.primary"
                   @change="onPotToggle"
                 />
               </view>
@@ -400,7 +404,7 @@ onBeforeUnmount(() => {
                 <text class="room-settings__label">转送提醒（有人给我转积分）</text>
                 <switch
                   :checked="card.settings.transferReminder"
-                  color="#2b6de8"
+                  :color="LIGHT.primary"
                   @change="onToggle('transferReminder', switchVal($event))"
                 />
               </view>
@@ -435,7 +439,7 @@ onBeforeUnmount(() => {
                     <switch
                       :checked="roomVoice"
                       :disabled="!voiceAvailable"
-                      color="#2b6de8"
+                      :color="LIGHT.primary"
                       aria-hidden="true"
                     />
                     <!-- 由透明点击层发起确认，原生开关仅展示已保存的状态。 -->
@@ -473,7 +477,7 @@ onBeforeUnmount(() => {
                     <switch
                       :checked="personalChecked"
                       :disabled="!voiceAvailable || roomVoice"
-                      color="#2b6de8"
+                      :color="LIGHT.primary"
                       aria-hidden="true"
                     />
                     <!-- 由透明点击层发起确认，原生开关仅展示已保存的状态。 -->
@@ -493,7 +497,7 @@ onBeforeUnmount(() => {
                   <text class="room-settings__label">震动</text>
                   <switch
                     :checked="card.settings.transferVibrate"
-                    color="#2b6de8"
+                    :color="LIGHT.primary"
                     @change="onToggle('transferVibrate', switchVal($event))"
                   />
                 </view>
@@ -513,7 +517,7 @@ onBeforeUnmount(() => {
   gap: 0;
   width: 100%;
   min-height: 100%;
-  padding-bottom: calc(env(safe-area-inset-bottom) + $space-2);
+  padding-bottom: $popup-bottom;
   box-sizing: border-box;
 }
 .room-settings-overlay {
@@ -532,7 +536,7 @@ onBeforeUnmount(() => {
   bottom: 0;
   left: 0;
   z-index: 0;
-  background: rgba(20, 25, 36, 0.48);
+  background: $color-mask;
   animation: room-settings-mask-in 0.2s ease-out;
 }
 .room-settings-overlay__viewport {
@@ -551,14 +555,9 @@ onBeforeUnmount(() => {
   height: 100%;
 }
 .room-settings-overlay__scroll {
+  @include popup-sheet($color-bg-page, 0);
   width: 100%;
   height: 100%;
-  box-sizing: border-box;
-  padding: $space-4;
-  padding-top: $space-4;
-  background-color: $color-bg-page;
-  border-radius: $radius-lg $radius-lg 0 0;
-  box-shadow: $shadow-popup;
   animation: room-settings-rise-in 0.24s cubic-bezier(0.22, 0.8, 0.3, 1);
 }
 
@@ -585,8 +584,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   width: 100%;
-  padding-top: 18rpx;
-  margin-bottom: 0;
+  margin-bottom: $popup-gap;
 }
 .room-settings__grabber {
   display: flex;
@@ -601,10 +599,7 @@ onBeforeUnmount(() => {
   opacity: 0;
 }
 .room-settings__grabber-pill {
-  width: 80rpx;
-  height: 8rpx;
-  border-radius: 999rpx;
-  background: $color-text-3;
+  @include popup-grip;
 }
 .room-settings__pot-head {
   display: flex;
@@ -613,47 +608,47 @@ onBeforeUnmount(() => {
   padding: $space-2 0;
 }
 .room-settings__pot-options {
-  padding: 8rpx 0 16rpx;
+  padding: $space-1 0 $space-2;
 }
 .room-settings__pot-presets {
   display: flex;
   flex-wrap: wrap;
-  gap: 16rpx;
-  margin: 16rpx 0;
+  gap: $space-2;
+  margin: $space-2 0;
 }
 .room-settings__pot-chip {
   @include score-number;
   min-width: 112rpx;
   padding: 14rpx 22rpx;
-  border-radius: 999rpx;
-  background: #f2f3f5;
+  border-radius: $radius-round;
+  background: $color-fill;
   color: $color-text-2;
   text-align: center;
   font-size: $font-sm;
 }
 .room-settings__pot-chip--active {
-  background: #eaf1fe;
+  background: $color-primary-light;
   color: $color-primary;
   box-shadow: inset 0 0 0 2rpx $color-primary;
 }
 .room-settings__pot-custom {
   display: flex;
   align-items: center;
-  gap: 16rpx;
+  gap: $space-2;
 }
 .room-settings__pot-custom input {
   @include score-number;
   flex: 1;
   height: 76rpx;
-  padding: 0 20rpx;
+  padding: 0 $space-2-half;
   border: 2rpx solid $color-border;
   border-radius: $radius-md;
-  background: #fff;
+  background: $color-bg-card;
 }
 .room-settings__pot-options--disabled {
   .room-settings__pot-chip,
   .room-settings__pot-custom input {
-    background: #f2f3f5;
+    background: $color-fill;
     color: #858b94;
   }
   .room-settings__pot-chip--active {
@@ -665,19 +660,15 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: $space-3;
+  margin-bottom: $popup-gap;
 }
 .room-settings__title {
-  font-size: $font-md;
-  font-weight: $font-weight-semibold;
-  color: $color-text-1;
+  @include popup-title;
 }
 .room-settings__group {
-  margin-bottom: 24rpx;
-  padding: 28rpx 24rpx;
-  border-radius: 32rpx;
-  background: #fff;
-  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+  @include card;
+  margin-bottom: $card-gap;
+  padding: $card-compact-padding;
 }
 .room-settings__conversion-head,
 .room-settings__conversion-line {
@@ -712,7 +703,7 @@ onBeforeUnmount(() => {
   color: $color-text-1;
 }
 .room-settings__rate-input--locked {
-  background: #f2f3f5;
+  background: $color-fill;
   color: $color-text-3;
 }
 .room-settings__rate-unit {

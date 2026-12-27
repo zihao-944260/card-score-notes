@@ -37,6 +37,8 @@ export interface AdminUserRow {
   avatarUrl: string | null
   roomCount: number
   ownedRoomCount: number
+  /** 完整观看激励广告并成功领取奖励的累计次数 */
+  rewardedAdCount: number
   firstSeenAt: string
   lastSeenAt: string
   suspicious: boolean

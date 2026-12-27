@@ -207,27 +207,23 @@ function goBack() {
   min-height: 0;
 }
 .body {
-  padding: $space-4;
+  padding: $page-gutter;
 }
 .card {
-  padding: $space-4;
-  margin-bottom: $space-3;
-  background-color: $color-bg-card;
-  border-radius: 28rpx;
-  box-shadow: $shadow-card;
+  @include card;
+  padding: $card-padding;
+  margin-bottom: $card-gap;
 }
 .heading {
+  @include card-title;
   display: block;
-  font-size: 30rpx;
-  font-weight: 700;
-  color: $color-text-1;
 }
 .title-input,
 .input {
   box-sizing: border-box;
   width: 100%;
   margin-top: $space-2;
-  font-size: 28rpx;
+  font-size: $font-body;
 }
 .title-input {
   height: 64rpx;
@@ -241,20 +237,20 @@ function goBack() {
 .photos {
   display: flex;
   flex-wrap: wrap;
-  gap: 12rpx;
+  gap: $space-1-half;
   margin-top: $space-2;
 }
 .chip {
-  padding: 12rpx 20rpx;
-  border-radius: 40rpx;
+  padding: $space-1-half $space-2-half;
+  border-radius: $radius-round;
   color: $color-text-2;
   background-color: $color-fill;
-  font-size: 24rpx;
+  font-size: $font-caption;
 }
 .selected {
   color: $color-primary;
   background-color: $color-primary-light;
-  font-weight: 600;
+  font-weight: $font-weight-semibold;
 }
 .input {
   height: 174rpx;
@@ -263,7 +259,7 @@ function goBack() {
 .hint {
   display: block;
   color: $color-text-3;
-  font-size: 24rpx;
+  font-size: $font-caption;
 }
 .count {
   text-align: right;
@@ -281,7 +277,7 @@ function goBack() {
 }
 .thumb,
 .add {
-  border-radius: 18rpx;
+  border-radius: $radius-md;
 }
 .thumb {
   width: 100%;
@@ -295,7 +291,7 @@ function goBack() {
   border: 2rpx dashed $color-border;
   color: $color-primary;
   background-color: $color-fill-light;
-  font-size: 48rpx;
+  font-size: $font-xl;
 }
 .remove {
   position: absolute;
@@ -313,7 +309,7 @@ function goBack() {
 .error {
   display: block;
   margin-bottom: $space-3;
-  font-size: 28rpx;
+  font-size: $font-body;
 }
 .thanks {
   margin-top: $space-2;

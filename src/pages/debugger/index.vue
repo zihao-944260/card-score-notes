@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { LIGHT } from '@/styles/theme'
 import { computed, ref } from 'vue'
 import { onHide, onLoad, onShow } from '@dcloudio/uni-app'
 import type { SettlementOutcome } from '@/utils/settlementIntro'
@@ -297,7 +298,11 @@ async function onInject(): Promise<void> {
               <text class="tool-card__title">记录局域网日志</text>
               <text class="lan-log-status">{{ lanLoggingEnabled ? '已开启' : '已关闭' }}</text>
             </view>
-            <switch :checked="lanLoggingEnabled" color="#1769ff" @change="onLanLoggingChange" />
+            <switch
+              :checked="lanLoggingEnabled"
+              :color="LIGHT.primary"
+              @change="onLanLoggingChange"
+            />
           </view>
           <view class="lan-log-actions">
             <text class="hint">最多保留最近 200 条，关闭后不再写入。</text>
@@ -391,11 +396,11 @@ async function onInject(): Promise<void> {
   min-height: 0;
 }
 .debugger-content {
-  padding: 40rpx 32rpx 80rpx;
+  padding: $space-5 $page-gutter 80rpx;
 }
 .version-options {
   display: flex;
-  gap: 12rpx;
+  gap: $space-1-half;
 }
 .version-option {
   flex: 1;
@@ -404,7 +409,7 @@ async function onInject(): Promise<void> {
   flex-direction: column;
   align-items: center;
   gap: 6rpx;
-  padding: 18rpx 8rpx;
+  padding: 18rpx $space-1;
   border: 2rpx solid $color-border;
   border-radius: $radius-md;
   background: $color-fill-light;
@@ -415,77 +420,73 @@ async function onInject(): Promise<void> {
 }
 .version-option__label {
   color: $color-text-1;
-  font-size: 28rpx;
-  font-weight: 700;
+  font-size: $font-body;
+  font-weight: $font-weight-bold;
 }
 .version-option__target {
   color: $color-text-3;
-  font-size: 21rpx;
+  font-size: $font-xs;
 }
 .intro {
   display: flex;
   flex-direction: column;
-  gap: 12rpx;
-  margin-bottom: 32rpx;
+  gap: $space-1-half;
+  margin-bottom: $space-4;
 }
 .section-intro {
-  margin-top: 48rpx;
+  margin-top: $space-6;
 }
 .eyebrow {
   color: $color-primary;
-  font-size: 20rpx;
-  font-weight: 700;
+  font-size: $font-tiny;
+  font-weight: $font-weight-bold;
   letter-spacing: 2rpx;
 }
 .title {
   color: $color-text-1;
   font-size: 44rpx;
-  font-weight: 700;
+  font-weight: $font-weight-bold;
 }
 .desc,
 .hint {
   color: $color-text-3;
-  font-size: 25rpx;
+  font-size: $font-sm;
   line-height: 1.6;
 }
 .tool-card {
-  padding: 32rpx;
-  background: $color-bg-card;
-  border-radius: $radius-card;
-  box-shadow: $shadow-card;
+  @include card;
+  padding: $card-padding;
 }
 .tool-card + .tool-card {
-  margin-top: 32rpx;
+  margin-top: $card-gap;
 }
 .tool-card__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12rpx;
+  margin-bottom: $space-1-half;
 }
 .tool-card__title {
-  color: $color-text-1;
-  font-size: 32rpx;
-  font-weight: 700;
+  @include card-title;
 }
 .tool-card__tag {
-  padding: 8rpx 14rpx;
+  padding: $space-1 14rpx;
   border-radius: $radius-round;
   background: $color-primary-light;
   color: $color-primary;
-  font-size: 20rpx;
+  font-size: $font-tiny;
 }
 .lan-log-status {
   display: block;
-  margin-top: 8rpx;
+  margin-top: $space-1;
   color: $color-text-3;
-  font-size: 22rpx;
+  font-size: $font-xs;
 }
 .lan-log-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16rpx;
+  gap: $space-2;
 }
 .lan-log-actions .hint {
   margin-bottom: 0;
@@ -493,22 +494,22 @@ async function onInject(): Promise<void> {
 .lan-log-clear {
   flex-shrink: 0;
   color: $color-primary;
-  font-size: 24rpx;
+  font-size: $font-caption;
 }
 .lan-log-action-group {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 24rpx;
+  gap: $space-3;
 }
 .lan-log-copy {
   color: $color-primary;
-  font-size: 24rpx;
+  font-size: $font-caption;
 }
 .lan-log-list {
   height: 420rpx;
-  margin-top: 20rpx;
-  padding: 16rpx;
+  margin-top: $space-2-half;
+  padding: $space-2;
   border-radius: $radius-md;
   background: #111827;
   box-sizing: border-box;
@@ -516,11 +517,11 @@ async function onInject(): Promise<void> {
 .lan-log-entry {
   display: grid;
   grid-template-columns: 116rpx 76rpx 1fr;
-  gap: 8rpx;
-  padding: 8rpx 0;
+  gap: $space-1;
+  padding: $space-1 0;
   border-bottom: 1rpx solid rgba(255, 255, 255, 0.08);
   color: #e5e7eb;
-  font-size: 20rpx;
+  font-size: $font-tiny;
   line-height: 1.45;
 }
 .lan-log-time,
@@ -528,7 +529,7 @@ async function onInject(): Promise<void> {
   color: #9ca3af;
 }
 .lan-log-level {
-  font-weight: 700;
+  font-weight: $font-weight-bold;
 }
 .lan-log--debug {
   color: #93c5fd;
@@ -552,21 +553,21 @@ async function onInject(): Promise<void> {
 }
 .lan-log-empty {
   display: block;
-  margin-top: 20rpx;
+  margin-top: $space-2-half;
   color: $color-text-3;
-  font-size: 24rpx;
+  font-size: $font-caption;
 }
 .storage-status {
   display: block;
-  margin-top: 8rpx;
+  margin-top: $space-1;
   color: $color-text-3;
-  font-size: 22rpx;
+  font-size: $font-xs;
 }
 .storage-refresh,
 .storage-clear {
   flex-shrink: 0;
   color: $color-primary;
-  font-size: 24rpx;
+  font-size: $font-caption;
 }
 .storage-clear {
   color: $color-danger;
@@ -575,15 +576,15 @@ async function onInject(): Promise<void> {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16rpx;
+  gap: $space-2;
 }
 .storage-actions .hint {
   margin-bottom: 0;
 }
 .storage-list {
   height: 560rpx;
-  margin-top: 20rpx;
-  padding: 16rpx;
+  margin-top: $space-2-half;
+  padding: $space-2;
   border-radius: $radius-md;
   background: #111827;
   box-sizing: border-box;
@@ -595,52 +596,52 @@ async function onInject(): Promise<void> {
 .storage-key {
   display: block;
   color: #93c5fd;
-  font-size: 23rpx;
-  font-weight: 700;
+  font-size: $font-caption;
+  font-weight: $font-weight-bold;
   word-break: break-all;
 }
 .storage-value {
   display: block;
-  margin-top: 8rpx;
+  margin-top: $space-1;
   color: #e5e7eb;
   font-family: monospace;
-  font-size: 21rpx;
+  font-size: $font-xs;
   line-height: 1.45;
   white-space: pre-wrap;
   word-break: break-all;
 }
 .hint {
   display: block;
-  margin-bottom: 28rpx;
+  margin-bottom: $space-3-half;
 }
 .field {
-  margin-bottom: 24rpx;
+  margin-bottom: $space-3;
 }
 .label {
   display: block;
-  margin-bottom: 12rpx;
+  margin-bottom: $space-1-half;
   color: $color-text-2;
-  font-size: 26rpx;
-  font-weight: 600;
+  font-size: $font-sm;
+  font-weight: $font-weight-semibold;
 }
 .input {
   width: 100%;
   height: 84rpx;
-  padding: 0 24rpx;
+  padding: 0 $space-3;
   box-sizing: border-box;
   border-radius: $radius-md;
   background: $color-fill-light;
   color: $color-text-1;
-  font-size: 28rpx;
+  font-size: $font-body;
 }
 .result {
   display: block;
-  margin-top: 24rpx;
-  padding: 20rpx;
+  margin-top: $space-3;
+  padding: $space-2-half;
   border-radius: $radius-md;
   background: $color-agree-light;
   color: $color-agree;
-  font-size: 24rpx;
+  font-size: $font-caption;
   line-height: 1.5;
 }
 </style>

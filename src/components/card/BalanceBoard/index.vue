@@ -118,28 +118,28 @@ function netClass(netCent: number): string {
   display: flex;
   align-items: center;
   gap: 0;
-  padding: 18rpx 28rpx;
+  padding: $card-row-padding;
   border-bottom: 1rpx solid $color-border;
 }
 
 .balance-board__rank {
   width: 36rpx;
   flex: none;
-  margin-right: 20rpx;
+  margin-right: $space-2-half;
   text-align: center;
-  font-size: 24rpx;
-  font-weight: 700;
-  color: #8a8f99;
+  font-size: $font-caption;
+  font-weight: $font-weight-bold;
+  color: $color-text-3;
 }
 .balance-board__rank--top {
-  color: #2b6de8;
+  color: $color-primary;
 }
 .balance-board__avatar-wrap {
   position: relative;
   width: 60rpx;
   height: 60rpx;
   flex: none;
-  margin-right: 20rpx;
+  margin-right: $space-2-half;
 }
 .balance-board__avatar {
   width: 60rpx;
@@ -149,11 +149,11 @@ function netClass(netCent: number): string {
 }
 .balance-board__avatar-wrap--self .balance-board__avatar {
   box-sizing: border-box;
-  border: 4rpx solid #2b6de8;
+  border: 4rpx solid $color-primary;
 }
 .balance-board__avatar-wrap--fake .balance-board__avatar {
   box-sizing: border-box;
-  border: 4rpx solid #e8544b;
+  border: 4rpx solid $color-danger;
 }
 .balance-board__me-tag {
   position: absolute;
@@ -161,27 +161,27 @@ function netClass(netCent: number): string {
   top: -14rpx;
   z-index: 2;
   transform: translateX(-50%);
-  padding: 2rpx 12rpx;
-  border-radius: 12rpx;
-  background: #2b6de8;
-  color: #fff;
-  font-size: 18rpx;
-  font-weight: 600;
+  padding: 2rpx $space-1-half;
+  border-radius: $radius-badge;
+  background: $color-primary;
+  color: $color-text-inverse;
+  font-size: $font-micro;
+  font-weight: $font-weight-semibold;
   white-space: nowrap;
 }
 .balance-board__me-tag--fake {
-  padding-left: 20rpx;
-  padding-right: 20rpx;
-  background: #e8544b;
+  padding-left: $space-2-half;
+  padding-right: $space-2-half;
+  background: $color-danger;
 }
 .balance-board__avatar--fallback {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #eaf1fe;
-  color: #2b6de8;
-  font-size: 24rpx;
-  font-weight: 600;
+  background: $color-primary-light;
+  color: $color-primary;
+  font-size: $font-caption;
+  font-weight: $font-weight-semibold;
 }
 .balance-board__person {
   display: flex;
@@ -200,7 +200,7 @@ function netClass(netCent: number): string {
   flex: 0 1 auto;
   min-width: 0;
   max-width: 220rpx;
-  font-size: 28rpx;
+  font-size: $font-body;
   color: $color-text-2;
   @include ellipsis;
 }
@@ -209,7 +209,7 @@ function netClass(netCent: number): string {
   @include score-number;
   flex: none;
   margin-left: auto;
-  font-size: 32rpx;
+  font-size: $font-action;
 }
 
 .balance-board__net--up {

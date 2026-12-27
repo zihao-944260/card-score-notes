@@ -38,6 +38,8 @@ export interface AdminUserRow {
   roomCount: number
   /** 作为房主创建的房间数 */
   ownedRoomCount: number
+  /** 完整观看激励广告并成功领取奖励的累计次数 */
+  rewardedAdCount: number
   /** 首次进房时间，近似注册时间 */
   firstSeenAt: string
   /** 最近一次在任一房间出现的时间 */

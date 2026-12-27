@@ -1,17 +1,126 @@
 <script setup lang="ts">
-import { onShow } from '@dcloudio/uni-app'
+import { onShow, onUnload } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 import { useSafeInset } from '@/composables/useSafeInset'
 import { useThemeVars } from '@/composables/useThemeVars'
 import { ensureRoomMode } from '@/utils/roomMode'
 import { ensureAuth } from '@/composables/useAuth'
-import { getVoiceCards } from '@/api/card'
+import BaseButton from '@/components/base/BaseButton/index.vue'
+import { useCardStore } from '@/stores/card'
+import { ApiError } from '@/api/request'
+import { getVoiceCards, startVoiceCardVideo, claimVoiceCard } from '@/api/card'
 const { vars } = useThemeVars()
 const { statusBar, safeBottom } = useSafeInset()
 const count = ref<number | null>(null)
 const state = ref<'loading' | 'offline' | 'error' | 'ready'>('loading')
 const wave = [12, 24, 40, 18, 34, 64, 88, 48, 26, 54, 76, 44, 30, 16, 36, 22, 10]
+const card = useCardStore()
+const phase = ref<'idle' | 'loading' | 'playing' | 'claiming'>('idle')
+const pending = ref('')
+let ad: WechatMiniprogram.RewardedVideoAd | undefined
+let playingTicket = ''
+let storageKey = ''
+
+function toast(title: string) {
+  uni.showToast({ title, icon: 'none' })
+}
+
+function savePending(ticket: string) {
+  pending.value = ticket
+  try {
+    if (ticket) uni.setStorageSync(storageKey, ticket)
+    else uni.removeStorageSync(storageKey)
+  } catch (error) {
+    console.warn('播报卡领取凭证缓存失败', error)
+  }
+}
+
+async function claim() {
+  phase.value = 'claiming'
+  try {
+    count.value = (await claimVoiceCard(pending.value)).remaining
+    savePending('')
+    toast('已领取 1 张播报卡')
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 6010) {
+      savePending('')
+      toast('领取凭证已失效')
+    } else toast('领取未确认，请重试')
+  } finally {
+    phase.value = 'idle'
+  }
+}
+
+function onClose(result: WechatMiniprogram.RewardedVideoAdOnCloseListenerResult) {
+  if (phase.value !== 'playing' || !playingTicket) return
+  const ticket = playingTicket
+  playingTicket = ''
+  if (result?.isEnded !== true) {
+    phase.value = 'idle'
+    toast('完整观看视频才能获得播报卡')
+    return
+  }
+  savePending(ticket)
+  void claim()
+}
+
+function onAdError(error: unknown) {
+  console.warn('激励视频加载失败', error)
+  // 首次 show 失败由下方的 load + show 重试处理。
+  if (phase.value === 'playing') {
+    playingTicket = ''
+    phase.value = 'idle'
+    toast('视频播放失败，请重试')
+  }
+}
+
+// 仅在用户主动观看时创建，普通浏览和返回不触发广告组件的装卸。
+function prepareAd() {
+  if (ad) return
+  if (typeof wx === 'undefined' || !wx.createRewardedVideoAd) return
+  try {
+    ad = wx.createRewardedVideoAd({ adUnitId: 'adunit-61e795f62e2384d6' })
+    ad.onClose(onClose)
+    ad.onError(onAdError)
+  } catch (error) {
+    ad = undefined
+    onAdError(error)
+  }
+}
+onUnload(() => {
+  ad?.offClose(onClose)
+  ad?.offError(onAdError)
+  // 默认广告实例由微信管理，页面退出只解绑本页回调，避免重复销毁。
+  playingTicket = ''
+  ad = undefined
+})
+
+async function earn() {
+  if (state.value !== 'ready' || phase.value !== 'idle') return
+  if (pending.value) return claim()
+  prepareAd()
+  if (!ad) return toast('当前微信版本不支持激励视频')
+  phase.value = 'loading'
+  try {
+    const { ticket } = await startVoiceCardVideo()
+    if (!ad) return
+    try {
+      await ad.show()
+    } catch {
+      if (!ad) return
+      await ad.load()
+      if (!ad) return
+      await ad.show()
+    }
+    playingTicket = ticket
+    phase.value = 'playing'
+  } catch {
+    phase.value = 'idle'
+    toast('视频暂不可用，请稍后重试')
+  }
+}
+
 async function refresh() {
   state.value = 'loading'
   count.value = null
@@ -24,13 +133,20 @@ async function refresh() {
       state.value = 'error'
       return
     }
+    const key = 'voice_reward_' + card.authOpenId
+    if (key !== storageKey) {
+      pending.value = uni.getStorageSync(key) || ''
+      storageKey = key
+    }
     count.value = (await getVoiceCards()).remaining
     state.value = 'ready'
   } catch {
     state.value = 'error'
   }
 }
-onShow(refresh)
+onShow(() => {
+  if (phase.value === 'idle') void refresh()
+})
 </script>
 <template>
   <view class="items" :style="vars + ';padding-top:' + (statusBar + 44) + 'px;'">
@@ -58,6 +174,14 @@ onShow(refresh)
           >余额加载失败，点击重试</view
         >
         <view v-else-if="count === 0" class="notice">播报卡已用完，已解锁的房间仍可继续播报。</view>
+        <view v-if="state === 'ready'" class="reward">
+          <BaseButton :disabled="phase !== 'idle'" @tap="earn">
+            <text v-if="phase === 'claiming'">领取中…</text>
+            <text v-else-if="pending">重新领取 1 张播报卡</text>
+            <text v-else-if="phase !== 'idle'">视频加载中…</text>
+            <text v-else>看完视频广告，领 1 张播报卡</text>
+          </BaseButton>
+        </view>
         <view class="rules card">
           <text class="heading">怎么使用</text>
           <view class="step"
@@ -101,14 +225,14 @@ onShow(refresh)
   min-height: 0;
 }
 .body {
-  padding: 40rpx 32rpx 0;
+  padding: $space-5 $page-gutter 0;
 }
 .ticket {
   display: flex;
   position: relative;
   overflow: hidden;
   height: 286rpx;
-  border-radius: 32rpx;
+  border-radius: $radius-card;
   background-color: #2556cd;
   background-image: linear-gradient(115deg, #1946b8, #326cee 62%, #2556cd);
   color: white;
@@ -125,9 +249,9 @@ onShow(refresh)
 .tag {
   display: inline-block;
   border: 1px solid #ffffff66;
-  border-radius: 40rpx;
-  padding: 5rpx 16rpx;
-  font-size: 21rpx;
+  border-radius: $radius-round;
+  padding: 5rpx $space-2;
+  font-size: $font-xs;
 }
 .title,
 .desc,
@@ -137,12 +261,12 @@ onShow(refresh)
   display: block;
 }
 .title {
-  font-size: 52rpx;
-  font-weight: 700;
-  margin: 26rpx 0 8rpx;
+  font-size: $font-hero;
+  font-weight: $font-weight-bold;
+  margin: 26rpx 0 $space-1;
 }
 .desc {
-  font-size: 24rpx;
+  font-size: $font-caption;
   color: #e3efff;
 }
 .wave {
@@ -156,7 +280,7 @@ onShow(refresh)
 .wave view {
   background: #b8f6ff;
   width: 6rpx;
-  border-radius: 8rpx;
+  border-radius: $radius-sm;
   margin: 0 3rpx;
 }
 .stub {
@@ -167,7 +291,7 @@ onShow(refresh)
   justify-content: center;
   border-left: 2rpx dashed #ffffff80;
   position: relative;
-  font-size: 23rpx;
+  font-size: $font-caption;
 }
 .stub::before,
 .stub::after {
@@ -190,16 +314,16 @@ onShow(refresh)
   font-variant-numeric: tabular-nums;
   line-height: 1.25;
 }
+.reward {
+  margin-top: $card-gap;
+}
 .rules {
-  background-color: #fff;
-  border-radius: 28rpx;
-  margin-top: 40rpx;
-  padding: 36rpx;
+  @include card;
+  margin-top: $card-gap;
+  padding: $card-padding;
 }
 .heading {
-  font-weight: 600;
-  font-size: 32rpx;
-  color: $color-text-1;
+  @include card-title;
 }
 .step > view {
   flex: 1;
@@ -207,15 +331,15 @@ onShow(refresh)
 }
 .step {
   display: flex;
-  margin-top: 32rpx;
-  font-size: 26rpx;
+  margin-top: $space-4;
+  font-size: $font-sm;
   color: $color-text-3;
   line-height: 1.65;
 }
 .strong {
   color: $color-text-1;
-  font-weight: 600;
-  font-size: 28rpx;
+  font-weight: $font-weight-semibold;
+  font-size: $font-body;
   margin-bottom: 6rpx;
 }
 .badge {
@@ -230,7 +354,7 @@ onShow(refresh)
 }
 .notice {
   color: $color-text-3;
-  margin-top: 28rpx;
-  font-size: 26rpx;
+  margin-top: $space-3-half;
+  font-size: $font-sm;
 }
 </style>

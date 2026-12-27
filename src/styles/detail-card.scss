@@ -1,0 +1,65 @@
+// 房间、结算、对局明细共用。由卡片留出四周空间，分隔线和内容共用左右边界。
+.detail-card {
+  margin-top: $card-gap;
+  padding: $card-padding;
+  overflow: hidden;
+}
+
+.detail-card--claims {
+  position: relative;
+  z-index: 100000;
+  overflow: visible;
+}
+
+.detail-card-head {
+  @include card-title;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: $space-2-half;
+}
+
+.detail-card-meta {
+  font-size: $font-xs;
+  font-weight: $font-weight-normal;
+  color: $color-text-3;
+}
+
+.detail-card-divider {
+  border-top: 1rpx solid $color-border;
+}
+
+.detail-card-filter,
+.balance-row,
+.plan-row,
+.history-claim {
+  padding: $space-2-half 0;
+  border-bottom: 1rpx solid $color-border;
+}
+
+.balance-row:last-child,
+.plan-row:last-child,
+.history-claim:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.balance-row,
+.plan-row,
+.history-claim {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+}
+
+.history-claim {
+  position: relative;
+  z-index: 0;
+}
+
+.detail-empty-inline {
+  padding-top: $space-2-half;
+  text-align: center;
+  font-size: $font-caption;
+  color: $color-text-3;
+}

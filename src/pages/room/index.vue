@@ -153,13 +153,14 @@ onShow(() => {
       :show-scrollbar="false"
     >
       <view class="room-scroll-content">
-        <view class="ring-card card">
-          <view class="card-cap"
-            ><text class="card-title">房间成员</text
-            ><text class="card-hint">{{
+        <view class="detail-card ring-card">
+          <view class="detail-card-head"
+            ><text>房间成员</text
+            ><text class="detail-card-meta">{{
               roomMode === 'lan' ? '点自己改资料，点别人记分' : '点头像，向 TA 记一笔'
             }}</text></view
           >
+          <view class="detail-card-divider" />
           <MemberRing
             v-if="members.length"
             :members="members"
@@ -168,13 +169,13 @@ onShow(() => {
             @select="onMemberSelect"
             @edit="profileEditVisible = true"
           />
-          <view v-else class="room-empty">加载中…</view>
+          <view v-else class="detail-empty-inline">加载中…</view>
         </view>
 
-        <view v-if="room?.potEnabled" class="pot-card card">
-          <view class="pot-card__head">
-            <text class="card-title">本把奖池</text>
-            <text class="pot-card__round">{{
+        <view v-if="room?.potEnabled" class="detail-card pot-card">
+          <view class="detail-card-head">
+            <text>本把奖池</text>
+            <text class="detail-card-meta">{{
               room.currentPot
                 ? `第 ${room.currentPot.handNo} 把 · 进行中`
                 : room.lastPot
@@ -182,6 +183,7 @@ onShow(() => {
                   : '底池已开启'
             }}</text>
           </view>
+          <view class="detail-card-divider" />
           <view class="pot-card__summary">
             <view
               ><text class="pot-card__label">当前底池</text
@@ -257,26 +259,30 @@ onShow(() => {
           }}</text>
         </view>
 
-        <view class="claims-card card">
-          <view class="card-cap"
-            ><text class="card-title">本局流水</text
-            ><text class="card-hint">{{
+        <view class="detail-card detail-card--claims">
+          <view class="detail-card-head"
+            ><text>本局流水</text
+            ><text class="detail-card-meta">{{
               claimsLoading ? '加载中…' : `${claimLines.length} 笔记录`
             }}</text></view
           >
-          <ClaimFilterSelect
-            :filter="claimFilter"
-            :members="members"
-            :my-open-id="myOpenId"
-            @change="claimFilter = $event"
-          />
-          <view v-if="claimLines.length === 0 && !claimsLoading" class="claims-empty"
+          <view class="detail-card-divider" />
+          <view class="detail-card-filter">
+            <ClaimFilterSelect
+              flush
+              :filter="claimFilter"
+              :members="members"
+              :my-open-id="myOpenId"
+              @change="claimFilter = $event"
+            />
+          </view>
+          <view v-if="claimLines.length === 0 && !claimsLoading" class="detail-empty-inline"
             >暂无流水</view
           >
           <view
             v-for="c in claimLines"
             :key="c.id"
-            :class="['claim-row', { 'claim-row--withdrawn': c.status === 'reversed' }]"
+            :class="['history-claim', { 'claim-row--withdrawn': c.status === 'reversed' }]"
           >
             <view v-if="c.type === 'pot'" class="claim-pair claim-pair--pot">
               <view class="claim-pot-icon">底</view>
@@ -532,9 +538,11 @@ onShow(() => {
 </template>
 
 <style lang="scss" scoped>
+@import '@/styles/detail-card.scss';
+
 .room-page {
   min-height: 100vh;
-  padding: $space-4;
+  padding: $page-gutter;
   padding-bottom: $space-6;
   background-color: $color-bg-page;
   display: flex;
@@ -595,10 +603,8 @@ onShow(() => {
 }
 
 .room-page__section-title {
+  @include card-title;
   display: block;
-  font-size: $font-md;
-  font-weight: $font-weight-semibold;
-  color: $color-text-1;
   margin-bottom: $space-3;
 }
 
@@ -700,37 +706,37 @@ onShow(() => {
   background: $color-bg-page;
 }
 .room-page__header {
-  margin-bottom: 20rpx;
+  margin-bottom: $space-2-half;
 }
 .room-page__code {
   display: inline-flex;
   align-self: flex-start;
-  padding: 6rpx 16rpx;
-  border-radius: 14rpx;
+  padding: 6rpx $space-2;
+  border-radius: $radius-badge;
   color: $color-primary;
   background: $color-primary-light;
-  font-weight: 700;
+  font-weight: $font-weight-bold;
   letter-spacing: 2rpx;
 }
 .room-page__members,
 .room-page__balances,
 .room-page__claims {
-  background: #fff;
-  border-radius: 32rpx;
-  padding: 28rpx 24rpx;
-  margin-bottom: 20rpx;
+  background: $color-bg-card;
+  border-radius: $radius-card;
+  padding: $space-3-half $space-3;
+  margin-bottom: $space-2-half;
   box-shadow: 0 4rpx 16rpx rgba(26, 29, 36, 0.04);
 }
 .room-page__section-title {
-  font-size: 30rpx;
-  margin-bottom: 20rpx;
+  @include card-title;
+  margin-bottom: $space-2-half;
 }
 .claim-item {
-  background: #fff;
+  background: $color-bg-card;
   border-radius: 0;
   margin: 0;
-  padding: 20rpx 0;
-  border-top: 1rpx solid #ebedf2;
+  padding: $space-2-half 0;
+  border-top: 1rpx solid $color-border;
 }
 .room-page__settle-btn {
   min-height: 92rpx;
@@ -742,40 +748,40 @@ onShow(() => {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  padding: 0 32rpx 0;
+  padding: 0 $page-gutter 0;
   overflow: hidden;
-  background: #f5f6f8;
+  background: $color-bg-page;
 }
 .room-meta {
   display: flex;
   align-items: center;
-  gap: 16rpx;
-  padding: 20rpx 8rpx 24rpx;
+  gap: $space-2;
+  padding: $space-2-half $space-1 $space-3;
   flex: none;
 }
 .room-code {
   display: flex;
   align-items: center;
   gap: 10rpx;
-  padding: 8rpx 20rpx;
-  border-radius: 16rpx;
-  background: #eaf1fe;
-  color: #2b6de8;
-  font-size: 26rpx;
-  font-weight: 700;
+  padding: $space-1 $space-2-half;
+  border-radius: $radius-md;
+  background: $color-primary-light;
+  color: $color-primary;
+  font-size: $font-sm;
+  font-weight: $font-weight-bold;
   letter-spacing: 2rpx;
 }
 .room-meta-info {
-  font-size: 22rpx;
-  color: #8a8f99;
+  font-size: $font-xs;
+  color: $color-text-3;
   white-space: nowrap;
 }
 .room-status {
   padding: 5rpx 14rpx;
-  border-radius: 12rpx;
-  background: #e9f7f0;
-  color: #2bb673;
-  font-size: 20rpx;
+  border-radius: $radius-badge;
+  background: $color-agree-light;
+  color: $color-agree;
+  font-size: $font-tiny;
   white-space: nowrap;
 }
 .room-status:before {
@@ -783,13 +789,13 @@ onShow(() => {
   display: inline-block;
   width: 10rpx;
   height: 10rpx;
-  margin-right: 8rpx;
+  margin-right: $space-1;
   border-radius: 50%;
-  background: #2bb673;
+  background: $color-agree;
 }
 .room-status.ended {
-  background: #f2f3f5;
-  color: #52586a;
+  background: $color-fill;
+  color: $color-text-2;
 }
 .room-status.ended:before {
   display: none;
@@ -801,9 +807,9 @@ onShow(() => {
 .room-settings-open {
   width: 68rpx;
   height: 68rpx;
-  border-radius: 20rpx;
-  background: #fff;
-  border: 2rpx solid #ebedf2;
+  border-radius: $radius-panel;
+  background: $color-bg-card;
+  border: 2rpx solid $color-border;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -822,47 +828,30 @@ onShow(() => {
   margin-bottom: 0;
 }
 .room-scroll-content {
-  padding-bottom: 20rpx;
+  padding-bottom: $space-2-half;
 }
 .room-scroll--active .room-scroll-content {
   padding-bottom: calc(128rpx + env(safe-area-inset-bottom));
 }
-.ring-card,
-.claims-card {
-  overflow: hidden;
-  margin-bottom: 24rpx;
-  border-radius: 32rpx;
-  background: #fff;
-  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+.detail-card {
+  @include card;
+}
+.ring-card {
+  margin-top: 0;
 }
 .pot-card {
-  margin-bottom: 24rpx;
-  padding: 28rpx;
-  border-radius: 32rpx;
-  background: linear-gradient(145deg, #fff, #f8faf9);
-  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+  background: linear-gradient(145deg, $color-bg-card, #f8faf9);
 }
-.pot-card__head,
 .pot-card__summary {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-}
-.pot-card__round {
-  padding: 8rpx 14rpx;
-  border-radius: 999rpx;
-  background: #e9f7f0;
-  color: #20875b;
-  font-size: 20rpx;
-}
-.pot-card__summary {
   align-items: flex-end;
-  margin: 16rpx 4rpx 20rpx;
+  margin: $space-2-half 0;
 }
 .pot-card__label {
   display: block;
-  color: #8a8f99;
-  font-size: 21rpx;
+  color: $color-text-3;
+  font-size: $font-xs;
 }
 .pot-card__total {
   @include score-display;
@@ -872,22 +861,22 @@ onShow(() => {
   line-height: 1.15;
 }
 .pot-card__unit {
-  margin-left: 8rpx;
-  color: #52586a;
-  font-size: 26rpx;
-  font-weight: 500;
+  margin-left: $space-1;
+  color: $color-text-2;
+  font-size: $font-sm;
+  font-weight: $font-weight-medium;
 }
 .pot-card__stake {
-  color: #8a8f99;
+  color: $color-text-3;
   text-align: right;
-  font-size: 21rpx;
+  font-size: $font-xs;
   line-height: 1.6;
 }
 .pot-card__stake-value {
   @include score-number;
   display: block;
-  color: #1a1d24;
-  font-size: 25rpx;
+  color: $color-text-1;
+  font-size: $font-sm;
 }
 .pot-table {
   height: 360rpx;
@@ -937,16 +926,16 @@ onShow(() => {
   bottom: 16rpx;
   text-align: center;
   color: #e4f5eb;
-  font-size: 20rpx;
+  font-size: $font-tiny;
   letter-spacing: 3rpx;
 }
 .pot-card__last {
   display: flex;
   align-items: center;
-  gap: 16rpx;
-  padding: 22rpx 4rpx 0;
-  color: #52586a;
-  font-size: 24rpx;
+  gap: $space-2;
+  padding: 22rpx $space-half 0;
+  color: $color-text-2;
+  font-size: $font-caption;
 }
 .pot-card__last-avatar {
   flex-shrink: 0;
@@ -958,8 +947,8 @@ onShow(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #eaf1fe;
-  color: #2b6de8;
+  background: $color-primary-light;
+  color: $color-primary;
 }
 .pot-card__last-copy {
   flex: 1;
@@ -967,8 +956,8 @@ onShow(() => {
   overflow-wrap: break-word;
 }
 .pot-card__last-name {
-  color: #1a1d24;
-  font-weight: 700;
+  color: $color-text-1;
+  font-weight: $font-weight-bold;
 }
 .pot-button {
   height: 88rpx;
@@ -976,11 +965,11 @@ onShow(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 999rpx;
-  background: #2b6de8;
-  color: #fff;
+  border-radius: $radius-round;
+  background: $color-primary;
+  color: $color-text-inverse;
   font-size: 29rpx;
-  font-weight: 700;
+  font-weight: $font-weight-bold;
   box-shadow: 0 10rpx 22rpx rgba(43, 109, 232, 0.22);
 }
 .pot-button--busy {
@@ -990,99 +979,60 @@ onShow(() => {
   display: block;
   margin-top: 14rpx;
   text-align: center;
-  color: #8a8f99;
-  font-size: 20rpx;
+  color: $color-text-3;
+  font-size: $font-tiny;
   line-height: 1.5;
 }
-.pot-confirm {
-  padding: 34rpx 24rpx 26rpx;
-}
-.pot-confirm__title {
+
+.pot-confirm__title,
+.conversion-prompt__title {
+  @include popup-title;
   display: block;
+  margin-bottom: $space-4;
   text-align: center;
-  color: #1a1d24;
-  font-size: 34rpx;
-  font-weight: 700;
+}
+.pot-confirm__description,
+.conversion-prompt__copy {
+  display: block;
+  color: $color-text-2;
+  text-align: left;
+  font-size: $font-sm;
+  line-height: 1.6;
 }
 .pot-confirm__description {
-  display: block;
-  margin: 20rpx 0 24rpx;
-  color: #52586a;
-  text-align: center;
-  font-size: 25rpx;
-  line-height: 1.6;
+  margin-bottom: $popup-gap;
 }
 .pot-confirm__label {
   display: block;
   margin-bottom: 10rpx;
-  color: #8a8f99;
-  font-size: 22rpx;
+  color: $color-text-3;
+  font-size: $font-xs;
 }
 .pot-confirm__winner {
-  padding: 22rpx 24rpx;
-  border-radius: 20rpx;
-  background: #f2f3f5;
-  color: #1a1d24;
-  font-size: 28rpx;
+  padding: 22rpx $space-3;
+  border-radius: $radius-panel;
+  background: $color-fill;
+  color: $color-text-1;
+  font-size: $font-body;
 }
 .pot-confirm__actions {
   display: flex;
-  gap: 18rpx;
-  margin-top: 26rpx;
+  gap: $space-2;
+  margin-top: $popup-gap;
 }
 .pot-confirm__cancel,
 .pot-confirm__submit {
+  @include popup-action;
   flex: 1;
-  padding: 22rpx;
-  border-radius: 999rpx;
-  text-align: center;
-  font-size: 27rpx;
-  font-weight: 600;
+  min-width: 0;
 }
 .pot-confirm__cancel {
-  color: #52586a;
-  background: #f2f3f5;
+  color: $color-text-2;
+  background: $color-fill;
 }
 .pot-confirm__submit {
-  color: #fff;
-  background: #2b6de8;
-}
-.card-cap {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 24rpx 32rpx 10rpx;
-}
-.card-title {
-  font-size: 30rpx;
-  font-weight: 700;
-  color: #1a1d24;
-}
-.card-hint {
-  font-size: 22rpx;
-  color: #8a8f99;
-}
-.room-empty,
-.claims-empty {
-  padding: 40rpx 0;
-  text-align: center;
-  font-size: 24rpx;
-  color: #8a8f99;
-}
-.claims-card {
-  overflow: visible;
-  position: relative;
-  z-index: 100000;
-  padding-bottom: 8rpx;
-}
-.claim-row {
-  display: flex;
-  position: relative;
-  z-index: 0;
-  align-items: center;
-  gap: 18rpx;
-  padding: 22rpx 28rpx;
-  border-top: 1rpx solid #ebedf2;
+  color: $color-text-inverse;
+  background: $color-primary;
 }
 .claim-row--withdrawn {
   opacity: 0.5;
@@ -1099,10 +1049,10 @@ onShow(() => {
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: #e9f7f0;
+  background: $color-agree-light;
   color: #20875b;
-  font-size: 24rpx;
-  font-weight: 700;
+  font-size: $font-caption;
+  font-weight: $font-weight-bold;
 }
 .claim-avatar-wrap {
   position: relative;
@@ -1115,13 +1065,13 @@ onShow(() => {
   width: 56rpx;
   height: 56rpx;
   box-sizing: border-box;
-  border: 4rpx solid #fff;
+  border: 4rpx solid $color-bg-card;
   border-radius: 50%;
   object-fit: cover;
 }
 .claim-avatar-wrap--self .claim-avatar-image,
 .claim-avatar-wrap--self .claim-avatar-fallback {
-  border-color: #2b6de8;
+  border-color: $color-primary;
 }
 .claim-me-tag {
   position: absolute;
@@ -1129,26 +1079,26 @@ onShow(() => {
   top: -14rpx;
   z-index: 2;
   transform: translateX(-50%);
-  padding: 2rpx 12rpx;
-  border-radius: 12rpx;
-  background: #2b6de8;
-  color: #fff;
-  font-size: 18rpx;
-  font-weight: 600;
+  padding: 2rpx $space-1-half;
+  border-radius: $radius-badge;
+  background: $color-primary;
+  color: $color-text-inverse;
+  font-size: $font-micro;
+  font-weight: $font-weight-semibold;
   white-space: nowrap;
 }
 .claim-arrow {
-  margin: 0 8rpx;
-  color: #2b6de8;
-  font-size: 24rpx;
+  margin: 0 $space-1;
+  color: $color-primary;
+  font-size: $font-caption;
 }
 .claim-avatar-fallback {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #eaf1fe;
-  color: #2b6de8;
-  font-size: 20rpx;
+  background: $color-primary-light;
+  color: $color-primary;
+  font-size: $font-tiny;
 }
 .claim-copy {
   flex: 1;
@@ -1156,21 +1106,21 @@ onShow(() => {
 }
 .claim-line {
   display: block;
-  font-size: 26rpx;
+  font-size: $font-sm;
   line-height: 1.4;
-  color: #1a1d24;
+  color: $color-text-1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .claim-line .bold {
-  font-weight: 600;
+  font-weight: $font-weight-semibold;
 }
 .claim-time {
   display: block;
-  margin-top: 4rpx;
-  font-size: 22rpx;
-  color: #8a8f99;
+  margin-top: $space-half;
+  font-size: $font-xs;
+  color: $color-text-3;
 }
 .claim-score {
   @include score-number;
@@ -1181,9 +1131,9 @@ onShow(() => {
   flex-direction: column;
   align-items: flex-end;
   text-align: right;
-  font-size: 30rpx;
-  font-weight: 700;
-  color: #1a1d24;
+  font-size: $font-base;
+  font-weight: $font-weight-bold;
+  color: $color-text-1;
   font-variant-numeric: tabular-nums;
 }
 .claim-amount--withdrawn {
@@ -1191,19 +1141,19 @@ onShow(() => {
 }
 .withdrawn-label {
   display: block;
-  margin-top: 4rpx;
-  font-size: 18rpx;
-  font-weight: 400;
-  color: #8a8f99;
+  margin-top: $space-half;
+  font-size: $font-micro;
+  font-weight: $font-weight-normal;
+  color: $color-text-3;
 }
 .withdraw-button {
   margin-top: 6rpx;
   padding: 6rpx 14rpx;
-  border-radius: 999rpx;
-  background: #e8544b;
-  color: #fff;
+  border-radius: $radius-round;
+  background: $color-danger;
+  color: $color-text-inverse;
   font-size: 19rpx;
-  font-weight: 600;
+  font-weight: $font-weight-semibold;
   line-height: 1.2;
 }
 .room-bottom-space {
@@ -1215,22 +1165,22 @@ onShow(() => {
   right: 0;
   bottom: 0;
   z-index: 10;
-  padding: 16rpx 32rpx calc(16rpx + env(safe-area-inset-bottom));
+  padding: $space-2 $page-gutter calc($space-2 + env(safe-area-inset-bottom));
   background: transparent;
 }
 .room-button {
   height: 96rpx;
-  border-radius: 999rpx;
+  border-radius: $radius-round;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 28rpx;
-  font-weight: 600;
+  font-size: $font-body;
+  font-weight: $font-weight-semibold;
 }
 .room-button-primary {
   width: 100%;
-  background: #2b6de8;
-  color: #fff;
+  background: $color-primary;
+  color: $color-text-inverse;
   box-shadow:
     0 8rpx 18rpx rgba(25, 75, 170, 0.2),
     0 16rpx 36rpx rgba(43, 109, 232, 0.32);
@@ -1252,7 +1202,7 @@ onShow(() => {
   box-shadow: 0 8rpx 24rpx rgba(43, 109, 232, 0.36);
 }
 .room-button--success {
-  background-color: #2bb673;
+  background-color: $color-agree;
   box-shadow: 0 8rpx 24rpx rgba(43, 182, 115, 0.38);
 }
 .room-button__label {
@@ -1278,102 +1228,63 @@ onShow(() => {
 .refund-rate {
   display: flex;
   justify-content: space-between;
-  margin-top: 20rpx;
-  color: #52586a;
-  font-size: 25rpx;
+  margin-top: $space-2-half;
+  color: $color-text-2;
+  font-size: $font-sm;
 }
 .refund-rate__edit {
-  color: #2b6de8;
+  color: $color-primary;
 }
 .conversion-prompt {
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
   overflow: hidden;
-  padding: 36rpx 24rpx 28rpx;
-}
-.conversion-prompt__title {
-  display: block;
-  text-align: center;
-  font-size: 34rpx;
-  font-weight: 700;
-  color: #1a1d24;
-  white-space: nowrap;
 }
 .conversion-prompt__copy {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-  margin-top: 20rpx;
-  font-size: 25rpx;
-  line-height: 1.6;
-  color: #52586a;
   word-break: break-all;
 }
 .conversion-prompt__actions {
   display: flex;
-  gap: 16rpx;
+  gap: $space-2;
   width: 100%;
   box-sizing: border-box;
-  margin-top: 32rpx;
+  margin-top: $popup-gap;
 }
 .conversion-prompt__cancel,
 .conversion-prompt__confirm {
+  @include popup-action;
   flex: 1;
   min-width: 0;
-  height: 80rpx;
-  border-radius: 999rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 26rpx;
-  font-weight: 600;
-  white-space: nowrap;
 }
 .conversion-prompt__cancel {
-  background: #fff;
-  border: 2rpx solid #2b6de8;
-  color: #2b6de8;
+  background: $color-bg-card;
+  border: 2rpx solid $color-primary;
+  color: $color-primary;
 }
 .conversion-prompt__confirm {
-  background: #2b6de8;
-  color: #fff;
+  background: $color-primary;
+  color: $color-text-inverse;
 }
 .claim-avatar-wrap--fake .claim-avatar-image,
 .claim-avatar-wrap--fake .claim-avatar-fallback {
-  border-color: #e8544b;
+  border-color: $color-danger;
 }
 .claim-me-tag--fake {
-  padding-left: 20rpx;
-  padding-right: 20rpx;
-  background: #e8544b;
-}
-:deep(.base-popup__panel--bottom) {
-  padding: 0;
-  border-radius: 40rpx 40rpx 0 0;
-}
-:deep(.base-popup__panel--center) {
-  padding: 0;
-  border-radius: 40rpx;
-  background: #fff;
-  box-shadow: 0 20rpx 60rpx rgba(26, 29, 36, 0.18);
+  padding-left: $space-2-half;
+  padding-right: $space-2-half;
+  background: $color-danger;
 }
 .qr-sheet {
   width: 100%;
   box-sizing: border-box;
-  padding: 24rpx 32rpx calc(24rpx + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 20rpx;
+  gap: $popup-gap;
 }
 .sheet-grab {
-  align-self: center;
-  width: 72rpx;
-  height: 8rpx;
-  border-radius: 8rpx;
-  background: #d9dce2;
-  margin-bottom: 4rpx;
+  @include popup-grip;
 }
 .qr-heading {
   width: 100%;
@@ -1382,41 +1293,38 @@ onShow(() => {
   align-items: center;
 }
 .qr-title {
-  font-size: 38rpx;
-  line-height: 1.35;
-  font-weight: 800;
-  color: #1a1d24;
+  @include popup-title;
 }
 .qr-subtitle {
-  margin-top: 8rpx;
-  font-size: 24rpx;
-  color: #8a8f99;
+  margin-top: $space-1;
+  font-size: $font-caption;
+  color: $color-text-3;
 }
 .qr-preview {
   width: 360rpx;
   height: 360rpx;
   box-sizing: border-box;
-  padding: 16rpx;
+  padding: $space-2;
   border: 1rpx solid #edf0f5;
-  border-radius: 32rpx;
-  background: #fff;
+  border-radius: $radius-card;
+  background: $color-bg-card;
   box-shadow: 0 12rpx 32rpx rgba(26, 29, 36, 0.07);
 }
 .qr-image {
   width: 100%;
   height: 100%;
-  border-radius: 20rpx;
+  border-radius: $radius-panel;
 }
 .qr-placeholder {
   width: 100%;
   height: 100%;
-  border-radius: 20rpx;
+  border-radius: $radius-panel;
   background: linear-gradient(145deg, #f5f8ff, #f8f9fb);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  color: #2b6de8;
+  color: $color-primary;
 }
 .qr-placeholder--failed {
   background: #fff7f5;
@@ -1431,19 +1339,19 @@ onShow(() => {
   align-items: center;
   justify-content: center;
   font-size: 76rpx;
-  font-weight: 500;
+  font-weight: $font-weight-medium;
   line-height: 1;
 }
 .qr-placeholder-label {
   margin-top: 18rpx;
-  font-size: 22rpx;
-  color: #8a8f99;
+  font-size: $font-xs;
+  color: $color-text-3;
 }
 .qr-code-panel {
   width: 100%;
   box-sizing: border-box;
-  padding: 20rpx 24rpx;
-  border-radius: 24rpx;
+  padding: $space-2-half $space-3;
+  border-radius: $radius-lg;
   background: #f6f8fc;
   display: flex;
   align-items: center;
@@ -1452,56 +1360,51 @@ onShow(() => {
 .qr-code-copy {
   display: flex;
   flex-direction: column;
-  gap: 4rpx;
+  gap: $space-half;
 }
 .qr-code-label {
-  font-size: 20rpx;
-  color: #8a8f99;
+  font-size: $font-tiny;
+  color: $color-text-3;
 }
 .qr-code-large {
-  color: #2b6de8;
-  font-size: 40rpx;
+  color: $color-primary;
+  font-size: $font-lg;
   font-weight: 800;
   letter-spacing: 12rpx;
   line-height: 1.2;
 }
 .qr-copy-button {
-  padding: 12rpx 22rpx;
-  border-radius: 999rpx;
-  background: #eaf1fe;
-  color: #2b6de8;
-  font-size: 22rpx;
-  font-weight: 600;
+  padding: $space-1-half 22rpx;
+  border-radius: $radius-round;
+  background: $color-primary-light;
+  color: $color-primary;
+  font-size: $font-xs;
+  font-weight: $font-weight-semibold;
 }
 .qr-tip {
   text-align: center;
-  font-size: 22rpx;
+  font-size: $font-xs;
   line-height: 1.5;
-  color: #8a8f99;
+  color: $color-text-3;
 }
 .qr-actions {
   width: 100%;
   display: flex;
-  gap: 20rpx;
+  gap: $space-2;
 }
 .qr-refresh,
 .qr-done {
+  @include popup-action;
   flex: 1;
-  height: 92rpx;
-  border-radius: 24rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 28rpx;
-  font-weight: 600;
+  min-width: 0;
 }
 .qr-refresh {
-  background: #f2f3f5;
-  color: #52586a;
+  background: $color-fill;
+  color: $color-text-2;
 }
 .qr-done {
-  background: #2b6de8;
-  color: #fff;
+  background: $color-primary;
+  color: $color-text-inverse;
   box-shadow: 0 10rpx 24rpx rgba(43, 109, 232, 0.22);
 }
 </style>

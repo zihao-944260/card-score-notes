@@ -36,11 +36,14 @@ adminUsersRouter.use(adminAuthMiddleware)
 
 /** 详情页累计净额最多统计这么多间房，超出只算最近的部分（JSON 列无索引，见 §5.6） */
 const NET_ROOM_CAP = 200
+// 按发放记录计次，覆盖历次微信广告位，排除管理员手动发卡。
+const REWARDED_AD_PREFIX = 'wx:adunit-'
 /** 用户列表可排序字段 → 聚合子查询里的列，不透传前端字段名 */
 const USER_SORT = {
   lastSeenAt: 'agg.lastSeenAt',
   firstSeenAt: 'agg.firstSeenAt',
   roomCount: 'agg.roomCount',
+  rewardedAdCount: 'rewardedAdCount',
   nickName: 'nickName',
 } as const
 type UserSortKey = keyof typeof USER_SORT
@@ -64,8 +67,7 @@ function memberWhere(req: Request): Prisma.Sql {
   const parts: Prisma.Sql[] = []
   const keyword = text(req.query.keyword)
   if (keyword) {
-    const like = `%${keyword.replace(/[%_]/g, '')}%`
-    parts.push(Prisma.sql`(nickName LIKE ${like} OR openId LIKE ${like})`)
+    parts.push(Prisma.sql`(LOCATE(${keyword}, nickName) > 0 OR LOCATE(${keyword}, openId) > 0)`)
   }
   const flag = suspiciousFlag(req.query.suspicious)
   if (flag === 'yes') parts.push(Prisma.sql`${SUSPICIOUS_SQL_CONDITION}`)
@@ -89,6 +91,7 @@ interface UserRowSql {
   avatarUrl: string | null
   roomCount: unknown
   ownedRoomCount: unknown
+  rewardedAdCount: unknown
   firstSeenAt: Date | string | null
   lastSeenAt: Date | string | null
 }
@@ -100,6 +103,7 @@ function mapUserRow(row: UserRowSql): AdminUserRow {
     avatarUrl: row.avatarUrl ?? null,
     roomCount: toCount(row.roomCount),
     ownedRoomCount: toCount(row.ownedRoomCount),
+    rewardedAdCount: toCount(row.rewardedAdCount),
     firstSeenAt: toIso(row.firstSeenAt) ?? '',
     lastSeenAt: toIso(row.lastSeenAt) ?? '',
     suspicious: looksLikeTestOpenId(row.openId),
@@ -119,6 +123,8 @@ function bindProjection(request: Request): Prisma.Sql {
         ORDER BY m.lastSeenAt DESC LIMIT 1) AS nickName,
       (SELECT m.avatarUrl FROM CardMember m WHERE m.openId = agg.openId
         ORDER BY m.lastSeenAt DESC LIMIT 1) AS avatarUrl,
+      (SELECT COUNT(*) FROM VoiceCardGrant g WHERE g.openId = agg.openId
+        AND g.adminId LIKE ${REWARDED_AD_PREFIX + '%'}) AS rewardedAdCount,
       (SELECT COUNT(*) FROM CardRoom r WHERE r.ownerOpenId = agg.openId) AS ownedRoomCount
     FROM (
       SELECT openId, COUNT(DISTINCT roomId) AS roomCount,
@@ -280,7 +286,7 @@ adminUsersRouter.get('/users/:openId', async (req: Request, res: Response) => {
     }
 
     const roomIds = memberships.map((row) => row.roomId)
-    const [rooms, settlementCount, claimCount, recentRooms] = await Promise.all([
+    const [rooms, settlementCount, claimCount, recentRooms, rewardedAdCount] = await Promise.all([
       prisma.cardRoom.findMany({
         where: { id: { in: roomIds } },
         select: { id: true, status: true, ownerOpenId: true },
@@ -288,6 +294,9 @@ adminUsersRouter.get('/users/:openId', async (req: Request, res: Response) => {
       prisma.cardSettlement.count({ where: { roomId: { in: roomIds } } }),
       prisma.cardClaim.count({ where: { fromOpenId: openId, status: 'active' } }),
       loadUserRooms(openId, 5, 0, 'all'),
+      prisma.voiceCardGrant.count({
+        where: { openId, adminId: { startsWith: REWARDED_AD_PREFIX } },
+      }),
     ])
 
     // 累计净额：只算最近 NET_ROOM_CAP 间房，JSON 列不可索引，不做全库扫描
@@ -310,6 +319,7 @@ adminUsersRouter.get('/users/:openId', async (req: Request, res: Response) => {
       avatarUrl: latest.avatarUrl ?? null,
       roomCount: new Set(roomIds).size,
       ownedRoomCount,
+      rewardedAdCount,
       firstSeenAt: toIso(earliest(memberships).joinedAt) ?? '',
       lastSeenAt: toIso(latest.lastSeenAt) ?? '',
       suspicious: looksLikeTestOpenId(openId),

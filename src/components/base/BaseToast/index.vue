@@ -29,6 +29,6 @@ defineProps<{
 
 .base-toast__text {
   font-size: $font-sm;
-  color: #ffffff;
+  color: $color-text-inverse;
 }
 </style>

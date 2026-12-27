@@ -181,38 +181,28 @@ async function onSubmit(): Promise<void> {
 </template>
 
 <style lang="scss" scoped>
-:deep(.base-popup__panel) {
-  padding: 0;
-  border-radius: 40rpx 40rpx 0 0;
-}
 .claim-sheet {
   display: flex;
   flex-direction: column;
-  gap: 20rpx;
-  padding: 24rpx 32rpx calc(24rpx + env(safe-area-inset-bottom));
+  gap: $popup-gap;
 }
 .claim-sheet__grab {
-  align-self: center;
-  width: 72rpx;
-  height: 8rpx;
-  border-radius: 8rpx;
-  background: #d9dce2;
-  margin-bottom: 4rpx;
+  @include popup-grip;
 }
 .claim-sheet__target {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 18rpx;
-  padding: 8rpx 0 14rpx;
+  padding: $space-1 0 14rpx;
 }
 .claim-sheet__target-label {
-  font-size: 24rpx;
-  color: #8a8f99;
+  font-size: $font-caption;
+  color: $color-text-3;
 }
 .claim-sheet__target-arrow {
-  font-size: 28rpx;
-  color: #8a8f99;
+  font-size: $font-body;
+  color: $color-text-3;
 }
 .claim-sheet__target image,
 .claim-sheet__target-avatar {
@@ -225,26 +215,26 @@ async function onSubmit(): Promise<void> {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #eaf1fe;
-  color: #2b6de8;
-  font-size: 32rpx;
+  background: $color-primary-light;
+  color: $color-primary;
+  font-size: $font-action;
 }
 .claim-sheet__target-name {
-  font-size: 30rpx;
-  font-weight: 600;
-  color: #1a1d24;
+  font-size: $font-base;
+  font-weight: $font-weight-semibold;
+  color: $color-text-1;
 }
 .claim-sheet__amount-display {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16rpx 28rpx;
-  border-radius: 24rpx;
-  background: #f7f8fa;
+  padding: $space-2 $space-3-half;
+  border-radius: $radius-lg;
+  background: $color-fill-light;
 }
 .claim-sheet__amount-display > text {
-  font-size: 24rpx;
-  color: #8a8f99;
+  font-size: $font-caption;
+  color: $color-text-3;
 }
 .claim-sheet__amount-entry {
   display: flex;
@@ -256,25 +246,25 @@ async function onSubmit(): Promise<void> {
   width: 260rpx;
   height: 64rpx;
   text-align: right;
-  font-size: 48rpx;
+  font-size: $font-xl;
   font-variant-numeric: tabular-nums;
-  color: #1a1d24;
+  color: $color-text-1;
 }
 .claim-sheet__amount-display .small-text {
-  font-size: 22rpx;
-  font-weight: 400;
-  color: #8a8f99;
+  font-size: $font-xs;
+  font-weight: $font-weight-normal;
+  color: $color-text-3;
 }
 .claim-sheet__quick-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 22rpx;
-  color: #8a8f99;
+  font-size: $font-xs;
+  color: $color-text-3;
 }
 .claim-sheet__edit-toggle {
-  color: #2b6de8;
-  font-size: 22rpx;
+  color: $color-primary;
+  font-size: $font-xs;
 }
 .claim-sheet__quick {
   display: flex;
@@ -286,17 +276,17 @@ async function onSubmit(): Promise<void> {
   flex: 1;
   min-width: 0;
   height: 68rpx;
-  border-radius: 20rpx;
-  background: #eaf1fe;
-  color: #2b6de8;
+  border-radius: $radius-panel;
+  background: $color-primary-light;
+  color: $color-primary;
   display: flex;
   align-items: center;
   justify-content: center;
   text-align: center;
-  font-size: 24rpx;
+  font-size: $font-caption;
 }
 .claim-sheet__quick-item.editing {
-  background: #f2f3f5;
+  background: $color-fill;
   border: 2rpx solid #dce5f8;
   box-sizing: border-box;
 }
@@ -305,37 +295,27 @@ async function onSubmit(): Promise<void> {
   width: 100%;
   height: 100%;
   text-align: center;
-  color: #2b6de8;
-  font-size: 24rpx;
+  color: $color-primary;
+  font-size: $font-caption;
 }
 .claim-sheet__note-row {
   display: flex;
   align-items: center;
-  gap: 12rpx;
-  padding: 0 20rpx;
-  border: 2rpx solid #ebedf2;
-  border-radius: 20rpx;
+  gap: $space-1-half;
+  padding: 0 $space-2-half;
+  border: 2rpx solid $color-border;
+  border-radius: $radius-panel;
 }
 .claim-sheet__note {
   flex: 1;
   height: 76rpx;
-  font-size: 24rpx;
-  color: #1a1d24;
+  font-size: $font-caption;
+  color: $color-text-1;
 }
 .claim-sheet__confirm {
-  height: 92rpx;
-  border-radius: 999rpx;
-  background: #2b6de8;
-  color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 30rpx;
-  font-weight: 700;
-  box-shadow: 0 12rpx 32rpx rgba(43, 109, 232, 0.25);
+  @include popup-submit;
 }
 .claim-sheet__confirm--disabled {
-  background: #bac9e6;
-  box-shadow: none;
+  @include popup-submit-disabled;
 }
 </style>

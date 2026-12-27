@@ -145,21 +145,19 @@ function openTimeline(): void {
 }
 
 .about-content {
-  padding: $space-4;
+  padding: $page-gutter;
 }
 
 .card {
-  background: #fff;
-  border-radius: 28rpx;
-  box-shadow: 0 4rpx 16rpx rgba(26, 29, 36, 0.04);
+  @include card;
 }
 
 .about-hero {
   display: flex;
   align-items: center;
   gap: $space-3;
-  padding: 32rpx;
-  margin-bottom: $space-3;
+  padding: $card-padding;
+  margin-bottom: $card-gap;
 }
 
 .about-logo {
@@ -169,22 +167,22 @@ function openTimeline(): void {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #eaf1fe;
-  color: #2b6de8;
-  font-size: 52rpx;
+  background: $color-primary-light;
+  color: $color-primary;
+  font-size: $font-hero;
 }
 
 .about-hero-copy {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 8rpx;
+  gap: $space-1;
 }
 
 .about-title {
   color: $color-text-1;
-  font-size: 36rpx;
-  font-weight: 700;
+  font-size: $font-section;
+  font-weight: $font-weight-bold;
 }
 
 .about-subtitle,
@@ -192,14 +190,14 @@ function openTimeline(): void {
 .about-step-desc,
 .about-footer {
   color: $color-text-3;
-  font-size: 24rpx;
+  font-size: $font-caption;
   line-height: 1.6;
 }
 
 .about-version-area {
   display: flex;
   align-items: center;
-  gap: 4rpx;
+  gap: $space-half;
 }
 
 .about-version-chevron {
@@ -208,22 +206,20 @@ function openTimeline(): void {
 }
 
 .about-section {
-  padding: 30rpx 32rpx;
-  margin-bottom: $space-3;
+  padding: $card-padding;
+  margin-bottom: $card-gap;
 }
 
 .about-section-title {
+  @include card-title;
   display: block;
-  margin-bottom: 24rpx;
-  color: $color-text-1;
-  font-size: 30rpx;
-  font-weight: 700;
+  margin-bottom: $space-3;
 }
 
 .about-step {
   display: flex;
-  gap: 20rpx;
-  margin-bottom: 24rpx;
+  gap: $space-2-half;
+  margin-bottom: $space-3;
 }
 
 .about-step:last-child {
@@ -238,10 +234,10 @@ function openTimeline(): void {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #2b6de8;
-  color: #fff;
-  font-size: 24rpx;
-  font-weight: 700;
+  background: $color-primary;
+  color: $color-text-inverse;
+  font-size: $font-caption;
+  font-weight: $font-weight-bold;
 }
 
 .about-step-copy {
@@ -253,16 +249,16 @@ function openTimeline(): void {
 
 .about-step-title {
   color: $color-text-1;
-  font-size: 28rpx;
-  font-weight: 600;
+  font-size: $font-body;
+  font-weight: $font-weight-semibold;
 }
 
 .about-bullet {
   display: flex;
   gap: 14rpx;
-  margin-bottom: 16rpx;
+  margin-bottom: $space-2;
   color: $color-text-2;
-  font-size: 26rpx;
+  font-size: $font-sm;
   line-height: 1.65;
 }
 
@@ -271,8 +267,8 @@ function openTimeline(): void {
 }
 
 .about-bullet-dot {
-  color: #2b6de8;
-  font-size: 32rpx;
+  color: $color-primary;
+  font-size: $font-action;
   line-height: 1.3;
 }
 
@@ -280,7 +276,7 @@ function openTimeline(): void {
   display: block;
   margin-bottom: 18rpx;
   color: $color-text-2;
-  font-size: 26rpx;
+  font-size: $font-sm;
   line-height: 1.75;
 }
 
@@ -291,7 +287,7 @@ function openTimeline(): void {
 .about-footer {
   display: block;
   text-align: center;
-  padding: 4rpx 0 20rpx;
+  padding: $space-half 0 $space-2-half;
 }
 
 .about-bottom-space {

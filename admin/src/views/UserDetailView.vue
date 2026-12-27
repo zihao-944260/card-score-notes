@@ -142,6 +142,9 @@ function openRoom(row: AdminUserRoomRow) {
           <span>累计净额{{ detail.stats.netCentTruncated ? '（近 200 间）' : '' }}</span>
           <b :class="netTone">{{ detail.stats.totalNetCent }}</b>
         </div>
+        <div class="stat" title="仅统计完整观看并成功领取播报卡的次数">
+          <span>激励广告完播次数</span><b>{{ detail.rewardedAdCount }}</b>
+        </div>
       </div>
 
       <el-tabs v-model="tab" class="tabs">

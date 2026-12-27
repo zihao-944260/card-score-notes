@@ -339,14 +339,15 @@ onUnload(() => {
           <view class="winner-icon">♛</view>
         </view>
 
-        <view v-if="!detailsLoading" class="plan-card card">
+        <view v-if="!detailsLoading" class="detail-card card">
           <view class="detail-card-head"
             ><text>最少转账方案</text
-            ><text>{{
+            ><text class="detail-card-meta">{{
               showPlan ? `${planRows.length} 笔 · ×${conversionRate}` : '结算后生成'
             }}</text></view
           >
-          <view v-if="!showPlan" class="plan-pending">{{
+          <view class="detail-card-divider" />
+          <view v-if="!showPlan" class="detail-empty-inline">{{
             loading ? '正在读取本局积分…' : '暂无结算方案'
           }}</view>
           <view v-for="(t, i) in planRows" :key="i" class="plan-row">
@@ -423,8 +424,10 @@ onUnload(() => {
 
         <view v-if="!detailsLoading" class="detail-card card">
           <view class="detail-card-head"
-            ><text>各家累计积分</text><text>{{ members.length }} 位成员</text></view
+            ><text>各家累计积分</text
+            ><text class="detail-card-meta">{{ members.length }} 位成员</text></view
           >
+          <view class="detail-card-divider" />
           <view v-for="b in displayBalances" :key="b.openId" class="balance-row">
             <view
               :class="[
@@ -465,18 +468,24 @@ onUnload(() => {
           </view>
         </view>
 
-        <view v-if="!detailsLoading && !loadError" class="detail-card card claims-card">
+        <view v-if="!detailsLoading && !loadError" class="detail-card detail-card--claims card">
           <view class="detail-card-head"
             ><text>本局流水</text
-            ><text>{{ claimItems.length }} / {{ allClaimItems.length }} 笔 · 含时间</text></view
+            ><text class="detail-card-meta"
+              >{{ claimItems.length }} / {{ allClaimItems.length }} 笔 · 含时间</text
+            ></view
           >
-          <ClaimFilterSelect
-            :filter="claimFilter"
-            :members="members"
-            :my-open-id="card.authOpenId"
-            @change="onClaimFilterChange"
-          />
-          <view v-if="claimItems.length === 0" class="claims-empty">暂无流水信息</view>
+          <view class="detail-card-divider" />
+          <view class="detail-card-filter">
+            <ClaimFilterSelect
+              flush
+              :filter="claimFilter"
+              :members="members"
+              :my-open-id="card.authOpenId"
+              @change="onClaimFilterChange"
+            />
+          </view>
+          <view v-if="claimItems.length === 0" class="detail-empty-inline">暂无流水信息</view>
           <view
             v-for="c in claimItems"
             :key="c.id"
@@ -567,6 +576,8 @@ onUnload(() => {
 </template>
 
 <style lang="scss" scoped>
+@import '@/styles/detail-card.scss';
+
 .settle-opening {
   position: fixed;
   inset: 0;
@@ -576,26 +587,26 @@ onUnload(() => {
   justify-content: center;
   background: $color-bg-page;
   color: $color-text-3;
-  font-size: 26rpx;
+  font-size: $font-sm;
 }
 .settle-load-state {
-  padding: 24rpx;
+  padding: $space-3;
   text-align: center;
   color: $color-text-3;
-  font-size: 26rpx;
+  font-size: $font-sm;
 }
 .settle-retry {
-  margin-top: 16rpx;
-  padding: 12rpx 24rpx;
-  border-radius: 20rpx;
+  margin-top: $space-2;
+  padding: $space-1-half $space-3;
+  border-radius: $radius-panel;
   background: $color-bg-card;
   color: $color-primary;
-  font-size: 26rpx;
+  font-size: $font-sm;
   line-height: 1.5;
 }
 .settle-page {
   min-height: 100vh;
-  padding: $space-4;
+  padding: $page-gutter;
   background-color: $color-bg-page;
   display: flex;
   flex-direction: column;
@@ -623,10 +634,8 @@ onUnload(() => {
 }
 
 .settle-page__section-title {
+  @include card-title;
   display: block;
-  font-size: $font-md;
-  font-weight: $font-weight-semibold;
-  color: $color-text-1;
   margin-bottom: $space-3;
 }
 
@@ -704,13 +713,13 @@ onUnload(() => {
   background: $color-bg-page;
 }
 .settle-page__balances {
-  background: #fff;
-  border-radius: 32rpx;
-  padding: 28rpx;
+  background: $color-bg-card;
+  border-radius: $radius-card;
+  padding: $space-3-half;
   box-shadow: 0 4rpx 16rpx rgba(26, 29, 36, 0.04);
 }
 .settle-balance {
-  border-radius: 20rpx;
+  border-radius: $radius-panel;
   margin-bottom: 10rpx;
 }
 .settle-page__btn {
@@ -722,14 +731,12 @@ onUnload(() => {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  padding: 0 32rpx;
+  padding: 0 $page-gutter;
   overflow: hidden;
-  background: #f5f6f8;
+  background: $color-bg-page;
 }
 .settle-page .card {
-  background: #fff;
-  border-radius: 40rpx;
-  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+  @include card;
 }
 .settle-scroll {
   flex: 1;
@@ -737,21 +744,21 @@ onUnload(() => {
   min-height: 0;
 }
 .settle-content {
-  padding: 12rpx 0 20rpx;
+  padding: $space-1-half 0 $space-2-half;
 }
 .settle-summary {
-  padding: 36rpx 36rpx 32rpx;
-  background: linear-gradient(120deg, #2b6de8, #4a86f0);
-  color: #fff;
-  border-radius: 40rpx;
+  padding: 36rpx 36rpx $space-4;
+  background: $grad-brand;
+  color: $color-text-inverse;
+  border-radius: $radius-card;
   box-shadow: 0 16rpx 44rpx rgba(43, 109, 232, 0.28);
 }
 .settle-summary-top {
   display: flex;
   align-items: center;
-  gap: 16rpx;
-  font-size: 34rpx;
-  font-weight: 700;
+  gap: $space-2;
+  font-size: $font-md;
+  font-weight: $font-weight-bold;
 }
 .summary-check {
   width: 52rpx;
@@ -761,31 +768,31 @@ onUnload(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 28rpx;
+  font-size: $font-body;
 }
 .settle-summary-meta {
   display: flex;
-  gap: 28rpx;
-  margin-top: 16rpx;
-  font-size: 22rpx;
+  gap: $space-3-half;
+  margin-top: $space-2;
+  font-size: $font-xs;
   opacity: 0.86;
 }
 .balance-chips {
   display: flex;
   gap: 14rpx;
-  margin-top: 28rpx;
+  margin-top: $space-3-half;
 }
 .balance-chip {
   flex: 1;
   min-width: 0;
-  padding: 16rpx 8rpx;
+  padding: $space-2 $space-1;
   text-align: center;
-  border-radius: 24rpx;
+  border-radius: $radius-lg;
   background: rgba(255, 255, 255, 0.14);
 }
 .balance-chip > text:first-child {
   display: block;
-  font-size: 20rpx;
+  font-size: $font-tiny;
   opacity: 0.86;
   white-space: nowrap;
   overflow: hidden;
@@ -794,7 +801,7 @@ onUnload(() => {
 .balance-value {
   display: block;
   margin-top: 6rpx;
-  font-size: 32rpx;
+  font-size: $font-action;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
@@ -803,39 +810,6 @@ onUnload(() => {
 }
 .balance-value.down {
   color: #ffc4bf;
-}
-.plan-card {
-  margin-top: 28rpx;
-  padding: 12rpx 0;
-  border-radius: 36rpx;
-  overflow: hidden;
-}
-.plan-card-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 16rpx 32rpx 8rpx;
-}
-.plan-heading {
-  font-size: 30rpx;
-  font-weight: 700;
-}
-.plan-hint {
-  font-size: 22rpx;
-  color: #8a8f99;
-}
-.plan-pending {
-  padding: 40rpx 32rpx;
-  text-align: center;
-  font-size: 24rpx;
-  color: #8a8f99;
-}
-.plan-row {
-  display: flex;
-  align-items: center;
-  gap: 18rpx;
-  padding: 22rpx 30rpx;
-  border-top: 1rpx solid #ebedf2;
 }
 .plan-pair {
   display: flex;
@@ -846,12 +820,12 @@ onUnload(() => {
   height: 68rpx;
   border-radius: 50%;
   object-fit: cover;
-  border: 4rpx solid #fff;
+  border: 4rpx solid $color-bg-card;
 }
 .plan-arrow {
   margin: 0 6rpx;
-  color: #2b6de8;
-  font-size: 24rpx;
+  color: $color-primary;
+  font-size: $font-caption;
 }
 .plan-who {
   flex: 1;
@@ -859,13 +833,13 @@ onUnload(() => {
 }
 .plan-who > text {
   display: block;
-  font-size: 24rpx;
+  font-size: $font-caption;
 }
 .plan-who .small-text {
   display: block;
-  margin-top: 4rpx;
-  font-size: 20rpx;
-  color: #8a8f99;
+  margin-top: $space-half;
+  font-size: $font-tiny;
+  color: $color-text-3;
 }
 .plan-amount {
   @include score-number;
@@ -874,9 +848,9 @@ onUnload(() => {
   white-space: nowrap;
 }
 .plan-amount .small-text {
-  font-size: 22rpx;
-  font-weight: 400;
-  color: #8a8f99;
+  font-size: $font-xs;
+  font-weight: $font-weight-normal;
+  color: $color-text-3;
 }
 .plan-check {
   width: 52rpx;
@@ -891,46 +865,45 @@ onUnload(() => {
 .plan-progress {
   display: flex;
   align-items: center;
-  gap: 16rpx;
-  padding: 20rpx 32rpx 24rpx;
-  font-size: 22rpx;
-  color: #52586a;
-  font-weight: 600;
+  gap: $space-2;
+  padding: $space-2-half $space-4 $space-3;
+  font-size: $font-xs;
+  color: $color-text-2;
+  font-weight: $font-weight-semibold;
 }
 .progress-track {
   flex: 1;
   height: 12rpx;
   border-radius: 6rpx;
-  background: #f2f3f5;
+  background: $color-fill;
   overflow: hidden;
 }
 .progress-fill {
   width: 0;
   height: 100%;
-  background: #2bb673;
+  background: $color-agree;
 }
 .matrix-card {
-  margin-top: 24rpx;
-  border-radius: 32rpx;
+  margin-top: $card-gap;
   overflow: hidden;
 }
 .matrix-head {
   display: flex;
   align-items: center;
-  gap: 16rpx;
-  padding: 28rpx 32rpx;
+  gap: $space-2;
+  padding: $space-3-half $space-4;
 }
 .matrix-head .bold {
   flex: 1;
-  font-size: 30rpx;
+  font-size: $font-base;
 }
 .matrix-head > text:nth-child(2) {
-  font-size: 22rpx;
-  color: #8a8f99;
+  font-size: $font-xs;
+  color: $color-text-3;
 }
 .matrix-chevron {
-  font-size: 36rpx;
-  color: #8a8f99;
+  font-size: $font-section;
+  color: $color-text-3;
   transition: transform 0.2s;
 }
 .matrix-card.open .matrix-chevron {
@@ -939,30 +912,30 @@ onUnload(() => {
 .matrix-row {
   display: flex;
   align-items: center;
-  gap: 12rpx;
-  padding: 18rpx 32rpx;
-  border-top: 1rpx solid #ebedf2;
-  font-size: 24rpx;
+  gap: $space-1-half;
+  padding: $card-row-padding;
+  border-top: 1rpx solid $color-border;
+  font-size: $font-caption;
 }
 .matrix-arrow {
-  color: #2b6de8;
+  color: $color-primary;
 }
 .matrix-grow {
   flex: 1;
 }
 .matrix-value {
-  font-weight: 700;
+  font-weight: $font-weight-bold;
 }
 .settle-note {
   display: flex;
   gap: 14rpx;
-  margin: 28rpx 8rpx 0;
-  padding: 24rpx 28rpx;
-  border-radius: 24rpx;
-  background: #eaf1fe;
-  font-size: 22rpx;
+  margin: $space-3-half $space-1 0;
+  padding: $space-3 $space-3-half;
+  border-radius: $radius-lg;
+  background: $color-primary-light;
+  font-size: $font-xs;
   line-height: 1.6;
-  color: #52586a;
+  color: $color-text-2;
 }
 .settle-bottom-space {
   height: 20rpx;
@@ -975,54 +948,54 @@ onUnload(() => {
   z-index: 10;
   display: flex;
   gap: 18rpx;
-  padding: 16rpx 32rpx calc(16rpx + env(safe-area-inset-bottom));
+  padding: $space-2 $page-gutter calc($space-2 + env(safe-area-inset-bottom));
   background: rgba(245, 246, 248, 0.96);
 }
 .settle-action-secondary,
 .settle-action-primary {
   height: 96rpx;
-  border-radius: 999rpx;
+  border-radius: $radius-round;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 28rpx;
-  font-weight: 600;
+  font-size: $font-body;
+  font-weight: $font-weight-semibold;
 }
 .settle-action-secondary {
   width: 36%;
-  background: #fff;
-  border: 2rpx solid #ebedf2;
-  color: #52586a;
+  background: $color-bg-card;
+  border: 2rpx solid $color-border;
+  color: $color-text-2;
 }
 .settle-action-primary {
   flex: 1;
-  background: #2b6de8;
-  color: #fff;
+  background: $color-primary;
+  color: $color-text-inverse;
   box-shadow: 0 12rpx 32rpx rgba(43, 109, 232, 0.28);
 }
 .waiting-owner,
 .settle-finished {
   flex: 1;
   height: 92rpx;
-  border-radius: 999rpx;
+  border-radius: $radius-round;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f2f3f5;
-  color: #52586a;
-  font-size: 26rpx;
+  background: $color-fill;
+  color: $color-text-2;
+  font-size: $font-sm;
 }
 .settle-content {
-  padding: 12rpx 0 24rpx;
+  padding: $space-1-half 0 $space-3;
 }
 .result-card {
   display: flex;
   align-items: center;
-  gap: 24rpx;
-  padding: 28rpx 30rpx;
+  gap: $space-3;
+  padding: $card-padding;
   border: 2rpx solid #cdeeda;
-  border-radius: 36rpx;
-  background: linear-gradient(120deg, #e9f7f0, #f3fbf7);
+  border-radius: $radius-card;
+  background: linear-gradient(120deg, $color-agree-light, #f3fbf7);
 }
 .result-card.loss {
   border-color: #f5d5d2;
@@ -1030,7 +1003,7 @@ onUnload(() => {
 }
 .result-card.draw {
   border-color: #e5e7eb;
-  background: linear-gradient(120deg, #f2f3f5, #fafafa);
+  background: linear-gradient(120deg, $color-fill, #fafafa);
 }
 .result-score {
   @include score-display;
@@ -1040,36 +1013,34 @@ onUnload(() => {
   line-height: 1;
 }
 .result-score.pos {
-  color: #2bb673;
+  color: $color-agree;
 }
 .result-score.neg {
-  color: #e8544b;
+  color: $color-danger;
 }
 .result-score.zero {
-  color: #8a8f99;
+  color: $color-text-3;
 }
 .result-copy {
   flex: 1;
   min-width: 0;
 }
 .result-title {
+  @include card-title($color-agree);
   display: block;
-  font-size: 30rpx;
-  font-weight: 700;
-  color: #2bb673;
   white-space: nowrap;
 }
 .result-card.loss .result-title {
-  color: #e8544b;
+  color: $color-danger;
 }
 .result-card.draw .result-title {
-  color: #52586a;
+  color: $color-text-2;
 }
 .result-meta {
   display: block;
   margin-top: 10rpx;
-  font-size: 20rpx;
-  color: #52586a;
+  font-size: $font-tiny;
+  color: $color-text-2;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1079,44 +1050,18 @@ onUnload(() => {
   height: 76rpx;
   flex: none;
   border-radius: 50%;
-  background: #2bb673;
-  color: #fff;
+  background: $color-agree;
+  color: $color-text-inverse;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 38rpx;
 }
 .result-card.loss .winner-icon {
-  background: #e8544b;
+  background: $color-danger;
 }
 .result-card.draw .winner-icon {
-  background: #8a8f99;
-}
-.detail-card {
-  margin-top: 24rpx;
-  padding: 12rpx 0;
-  border-radius: 32rpx;
-  overflow: hidden;
-}
-.detail-card-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 18rpx 32rpx 8rpx;
-  font-size: 30rpx;
-  font-weight: 700;
-}
-.detail-card-head text:last-child {
-  font-size: 22rpx;
-  font-weight: 400;
-  color: #8a8f99;
-}
-.balance-row {
-  display: flex;
-  align-items: center;
-  gap: 18rpx;
-  padding: 18rpx 32rpx;
-  border-top: 1rpx solid #ebedf2;
+  background: $color-text-3;
 }
 .balance-avatar {
   width: 60rpx;
@@ -1135,51 +1080,31 @@ onUnload(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 28rpx;
-  color: #1a1d24;
+  font-size: $font-body;
+  color: $color-text-1;
 }
 .balance-me {
-  margin-left: 12rpx;
-  padding: 2rpx 8rpx;
-  border-radius: 10rpx;
-  background: #eaf1fe;
-  color: #2b6de8;
-  font-size: 20rpx;
+  margin-left: $space-1-half;
+  padding: 2rpx $space-1;
+  border-radius: $radius-badge;
+  background: $color-primary-light;
+  color: $color-primary;
+  font-size: $font-tiny;
 }
 .balance-net {
   @include score-number;
   flex: none;
-  font-size: 32rpx;
+  font-size: $font-action;
   font-variant-numeric: tabular-nums;
 }
 .balance-net.pos {
-  color: #2bb673;
+  color: $color-agree;
 }
 .balance-net.neg {
-  color: #e8544b;
+  color: $color-danger;
 }
 .balance-net.zero {
-  color: #8a8f99;
-}
-.plan-card {
-  margin-top: 24rpx;
-  padding: 12rpx 0;
-  border-radius: 32rpx;
-  overflow: hidden;
-}
-.plan-pending,
-.claims-empty {
-  padding: 32rpx;
-  text-align: center;
-  font-size: 24rpx;
-  color: #8a8f99;
-}
-.plan-row {
-  display: flex;
-  align-items: center;
-  gap: 18rpx;
-  padding: 20rpx 28rpx;
-  border-top: 1rpx solid #ebedf2;
+  color: $color-text-3;
 }
 .plan-pair {
   display: flex;
@@ -1191,41 +1116,26 @@ onUnload(() => {
   height: 60rpx;
   border-radius: 50%;
   object-fit: cover;
-  border: 4rpx solid #fff;
+  border: 4rpx solid $color-bg-card;
 }
 .plan-arrow {
   margin: 0 6rpx;
-  color: #2b6de8;
-  font-size: 24rpx;
+  color: $color-primary;
+  font-size: $font-caption;
 }
 .plan-who {
   flex: 1;
   min-width: 0;
-  font-size: 26rpx;
+  font-size: $font-sm;
 }
 .plan-who .bold {
-  font-weight: 600;
+  font-weight: $font-weight-semibold;
 }
 .plan-amount {
   flex: none;
-  font-size: 32rpx;
-  font-weight: 700;
+  font-size: $font-action;
+  font-weight: $font-weight-bold;
   font-variant-numeric: tabular-nums;
-}
-.claims-card {
-  margin-top: 24rpx;
-  position: relative;
-  z-index: 100000;
-  overflow: visible;
-}
-.history-claim {
-  display: flex;
-  position: relative;
-  z-index: 0;
-  align-items: center;
-  gap: 18rpx;
-  padding: 20rpx 28rpx;
-  border-top: 1rpx solid #ebedf2;
 }
 .history-claim--withdrawn {
   opacity: 0.5;
@@ -1242,16 +1152,16 @@ onUnload(() => {
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: #e9f7f0;
+  background: $color-agree-light;
   color: #20875b;
-  font-size: 22rpx;
-  font-weight: 700;
+  font-size: $font-xs;
+  font-weight: $font-weight-bold;
 }
 .claim-pair image {
   width: 56rpx;
   height: 56rpx;
   flex: none;
-  border: 4rpx solid #fff;
+  border: 4rpx solid $color-bg-card;
   border-radius: 50%;
   object-fit: cover;
 }
@@ -1260,8 +1170,8 @@ onUnload(() => {
 }
 .claim-pair > text {
   margin: 0 6rpx;
-  color: #2b6de8;
-  font-size: 22rpx;
+  color: $color-primary;
+  font-size: $font-xs;
 }
 .claim-copy {
   flex: 1;
@@ -1272,18 +1182,18 @@ onUnload(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 24rpx;
+  font-size: $font-caption;
   line-height: 1.5;
-  color: #1a1d24;
+  color: $color-text-1;
 }
 .claim-names .bold {
-  font-weight: 600;
+  font-weight: $font-weight-semibold;
 }
 .claim-time {
   display: block;
-  margin-top: 4rpx;
-  font-size: 20rpx;
-  color: #8a8f99;
+  margin-top: $space-half;
+  font-size: $font-tiny;
+  color: $color-text-3;
 }
 .claim-score {
   @include score-number;
@@ -1293,8 +1203,8 @@ onUnload(() => {
   flex-direction: column;
   align-items: flex-end;
   flex: none;
-  font-size: 30rpx;
-  font-weight: 700;
+  font-size: $font-base;
+  font-weight: $font-weight-bold;
   font-variant-numeric: tabular-nums;
 }
 .claim-amount--withdrawn {
@@ -1302,10 +1212,10 @@ onUnload(() => {
 }
 .withdrawn-label {
   display: block;
-  margin-top: 4rpx;
-  font-size: 18rpx;
-  font-weight: 400;
-  color: #8a8f99;
+  margin-top: $space-half;
+  font-size: $font-micro;
+  font-weight: $font-weight-normal;
+  color: $color-text-3;
 }
 .settle-bottom-space {
   height: 20rpx;
@@ -1326,11 +1236,11 @@ onUnload(() => {
 }
 .settle-avatar-wrap--self image {
   box-sizing: border-box;
-  border: 4rpx solid #2b6de8;
+  border: 4rpx solid $color-primary;
 }
 .settle-avatar-wrap--fake image {
   box-sizing: border-box;
-  border: 4rpx solid #e8544b;
+  border: 4rpx solid $color-danger;
 }
 .settle-avatar-me-tag {
   position: absolute;
@@ -1338,19 +1248,19 @@ onUnload(() => {
   top: -14rpx;
   z-index: 2;
   transform: translateX(-50%);
-  padding: 2rpx 12rpx;
-  border-radius: 12rpx;
-  background: #2b6de8;
-  color: #fff;
-  font-size: 18rpx;
-  font-weight: 600;
+  padding: 2rpx $space-1-half;
+  border-radius: $radius-badge;
+  background: $color-primary;
+  color: $color-text-inverse;
+  font-size: $font-micro;
+  font-weight: $font-weight-semibold;
   line-height: 1.25;
   white-space: nowrap;
 }
 .settle-avatar-me-tag--fake {
-  padding-left: 20rpx;
-  padding-right: 20rpx;
-  background: #e8544b;
+  padding-left: $space-2-half;
+  padding-right: $space-2-half;
+  background: $color-danger;
 }
 .plan-avatar-wrap .plan-avatar,
 .claim-avatar-wrap image {
@@ -1361,15 +1271,15 @@ onUnload(() => {
   object-fit: cover;
 }
 .claim-pair .claim-avatar-wrap image {
-  border: 4rpx solid #fff;
+  border: 4rpx solid $color-bg-card;
 }
 .settle-avatar-wrap--self.claim-avatar-wrap image {
-  border: 4rpx solid #2b6de8;
+  border: 4rpx solid $color-primary;
 }
 .settle-avatar-wrap--fake.claim-avatar-wrap image {
-  border: 4rpx solid #e8544b;
+  border: 4rpx solid $color-danger;
 }
 .balance-avatar-wrap--self .balance-avatar {
-  border: 4rpx solid #2b6de8;
+  border: 4rpx solid $color-primary;
 }
 </style>
