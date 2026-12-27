@@ -48,6 +48,13 @@ test('转送语音按昵称和积分复用，局域网禁用缓存播放及网�
   const cached = await api.voiceFile('r', 'd', '小明', 20)
   assert.equal(cached.path, file.path)
   assert.equal(cached.source, 'local')
+  deps['@/api/request'].post = async (_, body) => {
+    assert.equal(body.roomVoice, false)
+    return { source: 'server', audio: 'cG90', name: '小明', points: 20, pot: true }
+  }
+  const pot = await api.voiceFile('r', 'pot', '小明', 20, { roomVoice: false, pot: true })
+  assert.equal(files.get(pot.path), 'cG90')
+  assert.notEqual(file.path, pot.path)
   online = false
   await assert.rejects(api.voiceFile('lan', 'e', '小明', 20), /offline/)
   await assert.rejects(api.voiceFile('lan', 'f', '小明', 21), /offline/)

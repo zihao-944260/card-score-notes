@@ -8,7 +8,7 @@
  *
  * 驱动 stores/card.ts 的 currentRoom / balances / activeTransferToast
  */
-import { reportPlayback, voiceFile } from './transferVoice'
+import { reportPlayback, voiceFile, type VoiceContext } from './transferVoice'
 import { watch, isRef, onUnmounted, ref, type Ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { useCardStore } from '@/stores/card'
@@ -178,7 +178,7 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
       case 'room.pot.updated':
         if (msg.payload.payout) {
           const item = msg.payload.payout as RoomClaimsSnapshot['items'][number]
-          notifyTransfer(item.id, item.fromOpenId, item.amountCent, '底池', item.toOpenId, true)
+          notifyPot(item.id, item.toOpenId, item.amountCent)
         }
         void syncState(true)
         break
@@ -247,13 +247,26 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     return card.currentRoom?.members?.find((m) => m.openId === card.authOpenId)?.personalVoice
   }
 
+  function notifyPot(id: string, recipient: string, points: number) {
+    const state = card.currentRoom
+    if (!id || disposed || notified.has(id) || state?.status !== 'active') return
+    const all = state.roomVoice === true
+    if ((all ? state.ownerOpenId : recipient) !== card.authOpenId) return
+    notified.add(id)
+    const name = state.members.find((m) => m.openId === recipient)?.nickName || '用户'
+    enqueue(id, all ? '底池' : name, points, {
+      roomVoice: all,
+      pot: true,
+      toName: all ? name : undefined,
+    })
+  }
+
   function notifyTransfer(
     id: string,
     from: string,
     amountCent: number,
     fromName?: string,
     to = card.authOpenId,
-    pot = false,
   ): void {
     if (disposed || (id && notified.has(id))) return
     const state = card.currentRoom
@@ -263,9 +276,12 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     const sender = state?.members.find((m) => m.openId === from)
     if (state?.roomVoice && state.ownerOpenId === me && personalVoice() != null) {
       const receiver = state.members.find((m) => m.openId === to)
-      enqueue(id, fromName || sender?.nickName || '用户', amountCent, receiver?.nickName || '用户')
+      enqueue(id, fromName || sender?.nickName || '用户', amountCent, {
+        roomVoice: true,
+        toName: receiver?.nickName || '用户',
+      })
     }
-    if (pot || to !== me) return
+    if (to !== me) return
     card.unreadTransferCount++
     if (!card.settings.transferReminder) return
 
@@ -303,7 +319,13 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
     { flush: 'sync' },
   )
 
-  function enqueue(id: string, name: string, amountCent: number, toName?: string) {
+  function enqueue(
+    id: string,
+    name: string,
+    amountCent: number,
+    context: VoiceContext = { roomVoice: false },
+  ) {
+    const { roomVoice } = context
     const room = rid()
     const generation = epoch
     const enabled = () =>
@@ -312,7 +334,7 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
       generation === epoch &&
       rid() === room &&
       card.currentRoom?.status === 'active' &&
-      (toName
+      (roomVoice
         ? personalVoice() != null &&
           card.currentRoom.roomVoice &&
           card.currentRoom.ownerOpenId === card.authOpenId
@@ -321,8 +343,8 @@ export function useRoomSocket(roomId: string | Ref<string>, options: UseRoomSock
       .then(async () => {
         if (!enabled()) return
         try {
-          const { path, source } = await voiceFile(room, id, name, amountCent, toName)
-          if (enabled()) await play(path, () => reportPlayback(room, id, !!toName, source))
+          const { path, source } = await voiceFile(room, id, name, amountCent, context)
+          if (enabled()) await play(path, () => reportPlayback(room, id, roomVoice, source))
         } catch {
           if (enabled()) await play('/static/audio/ding.wav')
         }

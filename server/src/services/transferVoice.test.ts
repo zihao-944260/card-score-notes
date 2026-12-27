@@ -7,9 +7,12 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { recordXfyunCall } from './voiceMetrics'
 vi.mock('./voiceMetrics', () => ({ recordXfyunCall: vi.fn() }))
-import { announcement, transferVoice } from './transferVoice'
+import { announcement, potAnnouncement, transferVoice } from './transferVoice'
 
 it('按积分原值播报并清理昵称', () => {
+  expect(potAnnouncement('小明🐱', 20)).toBe('小明领取本次底池积分二十分。')
+  expect(potAnnouncement('小红', 105)).toBe('小红领取本次底池积分一百零五分。')
+  expect(announcement('底池', 20, '小红')).toBe('底池转给小红二十积分。')
   expect(announcement('小明🐱', 20)).toBe('收到小明转送二十分。')
   expect(announcement('小明', 20, '小红')).toBe('小明转给小红二十积分。')
   expect(announcement('🚀', 10010)).toBe('收到牌友转送一万零一十分。')

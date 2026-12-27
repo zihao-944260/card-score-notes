@@ -9,6 +9,7 @@ import type { Server } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import dotenv from 'dotenv'
 import { getPrisma, disconnectPrisma } from '../db/prisma'
+import * as speech from '../services/transferVoice'
 import { signJwt } from '../auth/middleware'
 import { potRouter } from './pot'
 import { settleRouter } from './settle'
@@ -313,6 +314,52 @@ describe.skipIf(!enabled)('房间账本与真实数据库事务', () => {
     return ((await response.json()) as { data: Record<string, unknown> }).data
   }
 
+  it('底池领取播报本把总额，个人仅领取人可播，全房仅房主可播', async () => {
+    const roomId = await createRoom()
+    const db = getPrisma()
+    await db.cardMember.updateMany({ where: { roomId }, data: { personalVoice: true } })
+    await post(roomId, 'pot-settings', { enabled: true, stakeCent: 5 })
+    const socket = new WebSocket(
+      `${base.replace('http', 'ws')}/?roomId=${roomId}&token=${signJwt(peer)}`,
+    )
+    const synth = vi
+      .spyOn(speech, 'transferVoice')
+      .mockResolvedValue({ audio: 'bXAz', source: 'server' })
+    try {
+      await once(socket, 'message')
+      const broadcast = once(socket, 'message')
+      const hand = await current(roomId)
+      expect((await post(roomId, 'pot/claim', { handId: hand.id }, peer)).code).toBe(0)
+      const [message] = await broadcast
+      const { event, payload } = JSON.parse(message.toString())
+      expect(event).toBe('room.pot.updated')
+      expect(payload.payout).toMatchObject({ toOpenId: peer, amountCent: 10 })
+      const path = 'claims/' + payload.payout.id + '/voice'
+      expect((await post(roomId, path, { roomVoice: false }, owner)).code).toBe(6001)
+      expect((await post(roomId, path, { roomVoice: false }, peer)).data).toMatchObject({
+        name: '玩家',
+        points: 10,
+        pot: true,
+      })
+      await db.cardRoom.update({ where: { id: roomId }, data: { roomVoice: true } })
+      expect((await post(roomId, path, { roomVoice: false }, peer)).code).toBe(6001)
+      expect((await post(roomId, path, { roomVoice: true }, peer)).code).toBe(6001)
+      expect((await post(roomId, path, { roomVoice: true }, owner)).data).toMatchObject({
+        name: '底池',
+        toName: '玩家',
+        points: 10,
+        pot: true,
+      })
+      expect(synth.mock.calls.map((call) => call[0])).toEqual([
+        '玩家领取本次底池积分十分。',
+        '玩家领取本次底池积分十分。',
+      ])
+    } finally {
+      synth.mockRestore()
+      socket.close()
+    }
+  })
+
   it('空房、底池续把、末笔撤回和归档时 REST、首推与流水广播口径一致', async () => {
     const id = await createRoom()
     const connect = () =>
@@ -533,6 +580,39 @@ describe.skipIf(!enabled)('房间账本与真实数据库事务', () => {
     })
     expect((await post(room, 'pot-settings', { enabled: true, stakeCent: 5 })).code).toBe(6008)
     expect((await join(room, newcomer)).code).toBe(6008)
+  })
+
+  it('按双方筛选排除第三人转账和底池，和我有关只保留自己领取的底池', async () => {
+    const room = await createRoom()
+    await join(room, newcomer)
+    await post(room, 'pot-settings', { enabled: true, stakeCent: 5 })
+    for (const winner of [peer, owner]) {
+      expect(
+        (await post(room, 'pot/claim', { handId: (await current(room)).id }, winner)).code,
+      ).toBe(0)
+    }
+    for (const toOpenId of [owner, newcomer]) {
+      expect(
+        (await post(room, 'claims', { toOpenId, amountCent: 7, clientToken: randomUUID() }, peer))
+          .code,
+      ).toBe(0)
+    }
+    async function list(scope: string) {
+      const res = await fetch(`${base}/${room}/claims?scope=${scope}&peerOpenId=${peer}`, {
+        headers: { Authorization: `Bearer ${signJwt(owner)}` },
+      })
+      const { data } = (await res.json()) as {
+        data: { total: number; items: { type: string; toOpenId: string }[] }
+      }
+      expect(data.total).toBe(data.items.length)
+      return data.items.map((item) => [item.type, item.toOpenId])
+    }
+    expect(await list('all')).toHaveLength(4)
+    expect(await list('related')).toEqual([
+      ['pay', owner],
+      ['pot_out', owner],
+    ])
+    expect(await list('peer')).toEqual([['pay', owner]])
   })
 
   it('房主独自开启立即扣分，随后加入的玩家投入当前把', async () => {

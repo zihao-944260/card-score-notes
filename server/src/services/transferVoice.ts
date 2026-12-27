@@ -11,8 +11,7 @@ let nextCleanup = 0
 function spokenName(name: string) {
   return name.replace(/[^\p{L}\p{N}]/gu, '') || '牌友'
 }
-export function announcement(name: string, points: number, toName?: string) {
-  const nick = spokenName(name)
+function spokenPoints(points: number) {
   const digits = '零一二三四五六七八九'
   function number(n: number): string {
     if (n < 10) return digits[n]
@@ -32,7 +31,16 @@ export function announcement(name: string, points: number, toName?: string) {
     }
     throw new Error('Invalid points')
   }
-  const value = number(points).replace(/^一十/, '十')
+  return number(points).replace(/^一十/, '十')
+}
+
+export function potAnnouncement(recipient: string, points: number) {
+  return spokenName(recipient) + '领取本次底池积分' + spokenPoints(points) + '分。'
+}
+
+export function announcement(name: string, points: number, toName?: string) {
+  const nick = spokenName(name)
+  const value = spokenPoints(points)
   return toName
     ? nick + '转给' + spokenName(toName) + value + '积分。'
     : '收到' + nick + '转送' + value + '分。'

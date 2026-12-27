@@ -16,9 +16,9 @@ export function useRoomLifecycle(
   roomSocket: ReturnType<typeof useRoomSocket>,
 ) {
   const { roomId, roomMode, card, lifetime, refreshRoomState, settleNavigated } = session
-  const { loadClaims, startWithdrawTimer, stopWithdrawTimer, setLanClaimCount } = ledger
+  const { loadClaims, setLanClaimCount } = ledger
   let unsubscribeLan: (() => void) | undefined
-  const potSceneActive = ref(true)
+  const roomVisible = ref(true)
   async function initRoom(): Promise<void> {
     if (roomMode.value === 'lan') {
       card.authOpenId = getLanIdentity().memberId
@@ -62,7 +62,6 @@ export function useRoomLifecycle(
       roomMode.value = mode
       roomId.value = id
       if (mode === 'lan') syncLanMember(id)
-      startWithdrawTimer()
       initRoom()
     }
   })
@@ -75,21 +74,20 @@ export function useRoomLifecycle(
       void refreshRoomState()
       void loadClaims()
     }
-    potSceneActive.value = true
+    roomVisible.value = true
   })
 
   onHide(() => {
     lifetime.visible = false
     roomSocket.clearTransferToast()
-    potSceneActive.value = false
+    roomVisible.value = false
   })
 
   onUnload(() => {
     lifetime.disposed = true
     unsubscribeLan?.()
     roomSocket.dispose()
-    potSceneActive.value = false
-    stopWithdrawTimer()
+    roomVisible.value = false
   })
-  return { potSceneActive }
+  return { roomVisible }
 }

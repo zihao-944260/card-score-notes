@@ -18,6 +18,8 @@ const failed = ref(false)
 let scene: ChipScene | null = null
 let context: WebGLRenderingContext | null = null
 let disposed = false
+let inViewport = true
+let observer: ReturnType<typeof uni.createIntersectionObserver> | undefined
 type FrameCanvas = HTMLCanvasElement & {
   requestAnimationFrame?: (callback: () => void) => number
   cancelAnimationFrame?: (id: number) => void
@@ -58,7 +60,7 @@ function scheduleFrame() {
   else frameTimer = setTimeout(renderFrame, 16)
 }
 function syncActivity() {
-  if (props.active && props.memberIds.length > 0 && scene && !failed.value) {
+  if (inViewport && props.active && props.memberIds.length > 0 && scene && !failed.value) {
     input.start()
     scheduleFrame()
   } else {
@@ -156,10 +158,21 @@ watch(() => props.active, syncActivity)
 onResize(() => initialize())
 onMounted(async () => {
   await nextTick()
+  if (disposed) return
   initialize()
+  // 只在进出可视区域时切换传感器和绘制，避免逐帧监听房间滚动。
+  if (typeof uni.createIntersectionObserver !== 'function') return
+  observer = uni.createIntersectionObserver(instance?.proxy, { thresholds: [0, 0.01] })
+  observer.relativeToViewport().observe('.pot-chips-scene', ({ intersectionRatio }) => {
+    const visible = intersectionRatio >= 0.01
+    if (disposed || inViewport === visible) return
+    inViewport = visible
+    syncActivity()
+  })
 })
 onUnmounted(() => {
   disposed = true
+  observer?.disconnect()
   input.stop()
   cancelFrame()
   if (retry) clearTimeout(retry)

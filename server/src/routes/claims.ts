@@ -4,7 +4,7 @@
  * GET  /rooms/:id/claims — 流水明细（分页）
  */
 import { recordPlayback } from '../services/voiceMetrics'
-import { announcement, transferVoice } from '../services/transferVoice'
+import { announcement, potAnnouncement, transferVoice } from '../services/transferVoice'
 import { buildRoomSnapshot } from '../services/roomSnapshot'
 import { withRoomTransaction } from '../services/roomTransaction'
 import { Router } from 'express'
@@ -258,8 +258,8 @@ claimRouter.post('/:id/claims/:claimId/withdraw', authMiddleware, async (req, re
 claimRouter.get('/:id/claims', authMiddleware, async (req, res) => {
   const openId = getOpenId(req)
   const { id: roomId } = req.params
-  const page = parseInt(req.query.page as string, 10) || 1
-  const pageSize = parseInt(req.query.pageSize as string, 10) || 20
+  const page = Math.max(1, parseInt(req.query.page as string, 10) || 1)
+  const pageSize = Math.max(1, parseInt(req.query.pageSize as string, 10) || 20)
   const scope = (req.query.scope as string) || 'all'
   const peerOpenId = (req.query.peerOpenId as string) || ''
   const prisma = getPrisma()
@@ -336,49 +336,30 @@ claimRouter.get('/:id/claims', authMiddleware, async (req, res) => {
               ],
             }
           : {}
-    const where = {
-      roomId,
-      round,
+    // 普通流水按双方筛选。底池只显示领取记录，参与扣注不算双方转账。
+    const ordinary = {
+      type: { notIn: ['pot_in', 'pot_out'] },
       status: { in: ['active', 'reversed'] },
       ...participantWhere,
     }
-    const [ordinaryTotal, ordinaryItems, potItems] = await Promise.all([
-      prisma.cardClaim.count({ where: { ...where, type: { notIn: ['pot_in', 'pot_out'] } } }),
+    const payout = {
+      type: 'pot_out',
+      status: 'active',
+      ...(scope === 'related' ? { toOpenId: openId } : {}),
+    }
+    const where = { roomId, round, OR: scope === 'peer' ? [ordinary] : [ordinary, payout] }
+    const [total, rows] = await Promise.all([
+      prisma.cardClaim.count({ where }),
       prisma.cardClaim.findMany({
-        where: { ...where, type: { notIn: ['pot_in', 'pot_out'] } },
+        where,
         orderBy: { seq: 'desc' },
-      }),
-      prisma.cardClaim.findMany({
-        where: { roomId, round, status: 'active', type: 'pot_out' },
-        orderBy: { seq: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
       }),
     ])
-    const potHands = await prisma.cardPotHand.findMany({
-      where: {
-        id: { in: potItems.map((item) => item.potHandId).filter((id): id is string => !!id) },
-      },
-    })
-    const potHandById = new Map(potHands.map((hand) => [hand.id, hand]))
-    const visiblePotItems = potItems.filter((item) => {
-      const hand = item.potHandId ? potHandById.get(item.potHandId) : undefined
-      const participants = (hand?.participants ?? []) as Array<{ openId: string }>
-      if (scope === 'related')
-        return participants.some((participant) => participant.openId === openId)
-      if (scope === 'peer') {
-        return (
-          participants.some((participant) => participant.openId === openId) &&
-          participants.some((participant) => participant.openId === peerOpenId)
-        )
-      }
-      return true
-    })
-    const items = [
-      ...ordinaryItems,
-      ...visiblePotItems.map((item) => ({ ...item, fromOpenId: item.toOpenId })),
-    ]
-      .sort((a, b) => b.seq - a.seq)
-      .slice((page - 1) * pageSize, page * pageSize)
-    const total = ordinaryTotal + visiblePotItems.length
+    const items = rows.map((item) =>
+      item.type === 'pot_out' ? { ...item, fromOpenId: item.toOpenId } : item,
+    )
 
     res.json({
       code: 0,
@@ -412,7 +393,8 @@ claimRouter.post(
         where: {
           id: claimId,
           roomId,
-          ...(roomVoice ? { type: { in: ['pay', 'pot_out'] } } : { type: 'pay', toOpenId: user }),
+          type: { in: ['pay', 'pot_out'] },
+          ...(!roomVoice && { toOpenId: user }),
           status: 'active',
           createdAt: { gte: new Date(Date.now() - 120000) },
           room: {
@@ -431,17 +413,21 @@ claimRouter.post(
           .json({ code: 6001, message: '转送不可用', data: null, serverTime: Date.now() })
         return
       }
-      const member = await db.cardMember.findUnique({
-        where: { roomId_openId: { roomId, openId: claim.fromOpenId } },
-      })
-      const name = claim.type === 'pot_out' ? '底池' : member?.nickName || '用户'
-      const receiver = roomVoice
-        ? await db.cardMember.findUnique({
-            where: { roomId_openId: { roomId, openId: claim.toOpenId } },
-          })
-        : null
-      const toName = roomVoice ? receiver?.nickName || '用户' : undefined
-      const content = announcement(name, claim.amountCent, toName)
+      const pot = claim.type === 'pot_out'
+      const nickname = async (openId: string) => {
+        const member = await db.cardMember.findUnique({
+          where: { roomId_openId: { roomId, openId } },
+          select: { nickName: true },
+        })
+        return member?.nickName || '用户'
+      }
+      // 底池出账的付款方是虚拟账户，播报只读实际领取人和本把总额。
+      const name =
+        pot && roomVoice ? '底池' : await nickname(pot ? claim.toOpenId : claim.fromOpenId)
+      const toName = roomVoice ? await nickname(claim.toOpenId) : undefined
+      const content = pot
+        ? potAnnouncement(toName ?? name, claim.amountCent)
+        : announcement(name, claim.amountCent, toName)
       if (req.params.action === 'voice-played') {
         if (!(await recordPlayback(claim.id, req.body?.source, content, claim.room.code))) {
           res
@@ -455,7 +441,7 @@ claimRouter.post(
       const { audio, source } = await transferVoice(content, claim.room.code)
       res.json({
         code: 0,
-        data: { audio, source, name, toName, points: claim.amountCent },
+        data: { audio, source, name, toName, pot, points: claim.amountCent },
         serverTime: Date.now(),
       })
     } catch (error) {

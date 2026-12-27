@@ -30,7 +30,8 @@ const label = computed(() => {
   const filter = props.filter
   if (filter.scope === 'related') return '和我有关'
   if (filter.scope === 'peer') {
-    return peers.value.find((member) => member.openId === filter.peerOpenId)?.nickName || '选择用户'
+    const peer = peers.value.find((member) => member.openId === filter.peerOpenId)
+    return peer ? `我和${peer.nickName || '未命名用户'}` : '选择用户'
   }
   return '全部'
 })

@@ -13,7 +13,7 @@ import ProfileEditSheet from '@/components/card/ProfileEditSheet/index.vue'
 import RoomSettingsSheet from '@/components/card/RoomSettingsSheet/index.vue'
 import BaseToast from '@/components/base/BaseToast/index.vue'
 import BasePopup from '@/components/base/BasePopup/index.vue'
-import { formatDateTime, formatScore } from '@/utils/format'
+import WithdrawCountdown from './WithdrawCountdown.vue'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 import BaseIcon from '@/components/base/BaseIcon/index.vue'
 import LoadingRing from '@/components/base/LoadingRing/index.vue'
@@ -41,7 +41,6 @@ const {
   isArchived,
   settingsVisible,
   openRoomSettings,
-  isFakeMember,
   navigateToSettlement,
   refreshRoomState,
 } = session
@@ -84,7 +83,8 @@ const {
   targetMember,
   claimFilter,
   claimLines,
-  withdrawRemainingSeconds,
+  lineCount,
+  showMoreClaims,
   canWithdraw,
   onWithdraw,
   onMemberSelect,
@@ -115,7 +115,7 @@ const {
   onQrImageError,
   copyRoomCode,
 } = useRoomInvite(session)
-const { potSceneActive } = useRoomLifecycle(session, ledger, roomSocket)
+const { roomVisible } = useRoomLifecycle(session, ledger, roomSocket)
 
 // 右上角胶囊（三个点）"转发给好友"：卡片携带房号（invCode），收件人落到首页自动进房。
 // 朋友圈分享只能带当前页（房间页），房间页 onLoad 不认 invCode，故只开放好友转发。
@@ -150,7 +150,9 @@ onShow(() => {
     <scroll-view
       :class="['room-scroll', { 'room-scroll--active': !isArchived }]"
       scroll-y
+      :lower-threshold="480"
       :show-scrollbar="false"
+      @scrolltolower="showMoreClaims"
     >
       <view class="room-scroll-content">
         <view class="detail-card ring-card">
@@ -216,7 +218,7 @@ onShow(() => {
                 :member-ids="potMemberIds"
                 :seed="room.currentPot?.id ?? 'idle'"
                 :stake="room.currentPot?.stakeCent ?? room.potStakeCent"
-                :active="potSceneActive"
+                :active="roomVisible"
               />
             </view>
             <text class="pot-table__caption">共享奖池</text>
@@ -263,7 +265,7 @@ onShow(() => {
           <view class="detail-card-head"
             ><text>本局流水</text
             ><text class="detail-card-meta">{{
-              claimsLoading ? '加载中…' : `${claimLines.length} 笔记录`
+              claimsLoading ? '加载中…' : `${lineCount} 笔记录`
             }}</text></view
           >
           <view class="detail-card-divider" />
@@ -276,9 +278,7 @@ onShow(() => {
               @change="claimFilter = $event"
             />
           </view>
-          <view v-if="claimLines.length === 0 && !claimsLoading" class="detail-empty-inline"
-            >暂无流水</view
-          >
+          <view v-if="lineCount === 0 && !claimsLoading" class="detail-empty-inline">暂无流水</view>
           <view
             v-for="c in claimLines"
             :key="c.id"
@@ -293,18 +293,19 @@ onShow(() => {
                   'claim-avatar-wrap',
                   {
                     'claim-avatar-wrap--self': c.fromOpenId === myOpenId,
-                    'claim-avatar-wrap--fake': isFakeMember(c.fromOpenId),
+                    'claim-avatar-wrap--fake': c.fromFake,
                   },
                 ]"
               >
                 <text
-                  v-if="isFakeMember(c.fromOpenId) || c.fromOpenId === myOpenId"
-                  :class="['claim-me-tag', { 'claim-me-tag--fake': isFakeMember(c.fromOpenId) }]"
-                  >{{ isFakeMember(c.fromOpenId) ? '假' : '我' }}</text
+                  v-if="c.fromFake || c.fromOpenId === myOpenId"
+                  :class="['claim-me-tag', { 'claim-me-tag--fake': c.fromFake }]"
+                  >{{ c.fromFake ? '假' : '我' }}</text
                 >
                 <image
                   v-if="c.fromAvatar"
                   class="claim-avatar-image"
+                  lazy-load
                   :src="c.fromAvatar"
                   mode="aspectFill"
                 />
@@ -316,18 +317,19 @@ onShow(() => {
                   'claim-avatar-wrap',
                   {
                     'claim-avatar-wrap--self': c.toOpenId === myOpenId,
-                    'claim-avatar-wrap--fake': isFakeMember(c.toOpenId),
+                    'claim-avatar-wrap--fake': c.toFake,
                   },
                 ]"
               >
                 <text
-                  v-if="isFakeMember(c.toOpenId) || c.toOpenId === myOpenId"
-                  :class="['claim-me-tag', { 'claim-me-tag--fake': isFakeMember(c.toOpenId) }]"
-                  >{{ isFakeMember(c.toOpenId) ? '假' : '我' }}</text
+                  v-if="c.toFake || c.toOpenId === myOpenId"
+                  :class="['claim-me-tag', { 'claim-me-tag--fake': c.toFake }]"
+                  >{{ c.toFake ? '假' : '我' }}</text
                 >
                 <image
                   v-if="c.toAvatar"
                   class="claim-avatar-image"
+                  lazy-load
                   :src="c.toAvatar"
                   mode="aspectFill"
                 />
@@ -342,18 +344,20 @@ onShow(() => {
                 <text class="bold">{{ c.toName }}</text><text v-if="c.note">
                   · {{ c.note }}</text
                 ></text
-              ><text class="claim-time">{{ formatDateTime(c.createdAt) }}</text></view
+              ><text class="claim-time">{{ c.timeLabel }}</text></view
             >
             <view class="claim-amount">
               <text
                 class="claim-score"
                 :class="{ 'claim-amount--withdrawn': c.status === 'reversed' }"
-                >{{ formatScore(c.amountCent) }}</text
+                >{{ c.scoreLabel }}</text
               >
               <text v-if="c.status === 'reversed'" class="withdrawn-label">已撤回</text>
-              <view v-else-if="canWithdraw(c)" class="withdraw-button" @tap.stop="onWithdraw(c)"
-                >撤回 {{ withdrawRemainingSeconds(c) }}s</view
-              >
+              <WithdrawCountdown
+                v-else-if="roomVisible && canWithdraw(c, c.deadline)"
+                :deadline="c.deadline"
+                @withdraw="onWithdraw(c)"
+              />
             </view>
           </view>
         </view>
@@ -1145,16 +1149,6 @@ onShow(() => {
   font-size: $font-micro;
   font-weight: $font-weight-normal;
   color: $color-text-3;
-}
-.withdraw-button {
-  margin-top: 6rpx;
-  padding: 6rpx 14rpx;
-  border-radius: $radius-round;
-  background: $color-danger;
-  color: $color-text-inverse;
-  font-size: 19rpx;
-  font-weight: $font-weight-semibold;
-  line-height: 1.2;
 }
 .room-bottom-space {
   height: 20rpx;

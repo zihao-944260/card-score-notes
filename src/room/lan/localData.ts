@@ -70,8 +70,14 @@ export function filterLocalClaims(
   myOpenId: string,
 ): ListClaimsRes['items'] {
   if (filter.scope === 'all') return items
-  const who = filter.scope === 'peer' ? filter.peerOpenId : myOpenId
-  return items.filter((c) => c.fromOpenId === who || c.toOpenId === who)
+  return items.filter(({ type, fromOpenId, toOpenId }) => {
+    if (type === 'pot_out') return filter.scope === 'related' && toOpenId === myOpenId
+    if (filter.scope === 'related') return fromOpenId === myOpenId || toOpenId === myOpenId
+    return (
+      (fromOpenId === myOpenId && toOpenId === filter.peerOpenId) ||
+      (fromOpenId === filter.peerOpenId && toOpenId === myOpenId)
+    )
+  })
 }
 
 export function localRoomState(record: LanRoomRecord): RoomStateRes {

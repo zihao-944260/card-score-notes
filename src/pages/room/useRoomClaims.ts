@@ -1,5 +1,6 @@
-import { ref, computed, watch } from 'vue'
+import { ref, shallowRef, computed, watch } from 'vue'
 import { listClaims, withdrawClaim, type ClaimFilter, type ListClaimsRes } from '@/api/card'
+import { formatDateTime, formatScore } from '@/utils/format'
 import { loadLanRoom } from '@/room/lan/storage'
 import { localRoomClaims, filterLocalClaims } from '@/room/lan/localData'
 import { sendLanCommand } from '@/room/lan/client'
@@ -10,82 +11,75 @@ export function useRoomClaims(
   session: RoomSession,
   notifyTransfer: ReturnType<typeof useRoomSocket>['notifyTransfer'],
 ) {
-  const {
-    card,
-    roomId,
-    roomMode,
-    lifetime,
-    myOpenId,
-    isArchived,
-    members,
-    avatarFor,
-    refreshRoomState,
-  } = session
-  const claims = ref<ListClaimsRes['items']>([])
+  const { card, roomId, roomMode, lifetime, myOpenId, isArchived, members, refreshRoomState } =
+    session
+  // 两种模式都整批替换流水快照，避免为长局的每笔流水创建响应式代理。
+  const claims = shallowRef<ListClaimsRes['items']>([])
   const claimsLoading = ref(false)
   const claimSheetVisible = ref(false)
   const targetMember = ref<{ openId: string; nickName: string; avatarUrl?: string } | null>(null)
-  const nowMs = ref(Date.now())
   const withdrawingClaimId = ref('')
   const claimFilter = ref<ClaimFilter>({ scope: 'all' })
-  let withdrawTimer: ReturnType<typeof setInterval> | null = null
+  const batchSize = 20
+  const lineLimit = ref(batchSize)
 
-  function startWithdrawTimer() {
-    withdrawTimer = setInterval(() => {
-      nowMs.value = Date.now()
-    }, 1_000)
-  }
-  function stopWithdrawTimer() {
-    if (withdrawTimer) clearInterval(withdrawTimer)
+  function withdrawDeadline(claim: ListClaimsRes['items'][number]) {
+    return Date.parse(claim.createdAt) + 15_000
   }
 
-  function withdrawRemainingSeconds(claim: ListClaimsRes['items'][number]): number {
-    const deadline = new Date(claim.createdAt).getTime() + 15_000
-    return Math.max(0, Math.ceil((deadline - nowMs.value) / 1000))
-  }
-
-  function canWithdraw(claim: ListClaimsRes['items'][number]): boolean {
+  function canWithdraw(
+    claim: ListClaimsRes['items'][number],
+    deadline = withdrawDeadline(claim),
+  ): boolean {
     return (
       claim.type !== 'pot' &&
       claim.status === 'active' &&
       claim.fromOpenId === myOpenId.value &&
       !isArchived.value &&
-      withdrawRemainingSeconds(claim) > 0
+      deadline > Date.now()
     )
   }
 
   watch(
     claimFilter,
     () => {
+      lineLimit.value = batchSize
       void loadClaims()
     },
     { deep: true },
   )
   let claimsRequest = 0
 
+  // 服务端按 seq 倒序返回，局域网也已按新增顺序倒排。筛选时保留该顺序。
+  const displayClaims = computed(() =>
+    claims.value.filter((c) => c.type === 'pot_out' || !c.type.startsWith('pot_')),
+  )
+  const lineCount = computed(() => displayClaims.value.length)
+  function showMoreClaims() {
+    if (lineLimit.value < lineCount.value) lineLimit.value += batchSize
+  }
+
+  const memberById = computed(() => new Map(members.value.map((m) => [m.openId, m])))
   const claimLines = computed(() => {
-    const ordinary = claims.value.filter((claim) => !claim.type.startsWith('pot_'))
-    const potClaims = claims.value
-      .filter((claim) => claim.type === 'pot_out')
-      .map((claim) => ({ ...claim, fromOpenId: claim.toOpenId, type: 'pot' }))
-    return [...ordinary, ...potClaims]
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-      .map((c) => {
-        const fromMember = members.value.find((m) => m.openId === c.fromOpenId)
-        const toMember = members.value.find((m) => m.openId === c.toOpenId)
-        const fromName = fromMember?.nickName || '我'
-        const toName = toMember?.nickName || '?'
-        const dir =
-          c.fromOpenId === myOpenId.value ? 'out' : c.toOpenId === myOpenId.value ? 'in' : 'other'
-        return {
-          ...c,
-          fromName,
-          toName,
-          fromAvatar: avatarFor(c.fromOpenId),
-          toAvatar: avatarFor(c.toOpenId),
-          dir,
-        }
-      })
+    const byId = memberById.value
+    return displayClaims.value.slice(0, lineLimit.value).map((claim) => {
+      const c =
+        claim.type === 'pot_out' ? { ...claim, fromOpenId: claim.toOpenId, type: 'pot' } : claim
+      const from = byId.get(c.fromOpenId)
+      const to = byId.get(c.toOpenId)
+      return {
+        ...c,
+        fromName: from?.nickName || '我',
+        toName: to?.nickName || '?',
+        fromAvatar: from?.avatarUrl || '',
+        toAvatar: to?.avatarUrl || '',
+        fromFake: from?.role === 'fake',
+        toFake: to?.role === 'fake',
+        timeLabel: formatDateTime(c.createdAt),
+        scoreLabel: formatScore(c.amountCent),
+        deadline: withdrawDeadline(c),
+      }
+    })
   })
 
   // 局域网流水只追加，撤回仅更新状态。进房、切换筛选和返回前台只更新已有笔数。
@@ -167,14 +161,13 @@ export function useRoomClaims(
     targetMember,
     claimFilter,
     claimLines,
-    withdrawRemainingSeconds,
+    lineCount,
+    showMoreClaims,
     canWithdraw,
     onWithdraw,
     onMemberSelect,
     onClaimSuccess,
     loadClaims,
-    startWithdrawTimer,
-    stopWithdrawTimer,
     setLanClaimCount,
   }
 }

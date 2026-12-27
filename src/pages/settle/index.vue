@@ -25,7 +25,7 @@ import BaseIcon from '@/components/base/BaseIcon/index.vue'
 import ClaimFilterSelect from '@/components/card/ClaimFilterSelect/index.vue'
 import { loadLanRoom } from '@/room/lan/storage'
 import { getLanIdentity } from '@/room/lan/identity'
-import { localRoomClaims, localRoomState } from '@/room/lan/localData'
+import { filterLocalClaims, localRoomClaims, localRoomState } from '@/room/lan/localData'
 
 const { vars } = useThemeVars()
 const { topInset } = useSafeInset()
@@ -185,19 +185,7 @@ async function onClaimFilterChange(filter: ClaimFilter): Promise<void> {
   const request = ++filterRequest
   claimFilter.value = filter
   if (roomMode.value === 'lan') {
-    const local = loadLanRoom(roomId.value)
-    const all = local ? localRoomClaims(local) : []
-    claimItems.value =
-      filter.scope === 'all'
-        ? all
-        : filter.scope === 'related'
-          ? all.filter(
-              (claim) => claim.fromOpenId === card.authOpenId || claim.toOpenId === card.authOpenId,
-            )
-          : all.filter(
-              (claim) =>
-                claim.fromOpenId === filter.peerOpenId || claim.toOpenId === filter.peerOpenId,
-            )
+    claimItems.value = filterLocalClaims(allClaimItems.value, filter, card.authOpenId)
     return
   }
   const claims = await listClaims(roomId.value, 1, 100, filter).catch(() => ({

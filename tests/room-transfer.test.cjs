@@ -25,7 +25,6 @@ function bundlePage(contents) {
       '@/stores/*',
       '@/api/card',
       '@/utils/roomMode',
-      '@/utils/format',
       '@/utils/qr',
       '@/composables/useAuth',
       '@/composables/useThemeVars',
@@ -254,6 +253,21 @@ async function openRoom(mode, { owner = false, create = false } = {}) {
     vibrations: () => vibrations,
   }
 }
+
+test('局域网双方流水排除第三人转账及底池，相关流水保留自己领取的底池', async () => {
+  const { page, hooks, push } = await openRoom('lan')
+  push('third', { toMemberId: 'other' })
+  push('pot', { type: 'pot_out', fromMemberId: 'pot:1', toMemberId: 'sender' })
+  push('mine', { type: 'pot_out', fromMemberId: 'pot:2' })
+  page.claimFilter.value = { scope: 'peer', peerOpenId: 'sender' }
+  await vue.nextTick()
+  const ids = () => Array.from(page.claimLines.value, (line) => line.id).sort()
+  assert.deepEqual(ids(), ['old'])
+  page.claimFilter.value = { scope: 'related' }
+  await vue.nextTick()
+  assert.deepEqual(ids(), ['mine', 'old'])
+  hooks.unload()
+})
 
 test('局域网只对新增收款长震动，不受流水筛选影响，遵守提醒和震动开关', async () => {
   const { card, hooks, push, page, vibrations, timers } = await openRoom('lan')
@@ -501,17 +515,17 @@ test('局域网后台忽略推送，前台补流水不震动，卸载清理订�
   const { hooks, page, push, vibrations } = await openRoom('lan')
   assert.equal(page.claims.value.length, 1)
   hooks.hide()
-  assert.equal(page.potSceneActive.value, false)
+  assert.equal(page.roomVisible.value, false)
   push('hidden')
   assert.equal(page.claims.value.length, 1)
   hooks.show()
   assert.equal(page.claims.value.length, 2)
-  assert.equal(page.potSceneActive.value, true)
+  assert.equal(page.roomVisible.value, true)
   assert.equal(vibrations(), 0)
   push('foreground')
   assert.equal(vibrations(), 1)
   hooks.unload()
-  assert.equal(page.potSceneActive.value, false)
+  assert.equal(page.roomVisible.value, false)
   assert.equal(hooks.update, undefined)
 })
 
@@ -733,11 +747,12 @@ test('全房播报优先于个人开关，仅房主读双方姓名，关闭后�
   card.settings.transferReminder = false
   await send('a', 'other')
   await send('a', 'other')
-  assert.deepEqual(hooks.voices, [['r', 'a', '小明', 20, '小红']])
+  assert.deepEqual(hooks.voices[0].slice(0, 4), ['r', 'a', '小明', 20])
+  assert.equal(hooks.voices[0][4].toName, '小红')
   card.settings.transferReminder = true
   await send('b', 'me')
   assert.equal(hooks.voices.length, 2)
-  assert.equal(hooks.voices[1][4], '房主')
+  assert.equal(hooks.voices[1][4].toName, '房主')
   card.currentRoom.ownerOpenId = 'other'
   await send('c', 'me')
   assert.equal(hooks.voices.length, 2)
@@ -745,11 +760,126 @@ test('全房播报优先于个人开关，仅房主读双方姓名，关闭后�
   card.currentRoom.roomVoice = false
   await send('d', 'me')
   assert.equal(hooks.voices.length, 3)
-  assert.equal(hooks.voices[2][4], undefined)
+  assert.equal(hooks.voices[2][4].roomVoice, false)
   assert.deepEqual(hooks.reports, [
     ['r', 'a', true, 'local'],
     ['r', 'b', true, 'local'],
     ['r', 'd', false, 'local'],
   ])
+  hooks.unload()
+})
+
+test('长局流水只生成首批展示数据，触底追加，切换筛选重置，原始流水不截断', async () => {
+  const { page, api } = await openRoom('server')
+  const items = Array.from({ length: 4000 }, (_, i) => ({
+    id: String(i),
+    type: i === 0 ? 'pot_in' : i === 1 ? 'pot_out' : 'pay',
+    status: 'active',
+    amountCent: 10,
+    fromOpenId: 'me',
+    toOpenId: 'sender',
+    createdAt: new Date(1700000000000 - i * 1000).toISOString(),
+  }))
+  page.claims.value = items
+  assert.equal(page.lineCount.value, 3999)
+  assert.equal(page.claimLines.value.length, 20)
+  assert.equal(page.claimLines.value[0].type, 'pot')
+  assert.equal(page.claimLines.value[0].id, '1')
+  assert.equal(page.claimLines.value[19].id, '20')
+  page.showMoreClaims()
+  assert.equal(page.claimLines.value.length, 40)
+  assert.equal(page.claimLines.value[39].id, '40')
+  assert.equal(page.claims.value.length, 4000)
+  api.listClaims = async () => ({ items: items.slice(0, 24) })
+  page.claimFilter.value = { scope: 'related' }
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(page.claimLines.value.length, 20)
+  page.showMoreClaims()
+  page.showMoreClaims()
+  assert.equal(page.claimLines.value.length, 23)
+})
+
+test('撤回倒计时按截止时间更新，过期或组件卸载后不再调度', () => {
+  const source = fs.readFileSync('src/pages/room/WithdrawCountdown.vue', 'utf8')
+  const script = compile(compileScript(parse(source).descriptor, { id: 'countdown' }).content)
+  let now = 0
+  const timers = new Map()
+  const exports = {}
+  vm.runInNewContext(script, {
+    exports,
+    require: () => vue,
+    Date: { now: () => now },
+    setTimeout(fn, ms) {
+      timers.set(fn, ms)
+      return fn
+    },
+    clearTimeout(fn) {
+      timers.delete(fn)
+    },
+  })
+  const mount = () => exports.default.setup({ deadline: 15000 }, { expose() {}, emit() {} })
+  const scope = vue.effectScope()
+  const button = scope.run(mount)
+  assert.equal(button.seconds.value, 15)
+  function advance(time) {
+    now = time
+    const [fn] = timers.keys()
+    timers.delete(fn)
+    fn()
+  }
+  advance(14500)
+  assert.equal(button.seconds.value, 1)
+  assert.deepEqual([...timers.values()], [500])
+  advance(15000)
+  assert.equal(button.seconds.value, 0)
+  assert.equal(timers.size, 0)
+  now = 0
+  scope.run(mount)
+  assert.equal(timers.size, 1)
+  scope.stop()
+  assert.equal(timers.size, 0)
+})
+
+test('领取底池只播报一次，全房优先，个人仅播本人，扣注不播报', async () => {
+  const { hooks, card, api, vibrations } = await openRoom('server')
+  api.getRoomState = async () => ({ changed: false })
+  card.currentRoom = {
+    roomId: 'r',
+    ownerOpenId: 'me',
+    roomVoice: true,
+    status: 'active',
+    members: [
+      { openId: 'other', nickName: '小红' },
+      { openId: 'me', nickName: '房主', personalVoice: false },
+    ],
+  }
+  const push = async (id, toOpenId) => {
+    emitRoomEvent(hooks, 'room.pot.updated', id ? { payout: { id, toOpenId, amountCent: 20 } } : {})
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  card.settings.transferReminder = false
+  await push('a', 'other')
+  await push('a', 'other')
+  await push()
+  assert.equal(hooks.voices.length, 1)
+  assert.equal(hooks.voices[0][4].pot, true)
+  assert.equal(hooks.voices[0][4].toName, '小红')
+  card.currentRoom.members[1].personalVoice = true
+  card.settings.transferReminder = true
+  card.currentRoom.ownerOpenId = 'other'
+  await push('b', 'me')
+  card.currentRoom.roomVoice = false
+  await push('c', 'other')
+  await push('d', 'me')
+  card.currentRoom.members[1].personalVoice = false
+  await push('e', 'me')
+  assert.equal(hooks.voices.length, 2)
+  assert.deepEqual(hooks.voices[1].slice(0, 4), ['r', 'd', '房主', 20])
+  assert.equal(hooks.voices[1][4].pot, true)
+  assert.deepEqual(hooks.reports, [
+    ['r', 'a', true, 'local'],
+    ['r', 'd', false, 'local'],
+  ])
+  assert.equal(vibrations(), 0)
   hooks.unload()
 })

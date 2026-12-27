@@ -134,7 +134,6 @@ potRouter.post('/:id/pot/claim', authMiddleware, async (req, res) => {
       const nextHand = await createPotHand(tx, room, room.ownerOpenId)
       return {
         payout,
-        roomVoice: room.roomVoice,
         handId,
         winnerOpenId,
         claimantOpenId: openId,
@@ -142,10 +141,10 @@ potRouter.post('/:id/pot/claim', authMiddleware, async (req, res) => {
         stateVersion: updated.stateVersion,
       }
     })
-    const { payout, roomVoice, ...response } = result
+    const { payout, ...response } = result
     broadcastToRoom(roomId, 'room.pot.updated', {
       stateVersion: result.stateVersion,
-      ...(roomVoice ? { payout } : {}),
+      payout: { id: payout.id, toOpenId: payout.toOpenId, amountCent: payout.amountCent },
     })
     res.json({ code: 0, data: response, serverTime: Date.now() })
   } catch (error) {
