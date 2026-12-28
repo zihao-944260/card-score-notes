@@ -1,8 +1,7 @@
 /**
- * HTTP 传输层，仅供能力探测和 api/request 使用。业务请求统一由后者检查模式。
+ * HTTP 传输层，仅供能力探测、登录和 api/request 使用。业务请求统一由后者检查模式。
  */
 import { ErrorCode } from '@/constants/error-code'
-import { useCardStore } from '@/stores/card'
 import { logger } from '@/utils/logger'
 import { usesLocalApi } from '@/utils/runtimeEnvironment'
 
@@ -62,18 +61,14 @@ function rawRequest<T>(
   method: Method,
   path: string,
   body?: unknown,
-  options: RequestOptions = {},
+  options: RequestOptions & { token?: string } = {},
   params?: Record<string, string>,
 ): Promise<ApiResult<T>> {
   return new Promise((resolve, reject) => {
     const url = buildUrl(path, params)
     const finalHeaders: Record<string, string> = { 'Content-Type': 'application/json' }
 
-    // 自动注入 JWT
-    if (!options.noAuth) {
-      const token = useCardStore().getToken()
-      if (token) finalHeaders['Authorization'] = `Bearer ${token}`
-    }
+    if (options.token && !options.noAuth) finalHeaders['Authorization'] = `Bearer ${options.token}`
 
     uni.request({
       url,
@@ -83,6 +78,10 @@ function rawRequest<T>(
       timeout: options.timeout ?? TIMEOUT,
       success: (res) => {
         const result = res.data as ApiResult<T>
+        if (res.statusCode === ErrorCode.UNAUTHORIZED) {
+          reject(new ApiError(ErrorCode.UNAUTHORIZED, errorMessage(result?.message, '登录已过期')))
+          return
+        }
         if (!result || typeof result.code !== 'number') {
           const message = (res.data as { message?: unknown } | null)?.message
           reject(
@@ -113,7 +112,7 @@ export async function callOnce<T>(
   method: Method,
   path: string,
   body?: unknown,
-  options: RequestOptions = {},
+  options: RequestOptions & { token?: string } = {},
   params?: Record<string, string>,
 ): Promise<T> {
   try {

@@ -147,11 +147,17 @@ export const useCardStore = defineStore('card', () => {
     return authToken.value
   }
 
-  function clearAuth(): void {
+  // 续期保留 openId 和房间会话。迟到的 401 不能清掉已更新的 token。
+  function invalidateToken(rejectedToken: string): void {
+    if (authToken.value !== rejectedToken) return
     authToken.value = ''
+    uni.removeStorageSync('card_token')
+  }
+
+  function clearAuth(): void {
+    invalidateToken(authToken.value)
     authOpenId.value = ''
     roomState.selectRoom('')
-    uni.removeStorageSync('card_token')
     uni.removeStorageSync('card_openid')
     uni.removeStorageSync('card_api_target')
   }
@@ -180,6 +186,7 @@ export const useCardStore = defineStore('card', () => {
     activeTransferToast,
     setToken,
     getToken,
+    invalidateToken,
     saveSettings,
     updateSettings,
     clearUnreadTransfers,

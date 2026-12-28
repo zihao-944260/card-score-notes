@@ -9,19 +9,7 @@ function currentProfile(): LocalProfile {
   return readLocalProfile(openId)
 }
 
-// ─── 登录 ─────────────────────────────────────────────────
-
-export interface LoginReq {
-  code: string
-}
-export interface LoginRes {
-  token: string
-  openId: string
-}
-
-export function login(data: LoginReq): Promise<LoginRes> {
-  return post<LoginRes>('/auth/login', data, { noAuth: true })
-}
+export { login, type LoginReq, type LoginRes } from './auth'
 
 // ─── 房间 ─────────────────────────────────────────────────
 

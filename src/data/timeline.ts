@@ -5,6 +5,7 @@ export interface TimelineDetail {
 
 export interface TimelineVersion {
   version: string
+  icon?: string
   date: string
   title: string
   description: string
@@ -13,7 +14,33 @@ export interface TimelineVersion {
 
 export const timelineVersions: TimelineVersion[] = [
   {
+    version: '1.1.6',
+    icon: 'check-primary',
+    date: '2026.12',
+    title: '登录过期自动恢复',
+    description: '登录过期后自动重试刚才的操作。房间流水筛选更准确，领取底池时也有语音播报',
+    details: [
+      {
+        title: '自动重新登录',
+        desc: '联网记分时，如果登录已过期，小程序会在后台重新登录，保留当前房间，并自动重试刚才的操作一次',
+      },
+      {
+        title: '只看两人之间的流水',
+        desc: '在房间流水里选择“我和某位成员”，只显示你们两人之间的积分往来。长列表分批显示，滚动更流畅',
+      },
+      {
+        title: '领取底池语音播报',
+        desc: '联网开启语音播报后，领取底池时会读出领取人和积分数。开启全房播报时，由房主设备统一播报',
+      },
+      {
+        title: '版本时间线焕新',
+        desc: '最新版本置顶显示。打开时间线时，蓝色曲线依次串起每个版本的筹码，点按任意一行就能查看更新详情',
+      },
+    ],
+  },
+  {
     version: '1.1.5',
+    icon: 'ticket',
     date: '2026.12',
     title: '看视频领播报卡',
     description: '看完视频广告可领 1 张播报卡。首次进入战绩页时，累计积分会逐位滚动显示',
@@ -42,6 +69,7 @@ export const timelineVersions: TimelineVersion[] = [
   },
   {
     version: '1.1.4',
+    icon: 'timeline-audio',
     date: '2026.12',
     title: '语音播报、排名与结算',
     description:
@@ -79,6 +107,7 @@ export const timelineVersions: TimelineVersion[] = [
   },
   {
     version: '1.1.3',
+    icon: 'timeline-invite',
     date: '2026.12',
     title: '邀请与细节打磨',
     description: '二维码改为小程序内生成，刷新即换新码；房间卡片与资料细节优化',
@@ -107,6 +136,7 @@ export const timelineVersions: TimelineVersion[] = [
   },
   {
     version: '1.1.2',
+    icon: 'timeline-wifi',
     date: '2026.12',
     title: '实现局域网功能',
     description: '无需服务器，同一 Wi-Fi 下即可多设备联机记分',
@@ -147,6 +177,7 @@ export const timelineVersions: TimelineVersion[] = [
   },
   {
     version: '1.1.1',
+    icon: 'spade-default',
     date: '2026.11',
     title: '主要功能完成',
     description: '首次可用版本，完整覆盖开房、记分、结算主流程',
