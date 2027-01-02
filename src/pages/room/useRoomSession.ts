@@ -86,7 +86,7 @@ export function useRoomSession() {
       return
     }
     uni.navigateTo({
-      url: `/pages/settle/index?roomId=${encodeURIComponent(roomId.value)}&mode=${roomMode.value}&settlementId=${encodeURIComponent(settlementId)}&intro=${intro ? '1' : '0'}`,
+      url: `/pages/stats/detail/index?roomId=${encodeURIComponent(roomId.value)}&mode=${roomMode.value}&settlementId=${encodeURIComponent(settlementId)}&intro=${intro ? '1' : '0'}`,
       fail: () => {
         settleNavigated.value = false
         uni.showToast({ title: '结算已完成，请重新打开结果', icon: 'none' })

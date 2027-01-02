@@ -1,18 +1,18 @@
 # 结算开场动画
 
-结算成功后，房主通过 HTTP 结果、其他在线成员通过 `round.settled` 事件进入结算页。页面先播放本人输赢动画，再显示结算内容。正积分为 WIN（暖金，4200ms），负积分为 LOSE（冷蓝，4300ms），0 分直接显示打平；缺少本人成绩不视为打平。
+结算成功后，房主通过 HTTP 结果、其他在线成员通过 `round.settled` 事件进入对局明细页。页面先播放本人输赢动画，再显示结算内容。正积分为 WIN（暖金，4200ms），负积分为 LOSE（冷蓝，4300ms），0 分直接显示打平；缺少本人成绩不视为打平。
 
 ## 数据与生命周期
 
 - `stores/card.ts` 内的 session-only gate 以 `[roomId, settlementId, openId]` 授予、消费一次播放资格。只有实时结算入口授予资格，历史/直接打开的 URL 不授予；返回、重复广播和重启不会重播。
 - `pages/room/index.vue` 共用导航函数，避免 HTTP/WS 双跳转。HTTP 请求丢失但已收到成功广播时仍能查看结果；归档房间保留查看结果入口。
-- `pages/settle/index.vue` 的状态依次为 `preparing → playing → revealing → done`。第一帧遮挡内容，优先使用本次结算快照并锁定动画类型和分数，房间/历史/流水并行获取。末尾 10% 露出内容，动画层退场后销毁。
-- `onHide` 结束动画，`onUnload` 清理定时器及 socket；隐藏时尚未完成的数据请求不会重新触发动画。图片失败、Worklet 不可用或超时都会放行结果页；数据失败显示重试入口。
+- `pages/stats/detail/index.vue` 的状态依次为 `preparing → playing → revealing → done`。第一帧遮挡内容，优先使用本次结算快照并锁定动画类型和分数，房间/历史/流水并行获取。末尾 10% 露出内容，动画层退场后销毁。
+- `onHide` 结束动画，`onUnload` 清理定时器；隐藏时尚未完成的数据请求不会重新触发动画。图片失败、Worklet 不可用或超时都会放行结果页；数据失败显示重试入口。
 - 数据加载过程中不显示默认 0 分；详情未就绪时显示加载提示，失败时显示重试提示。
 
 ## 播放器
 
-`src/wxcomponents/settlement-animation/` 是微信原生 Skyline 组件，分别在结算页和开发快乐区的 `usingComponents` 注册。
+`src/wxcomponents/settlement-animation/` 是微信原生 Skyline 组件，分别在对局明细页和开发快乐区的 `usingComponents` 注册。
 
 - 输入：`outcome: win | lose`、`score: string`（项目 `formatScore` 的结果）。
 - 输出：`reveal`（退场前挂载结算内容）、`finish`（完成/隐藏/资源失败/超时/不支持）。

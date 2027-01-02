@@ -104,6 +104,17 @@ model CardPotHand {
 }
 
 // ─── 结算 ───────────────────────────────────────────────────
+// 仅通过个人战绩接口读取，不加入房间快照或广播。
+model GameNote {
+  settlementId String
+  openId       String
+  content      String @db.Text
+  settlement   CardSettlement @relation(fields: [settlementId], references: [id], onDelete: Cascade)
+
+  @@id([openId, settlementId])
+  @@index([settlementId])
+}
+
 model CardSettlement {
   id            String   @id @default(uuid())
   roomId        String
@@ -116,7 +127,8 @@ model CardSettlement {
   paidMarks     Json? // 已付勾选
   createdAt     DateTime @default(now())
 
-  room CardRoom @relation(fields: [roomId], references: [id])
+  room  CardRoom   @relation(fields: [roomId], references: [id])
+  notes GameNote[]
 
   @@unique([roomId, round])
   @@index([roomId])

@@ -1,3 +1,4 @@
+import { localNote } from './gameNote'
 import type {
   ClaimFilter,
   ListClaimsRes,
@@ -150,6 +151,8 @@ export function localStats(records: LanRoomRecord[], memberId = localMemberId())
     winRate: decisive.length ? decisive.filter((net) => net > 0).length / decisive.length : 0,
     totalNetCent: myNets.reduce((sum, net) => sum + net, 0),
     rooms: settled.map(({ record, settlement }) => ({
+      settlementId: settlement.settlementId,
+      note: localNote(memberId, record.state.roomId, settlement.settlementId),
       roomId: record.state.roomId,
       title: record.state.title,
       round: settlement.round,

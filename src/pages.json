@@ -32,6 +32,10 @@
       }
     },
     {
+      "path": "pages/monthly/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "月度房间记录" }
+    },
+    {
       "path": "pages/items/index",
       "style": { "navigationStyle": "custom", "navigationBarTitleText": "道具卡" }
     },
@@ -64,16 +68,6 @@
       }
     },
     {
-      "path": "pages/settle/index",
-      "style": {
-        "navigationStyle": "custom",
-        "navigationBarTitleText": "结算",
-        "usingComponents": {
-          "settlement-animation": "/wxcomponents/settlement-animation/index"
-        }
-      }
-    },
-    {
       "path": "pages/scan/index",
       "style": {
         "navigationStyle": "custom",
@@ -84,7 +78,10 @@
       "path": "pages/stats/detail/index",
       "style": {
         "navigationStyle": "custom",
-        "navigationBarTitleText": "局明细"
+        "navigationBarTitleText": "对局明细",
+        "usingComponents": {
+          "settlement-animation": "/wxcomponents/settlement-animation/index"
+        }
       }
     }
   ],

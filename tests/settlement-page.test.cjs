@@ -5,7 +5,7 @@ const vm = require('node:vm')
 const ts = require('typescript')
 const vue = require('vue')
 const { parse, compileScript } = require('@vue/compiler-sfc')
-const source = fs.readFileSync('src/pages/settle/index.vue', 'utf8')
+const source = fs.readFileSync('src/pages/stats/detail/index.vue', 'utf8')
 const compiled = compileScript(parse(source).descriptor, { id: 'settlement-page-test' })
 const js = ts.transpileModule(compiled.content, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
@@ -46,7 +46,6 @@ function page({ score = 128, grant = true, cached = true, local = null } = {}) {
   })
   card.currentRoom = { roomId: 'room', stateVersion: 0, members: [], conversionRate: 1 }
   card.settlement = cached ? snapshot(score) : null
-  const socket = { connect() {}, dispose() {} }
   const dependencies = {
     vue,
     '@dcloudio/uni-app': {
@@ -60,16 +59,25 @@ function page({ score = 128, grant = true, cached = true, local = null } = {}) {
         hooks.unload = fn
       },
     },
-    '@/composables/useThemeVars': { useThemeVars: () => ({ vars: vue.ref('') }) },
-    '@/composables/useSafeInset': { useSafeInset: () => ({ topInset: vue.ref('0px') }) },
-    '@/composables/useRoomSocket': { useRoomSocket: () => socket },
+    '@/composables/useNavbarPageStyle': { useNavbarPageStyle: () => vue.ref('') },
+    '@/composables/useRoomMembers': {
+      useRoomMembers: () => ({ avatarFor: () => '', isFakeMember: () => false }),
+    },
     '@/composables/useAuth': { ensureAuth: async () => true },
     '@/utils/roomMode': { guardRoomEntry: async () => (local ? 'lan' : 'server') },
     '@/room/lan/storage': { loadLanRoom: () => local },
-    '@/room/lan/identity': { getLanIdentity: () => ({ memberId: 'alice' }) },
     '@/room/lan/localData': {
+      localMemberId: () => 'alice',
+      localRoomMembers: () => [],
       localRoomClaims: (record) => record.items,
-      localRoomState: () => ({ roomId: 'room', stateVersion: 1, status: 'archived', members: [] }),
+      filterLocalClaims: (items) => items,
+      localRoomSettlement: ({ state: { settlement } }) => ({
+        ...settlement,
+        balances: settlement.balances.map(({ memberId, netCent }) => ({
+          openId: memberId,
+          netCent,
+        })),
+      }),
     },
     '@/stores/card': { useCardStore: () => card },
     '@/api/card': {
@@ -210,6 +218,7 @@ test('one failed details request cannot discard the confirmed result', async () 
 test('局域网结算从本机快照读取本人得分和底池流水', async () => {
   const local = {
     state: {
+      conversionRate: 3,
       members: [{ memberId: 'alice', nickName: '甲', role: 'member', seatNo: 2 }],
       settlement: { ...snapshot(), balances: [{ memberId: 'alice', netCent: 5 }] },
     },
@@ -218,32 +227,69 @@ test('局域网结算从本机快照读取本人得分和底池流水', async ()
   const p = page({ local, cached: false })
   await p.hooks.load({ roomId: 'room', settlementId: 'settled', intro: '1', mode: 'lan' })
   assert.equal(p.instance.introScore.value, '+5')
-  assert.equal(p.instance.claimItems.value[0].type, 'pot_out')
-  assert.equal(p.instance.relatedClaimCount.value, 1)
+  assert.equal(p.instance.claims.value[0].type, 'pot_out')
+  assert.equal(p.instance.conversionRate.value, 3)
   p.instance.finishIntro()
 })
 
-for (const path of ['settle', 'stats/detail']) {
-  test(`${path} 同时互转时分别显示付款人和收款人，底池只显示领取人`, () => {
-    const template = parse(fs.readFileSync(`src/pages/${path}/index.vue`, 'utf8')).descriptor
-      .template
-    const names = template.content.match(
-      /<text class="claim-names"[\s\S]*?(?=<text class="claim-time")/,
-    )[0]
-    const render = vue.compile(names)
-    const readText = (node) => {
-      if (Array.isArray(node)) return node.map(readText).join('')
-      if (typeof node === 'string') return node
-      return !node || node.type === vue.Comment ? '' : readText(node.children)
-    }
-    const common = { type: 'claim', amountCent: 10, createdAt: '2026-12-13T12:13:00Z', note: '' }
-    const claims = [
-      { ...common, fromOpenId: 'alice', toOpenId: 'bob' },
-      { ...common, fromOpenId: 'bob', toOpenId: 'alice' },
-      { ...common, type: 'pot_out', fromOpenId: 'pot:1', toOpenId: 'bob', note: '第1把底池' },
-    ]
-    const nameOf = (id) => ({ alice: '甲', bob: '乙' })[id]
-    const labels = claims.map((c) => readText(render({ c, nameOf })).replace(/\s/g, ''))
-    assert.deepEqual(labels, ['甲给乙', '乙给甲', '乙领取·第1把底池'])
-  })
-}
+test('对局明细同时互转时分别显示付款人和收款人，底池只显示领取人', () => {
+  const template = parse(source).descriptor.template
+  const names = template.content.match(
+    /<text class="claim-names"[\s\S]*?(?=<text class="claim-time")/,
+  )[0]
+  const render = vue.compile(names)
+  const readText = (node) => {
+    if (Array.isArray(node)) return node.map(readText).join('')
+    if (typeof node === 'string') return node
+    return !node || node.type === vue.Comment ? '' : readText(node.children)
+  }
+  const common = { type: 'claim', amountCent: 10, createdAt: '2026-12-13T12:13:00Z', note: '' }
+  const claims = [
+    { ...common, fromOpenId: 'alice', toOpenId: 'bob' },
+    { ...common, fromOpenId: 'bob', toOpenId: 'alice' },
+    { ...common, type: 'pot_out', fromOpenId: 'pot:1', toOpenId: 'bob', note: '第1把底池' },
+  ]
+  const nameOf = (id) => ({ alice: '甲', bob: '乙' })[id]
+  const labels = claims.map((c) => readText(render({ c, nameOf })).replace(/\s/g, ''))
+  assert.deepEqual(labels, ['甲给乙', '乙给甲', '乙领取·第1把底池'])
+})
+
+test('历史明细在累计净额前展示所选局的方案，使用该房间倍率', async () => {
+  const p = page({ cached: false })
+  const pending = p.hooks.load({ roomId: 'room', round: '2' })
+  p.state.resolve({ members: [], conversionRate: 3 })
+  const plan = [{ from: 'bob', to: 'alice', amountCent: 12 }]
+  p.history.resolve([snapshot(), { ...snapshot(), round: 2, settlementId: 'second', plan }])
+  p.claims.resolve({ items: [] })
+  await pending
+  assert.equal(p.instance.introPhase.value, 'done')
+  assert.equal(p.instance.settlement.value.settlementId, 'second')
+  const template = parse(source).descriptor.template.content
+  assert.ok(
+    template.indexOf('最少转账方案') >= 0 &&
+      template.indexOf('最少转账方案') < template.indexOf('各家累计净额'),
+  )
+  assert.doesNotMatch(template, /查看结算方案/)
+  const amount = vue.compile(template.match(/<text class="plan-amount"[\s\S]*?<\/text/)[0] + '>')
+  assert.equal(
+    amount({
+      t: p.instance.settlement.value.plan[0],
+      conversionRate: p.instance.conversionRate.value,
+      formatScore: String,
+    }).children.trim(),
+    '36',
+  )
+})
+
+test('Skyline 转账行将双方昵称和“转给”放在同一个文本节点内', () => {
+  const template = parse(source).descriptor.template.content
+  const row = template.match(/<view class="plan-who"[\s\S]*?<\/view\s*>/)[0]
+  const render = vue.compile(row)
+  const { children } = render({ t: { from: '小号', to: '段紫豪' }, nameOf: (id) => id })
+  assert.equal(children.length, 1)
+  assert.equal(children[0].type, 'text')
+  assert.deepEqual(
+    children[0].children.map((item) => item.children.trim()),
+    ['小号', '转给', '段紫豪'],
+  )
+})

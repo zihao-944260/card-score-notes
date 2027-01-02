@@ -268,6 +268,8 @@ export interface MyStatsRes {
   winRate: number
   totalNetCent: number
   rooms: Array<{
+    settlementId: string
+    note: string
     roomId: string
     title: string
     round: number
@@ -347,4 +349,31 @@ export function setRoomVoice(
     { enabled, scope, consume },
     { silent: true },
   )
+}
+
+export function myGameNote(
+  settlementId: string,
+  action: 'read' | 'save' | 'delete',
+  content?: string,
+) {
+  return post<{ note: string }>(
+    '/stats/me/note',
+    { settlementId, action, content },
+    { silent: true },
+  )
+}
+
+export interface MonthlyRecord {
+  note?: string
+  roomId: string
+  title: string
+  memberCount: number
+  round: number
+  at: string
+  settlementId: string | null
+  net: number | null
+}
+
+export function getMonthlyRecords(start: number, end: number) {
+  return post<MonthlyRecord[]>('/stats/me/monthly', { start, end })
 }

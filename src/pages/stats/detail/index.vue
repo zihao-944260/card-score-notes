@@ -1,9 +1,11 @@
 <script setup lang="ts">
 /**
- * 局明细页：本房间历史各局（人数 / 每人净额 / 最少转账方案）
+ * 对局明细页，供实时结算和历史战绩共用
  */
 import { ref, computed } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
+import BaseIcon from '@/components/base/BaseIcon/index.vue'
+import { settlementOutcome, type SettlementOutcome } from '@/utils/settlementIntro'
+import { onLoad, onHide, onUnload } from '@dcloudio/uni-app'
 import { useNavbarPageStyle } from '@/composables/useNavbarPageStyle'
 import { useRoomMembers } from '@/composables/useRoomMembers'
 import { ensureAuth } from '@/composables/useAuth'
@@ -17,6 +19,8 @@ import {
   type ListClaimsRes,
 } from '@/api/card'
 import { formatScore, formatDateTime } from '@/utils/format'
+import NotePreview from '@/components/card/GameNote/Preview.vue'
+import GameNote from '@/components/card/GameNote/index.vue'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
 import ClaimFilterSelect from '@/components/card/ClaimFilterSelect/index.vue'
 import { guardRoomEntry } from '@/utils/roomMode'
@@ -32,26 +36,40 @@ import {
 const rootStyle = useNavbarPageStyle()
 const card = useCardStore()
 
+const noteEditor = ref<{ open: () => void } | null>(null)
+const preview = ref({ note: '', label: '读取随记中…' })
+function openNote() {
+  noteEditor.value?.open()
+}
 const roomId = ref('')
 let lanRoom = false
+let expectedSettlementId = ''
+let expectedRound = 0
+const roomTitle = ref('')
 const members = ref<import('@/api/card').RoomStateRes['members']>([])
 const settlements = ref<RoomSettlement[]>([])
-const loading = ref(false)
+const conversionRate = ref<number | null>(null)
 const claims = ref<ListClaimsRes['items']>([])
 const claimFilter = ref<ClaimFilter>({ scope: 'all' })
-const settlement = computed(() => settlements.value[0] ?? null)
-const myNetCent = computed(
-  () =>
-    settlement.value?.balances.find((balance) => balance.openId === card.authOpenId)?.netCent ?? 0,
+const settlement = computed(() =>
+  expectedSettlementId
+    ? settlements.value.find((item) => item.settlementId === expectedSettlementId)
+    : expectedRound
+      ? settlements.value.find((item) => item.round === expectedRound)
+      : settlements.value[0],
 )
+const ownBalance = computed(() =>
+  settlement.value?.balances.find((balance) => balance.openId === card.authOpenId),
+)
+const hasResult = computed(() => Number.isFinite(ownBalance.value?.netCent))
+const myNetCent = computed(() => ownBalance.value?.netCent ?? 0)
 const resultWord = computed(() =>
   myNetCent.value > 0 ? '我赢了' : myNetCent.value < 0 ? '我输了' : '打平',
 )
 const orderedBalances = computed(() => {
   const balances = settlement.value?.balances ?? []
-  const mine = balances.find((balance) => balance.openId === card.authOpenId)
   return [
-    mine,
+    ownBalance.value,
     ...balances
       .filter((balance) => balance.openId !== card.authOpenId)
       .sort((a, b) => b.netCent - a.netCent),
@@ -70,32 +88,112 @@ function nameOf(id: string): string {
 
 const { avatarFor, isFakeMember } = useRoomMembers(members)
 
-async function load(): Promise<void> {
-  if (lanRoom) {
-    const local = loadLanRoom(roomId.value)
-    const localSettlement = local ? localRoomSettlement(local) : null
-    if (local) {
-      card.authOpenId = localMemberId()
-      members.value = localRoomMembers(local)
-      settlements.value = localSettlement ? [localSettlement] : []
-      claims.value = localRoomClaims(local)
-    }
-    loading.value = false
+// Keep the very first frame opaque, before onLoad has parsed the live-settlement grant.
+const introPhase = ref<'preparing' | 'playing' | 'revealing' | 'done'>('preparing')
+const introOutcome = ref<SettlementOutcome>('win')
+const introScore = ref('')
+const detailsLoading = ref(true)
+const loadError = ref('')
+const contentVisible = computed(
+  () => introPhase.value === 'done' || introPhase.value === 'revealing',
+)
+const animationVisible = computed(
+  () => introPhase.value === 'playing' || introPhase.value === 'revealing',
+)
+let canPlayIntro = false
+let disposed = false
+let introWatchdog: ReturnType<typeof setTimeout> | null = null
+
+function finishIntro(): void {
+  canPlayIntro = false
+  if (introWatchdog) clearTimeout(introWatchdog)
+  introWatchdog = null
+  introPhase.value = 'done'
+}
+
+function revealContent(): void {
+  if (introPhase.value === 'playing') introPhase.value = 'revealing'
+}
+
+function startIntroIfReady(): void {
+  if (disposed || introPhase.value !== 'preparing') return
+  if (!canPlayIntro) {
+    finishIntro()
     return
   }
-  if (!(await ensureAuth())) return
-  loading.value = true
+  if (!hasResult.value) return // Missing data is not a draw; await the settlement response.
+  const outcome = settlementOutcome(myNetCent.value)
+  if (!outcome) {
+    finishIntro()
+    return
+  }
+  introOutcome.value = outcome
+  introScore.value = formatScore(myNetCent.value)
+  introPhase.value = 'playing'
+  introWatchdog = setTimeout(finishIntro, 8000)
+}
+
+async function load(): Promise<void> {
+  if (disposed || !roomId.value) return
+  detailsLoading.value = true
+  loadError.value = ''
   try {
-    const [state, sets, claimRes] = await Promise.all([
-      getRoomState(roomId.value).catch(() => null),
-      listSettlements(roomId.value).catch(() => [] as RoomSettlement[]),
-      listClaims(roomId.value, 1, 100, claimFilter.value).catch(() => ({ items: [], total: 0 })),
-    ])
-    members.value = state?.members ?? []
-    settlements.value = sets
-    claims.value = claimRes.items
+    if (lanRoom) {
+      const local = loadLanRoom(roomId.value)
+      if (local) {
+        card.authOpenId = localMemberId()
+        roomTitle.value = local.state.title
+        members.value = localRoomMembers(local)
+        conversionRate.value = local.state.conversionRate ?? 1
+        const snapshot = localRoomSettlement(local)
+        settlements.value = snapshot ? [snapshot] : []
+        claims.value = filterLocalClaims(localRoomClaims(local), claimFilter.value, card.authOpenId)
+        startIntroIfReady()
+      }
+    } else {
+      if (!(await ensureAuth())) throw new Error('未登录')
+      if (disposed) return
+      const room = card.currentRoom
+      if (room?.roomId === roomId.value && room.status === 'archived') {
+        roomTitle.value = room.title
+        members.value = room.members
+        conversionRate.value = room.conversionRate
+      }
+      const snapshot = card.settlement
+      if (
+        snapshot?.roomId === roomId.value &&
+        expectedSettlementId &&
+        snapshot.settlementId === expectedSettlementId
+      ) {
+        settlements.value = [snapshot]
+        startIntroIfReady()
+      }
+      const responses = await Promise.allSettled([
+        getRoomState(roomId.value).then((state) => {
+          if (disposed) return
+          roomTitle.value = state.title
+          members.value = state.members
+          conversionRate.value = state.conversionRate
+        }),
+        listSettlements(roomId.value).then((history) => {
+          if (disposed || !history.length) return
+          settlements.value = history
+          startIntroIfReady()
+        }),
+        listClaims(roomId.value, 1, 100, claimFilter.value).then((res) => {
+          if (!disposed) claims.value = res.items
+        }),
+      ])
+      if (responses.some((response) => response.status === 'rejected'))
+        loadError.value = '部分对局明细未加载成功，点此重试'
+    }
+    if (!settlement.value) loadError.value = '未找到该局结算，点此重试'
+    else if (!hasResult.value) loadError.value = '暂时无法读取你的结算结果，点此重试'
+  } catch {
+    loadError.value = '对局明细加载失败，点此重试'
   } finally {
-    loading.value = false
+    detailsLoading.value = false
+    if (introPhase.value === 'preparing') finishIntro()
   }
 }
 
@@ -116,50 +214,148 @@ async function onClaimFilterChange(filter: ClaimFilter): Promise<void> {
   if (request === filterRequest) claims.value = claimRes.items
 }
 
-function goBack(): void {
-  uni.navigateBack()
-}
-
-function openSettlement(): void {
-  uni.navigateTo({
-    url: `/pages/settle/index?roomId=${roomId.value}&mode=${lanRoom ? 'lan' : 'server'}`,
-  })
-}
-
 onLoad(async (query) => {
+  expectedSettlementId = query?.settlementId ?? ''
+  expectedRound = Number(query?.round ?? 0)
   const id = query?.roomId ?? query?.id ?? ''
-  if (id) {
-    const mode = await guardRoomEntry(id, query?.mode)
-    if (!mode) return
-    roomId.value = id
-    lanRoom = mode === 'lan'
-    uni.setNavigationBarTitle({ title: '对局明细' })
-    await load()
+  canPlayIntro = query?.intro === '1' && card.consumeSettlementIntro(id, expectedSettlementId)
+  if (!canPlayIntro) finishIntro()
+  if (!id) {
+    detailsLoading.value = false
+    loadError.value = '缺少房间信息'
+    finishIntro()
+    return
   }
+  const mode = await guardRoomEntry(id, query?.mode)
+  if (!mode || disposed) return
+  roomId.value = id
+  lanRoom = mode === 'lan'
+  await load()
+})
+
+onHide(finishIntro)
+onUnload(() => {
+  disposed = true
+  finishIntro()
 })
 </script>
 
 <template>
   <view class="detail-page" :style="rootStyle">
-    <BaseNavbar title="对局明细" show-back />
-    <scroll-view class="detail-scroll" scroll-y :show-scrollbar="false">
+    <view v-if="introPhase === 'preparing'" class="settle-opening"
+      ><text>正在准备结算结果…</text></view
+    >
+    <settlement-animation
+      v-if="animationVisible"
+      :outcome="introOutcome"
+      :score="introScore"
+      @reveal="revealContent"
+      @finish="finishIntro"
+    />
+    <BaseNavbar v-if="contentVisible" title="对局明细" show-back />
+    <scroll-view v-if="contentVisible" class="detail-scroll" scroll-y :show-scrollbar="false">
       <view class="detail-content">
-        <view v-if="loading" class="detail-empty">正在加载局明细…</view>
-        <view v-else-if="!settlement" class="detail-empty card">该房间暂无结算记录</view>
-        <template v-else>
-          <view :class="['result-card', myNetCent < 0 ? 'loss' : myNetCent === 0 ? 'draw' : '']">
-            <text
-              :class="['result-score', myNetCent > 0 ? 'pos' : myNetCent < 0 ? 'neg' : 'zero']"
-              >{{ formatScore(myNetCent) }}</text
-            >
-            <view class="result-copy"
-              ><text class="result-title">本局{{ resultWord }}</text
-              ><text class="result-meta"
-                >{{ formatDateTime(settlement.createdAt) }} · {{ members.length }} 人 ·
-                {{ settlement.claimCount }} 笔流水</text
-              ></view
-            >
-            <view class="winner-icon">♛</view>
+        <view v-if="detailsLoading" class="detail-empty">正在加载对局明细…</view>
+        <view v-else-if="loadError" class="detail-empty card" @tap="roomId && load()">{{
+          loadError
+        }}</view>
+        <template v-if="settlement && hasResult">
+          <view :class="['result-card', myNetCent < 0 ? 'loss' : myNetCent === 0 ? 'draw' : '']"
+            ><view class="result-top">
+              <text
+                :class="['result-score', myNetCent > 0 ? 'pos' : myNetCent < 0 ? 'neg' : 'zero']"
+                >{{ formatScore(myNetCent) }}</text
+              >
+              <view class="result-copy"
+                ><text class="result-title">本局{{ resultWord }}</text
+                ><text class="result-meta"
+                  >{{ formatDateTime(settlement.createdAt) }} · {{ members.length }} 人 ·
+                  {{ settlement.claimCount }} 笔流水</text
+                ></view
+              >
+              <view class="winner-icon">♛</view></view
+            ><NotePreview v-if="hasResult && preview.note" :note="preview.note" full />
+          </view>
+
+          <view class="detail-card card transfer-plan">
+            <view class="detail-card-head">
+              <text>最少转账方案</text>
+              <text v-if="conversionRate" class="detail-card-meta"
+                >{{ settlement.plan.length }} 笔 · ×{{ conversionRate }}</text
+              >
+            </view>
+            <view class="detail-card-divider" />
+            <view v-if="!conversionRate" class="detail-empty-inline">{{
+              detailsLoading ? '正在读取结算比例…' : '暂时无法读取结算比例'
+            }}</view>
+            <template v-else>
+              <view v-for="(t, i) in settlement.plan" :key="i" class="plan-row">
+                <view class="plan-pair">
+                  <view
+                    :class="[
+                      'settle-avatar-wrap',
+                      'plan-avatar-wrap',
+                      {
+                        'settle-avatar-wrap--self': t.from === card.authOpenId,
+                        'settle-avatar-wrap--fake': isFakeMember(t.from),
+                      },
+                    ]"
+                  >
+                    <text
+                      v-if="isFakeMember(t.from) || t.from === card.authOpenId"
+                      :class="[
+                        'settle-avatar-me-tag',
+                        { 'settle-avatar-me-tag--fake': isFakeMember(t.from) },
+                      ]"
+                      >{{ isFakeMember(t.from) ? '假' : '我' }}</text
+                    >
+                    <image
+                      v-if="avatarFor(t.from)"
+                      class="plan-avatar"
+                      :src="avatarFor(t.from)"
+                      mode="aspectFill"
+                    />
+                    <view v-else class="plan-avatar">{{ nameOf(t.from).slice(0, 1) }}</view>
+                  </view>
+                  <BaseIcon class="plan-arrow" name="arrow-right" />
+                  <view
+                    :class="[
+                      'settle-avatar-wrap',
+                      'plan-avatar-wrap',
+                      {
+                        'settle-avatar-wrap--self': t.to === card.authOpenId,
+                        'settle-avatar-wrap--fake': isFakeMember(t.to),
+                      },
+                    ]"
+                  >
+                    <text
+                      v-if="isFakeMember(t.to) || t.to === card.authOpenId"
+                      :class="[
+                        'settle-avatar-me-tag',
+                        { 'settle-avatar-me-tag--fake': isFakeMember(t.to) },
+                      ]"
+                      >{{ isFakeMember(t.to) ? '假' : '我' }}</text
+                    >
+                    <image
+                      v-if="avatarFor(t.to)"
+                      class="plan-avatar"
+                      :src="avatarFor(t.to)"
+                      mode="aspectFill"
+                    />
+                    <view v-else class="plan-avatar">{{ nameOf(t.to).slice(0, 1) }}</view>
+                  </view>
+                </view>
+                <view class="plan-who"
+                  ><text
+                    ><text class="bold">{{ nameOf(t.from) }}</text> 转给
+                    <text class="bold">{{ nameOf(t.to) }}</text></text
+                  ></view
+                >
+                <text class="plan-amount">{{
+                  formatScore(Math.round(t.amountCent * conversionRate))
+                }}</text>
+              </view>
+            </template>
           </view>
 
           <view class="detail-card card">
@@ -198,7 +394,7 @@ onLoad(async (query) => {
             </view>
           </view>
 
-          <view class="detail-card detail-card--claims card">
+          <view v-if="!detailsLoading && !loadError" class="detail-card detail-card--claims card">
             <view class="detail-card-head"
               ><text>流水明细</text
               ><text class="detail-card-meta"
@@ -300,127 +496,121 @@ onLoad(async (query) => {
         </template>
       </view>
     </scroll-view>
-    <view v-if="settlement" class="detail-action-bar"
-      ><view class="detail-back" @tap="goBack">返回战绩</view
-      ><view class="detail-settle" @tap="openSettlement">✓　查看结算方案</view></view
+    <view
+      v-if="introPhase === 'done' && hasResult && settlement?.settlementId"
+      class="detail-action-bar"
     >
+      <view class="detail-note" @tap="openNote">{{ preview.label }}</view>
+    </view>
+    <GameNote
+      v-if="settlement && hasResult && settlement.settlementId"
+      ref="noteEditor"
+      :lan="lanRoom"
+      :title="roomTitle"
+      :date="settlement.createdAt"
+      :settlement-id="settlement.settlementId"
+      :room-id="roomId"
+      :member-id="card.authOpenId"
+      :score="myNetCent"
+      @preview="preview = $event"
+    />
   </view>
 </template>
 
 <style lang="scss" scoped>
 @import '@/styles/detail-card.scss';
 
-.detail-page {
-  min-height: 100vh;
-  padding: $page-gutter;
-  background-color: $color-bg-page;
-  display: flex;
-  flex-direction: column;
-}
-
-.detail-page__header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: $card-gap;
-}
-
-.detail-page__title {
-  font-size: $font-lg;
-  font-weight: $font-weight-bold;
-  color: $color-text-1;
-}
-
-.detail-page__sub {
-  font-size: $font-sm;
-  color: $color-text-3;
-}
-
-.round-card {
-  @include card;
-  padding: $space-4;
-  margin-bottom: $card-gap;
-}
-
-.round-card__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: $space-3;
-}
-
-.round-card__round {
-  font-size: $font-md;
-  font-weight: $font-weight-semibold;
-  color: $color-text-1;
-}
-
-.round-card__time {
-  font-size: $font-xs;
-  color: $color-text-3;
-}
-
-.round-card__section {
-  margin-bottom: $space-3;
-}
-
-.round-card__label {
-  display: block;
-  font-size: $font-sm;
-  font-weight: $font-weight-medium;
-  color: $color-text-2;
-  margin-bottom: $space-2;
-}
-
-.round-card__row {
+.settle-opening {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: $space-1 0;
-}
-
-.round-card__name {
-  font-size: $font-base;
-  color: $color-text-1;
-}
-
-.round-card__net {
-  font-size: $font-base;
-  font-weight: $font-weight-medium;
-  color: $color-text-2;
-}
-
-.round-card__net--up {
-  color: $color-agree;
-}
-
-.round-card__net--down {
-  color: $color-danger;
-}
-
-.round-card__empty,
-.detail-page__hint {
-  padding: $space-3;
-}
-
-.round-card__empty-text,
-.detail-page__hint-text {
-  font-size: $font-sm;
-  color: $color-text-3;
-}
-
-.detail-page {
+  justify-content: center;
   background: $color-bg-page;
+  color: $color-text-3;
+  font-size: $font-sm;
 }
-.round-card {
-  border-radius: $radius-card;
-  box-shadow: 0 4rpx 16rpx rgba(26, 29, 36, 0.04);
-  margin-bottom: $card-gap;
+.plan-pair {
+  display: flex;
+  align-items: center;
+  flex: none;
 }
-.round-card__section {
-  padding: $space-2;
-  background: $color-fill-light;
-  border-radius: $radius-panel;
+.plan-avatar {
+  width: 60rpx;
+  height: 60rpx;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 4rpx solid $color-bg-card;
+}
+.plan-arrow {
+  margin: 0 6rpx;
+  color: $color-primary;
+  font-size: $font-caption;
+}
+.plan-who {
+  flex: 1;
+  min-width: 0;
+  font-size: $font-sm;
+}
+.plan-who > text {
+  display: block;
+  font-size: $font-caption;
+}
+.plan-who .bold {
+  font-weight: $font-weight-semibold;
+}
+.plan-amount {
+  @include score-number;
+  white-space: nowrap;
+  flex: none;
+  font-size: $font-action;
+  font-weight: $font-weight-bold;
+  font-variant-numeric: tabular-nums;
+}
+.settle-avatar-wrap {
+  position: relative;
+  display: block;
+  flex: none;
+}
+.plan-avatar-wrap {
+  width: 60rpx;
+  height: 60rpx;
+}
+.settle-avatar-wrap--self image {
+  box-sizing: border-box;
+  border: 4rpx solid $color-primary;
+}
+.settle-avatar-wrap--fake image {
+  box-sizing: border-box;
+  border: 4rpx solid $color-danger;
+}
+.settle-avatar-me-tag {
+  position: absolute;
+  left: 50%;
+  top: -14rpx;
+  z-index: 2;
+  transform: translateX(-50%);
+  padding: 2rpx $space-1-half;
+  border-radius: $radius-badge;
+  background: $color-primary;
+  color: $color-text-inverse;
+  font-size: $font-micro;
+  font-weight: $font-weight-semibold;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.settle-avatar-me-tag--fake {
+  padding-left: $space-2-half;
+  padding-right: $space-2-half;
+  background: $color-danger;
+}
+.plan-avatar-wrap .plan-avatar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
 }
 .detail-page {
   height: 100vh;
@@ -435,6 +625,8 @@ onLoad(async (query) => {
   @include card;
 }
 .detail-scroll {
+  position: relative;
+  z-index: 0;
   flex: 1;
   height: 0;
   min-height: 0;
@@ -448,10 +640,12 @@ onLoad(async (query) => {
   color: $color-text-3;
   font-size: $font-caption;
 }
-.result-card {
+.result-top {
   display: flex;
   align-items: center;
   gap: $space-3;
+}
+.result-card {
   padding: $card-padding;
   border: 2rpx solid #cdeeda;
   border-radius: $radius-card;
@@ -707,8 +901,7 @@ onLoad(async (query) => {
   padding: $space-2 $page-gutter calc($space-2 + env(safe-area-inset-bottom));
   background: transparent;
 }
-.detail-back,
-.detail-settle {
+.detail-note {
   flex: 1;
   height: 96rpx;
   border: 0;

@@ -660,7 +660,7 @@ test('房主结算期间广播先到，HTTP 成功后只跳转一次，历史入
   }
   assert.equal(page.settlementPhase.value, 'idle')
   assert.deepEqual(navigation, [
-    '/pages/settle/index?roomId=r&mode=server&settlementId=final&intro=1',
+    '/pages/stats/detail/index?roomId=r&mode=server&settlementId=final&intro=1',
   ])
   hooks.show()
   await page.navigateToSettlement(false)
@@ -711,7 +711,7 @@ test('成员仅在收到有效结算广播后播放一次动画', async () => {
   emitRoomEvent(hooks, 'round.settled', result)
   await new Promise((resolve) => setImmediate(resolve))
   assert.deepEqual(navigation, [
-    '/pages/settle/index?roomId=r&mode=server&settlementId=final&intro=1',
+    '/pages/stats/detail/index?roomId=r&mode=server&settlementId=final&intro=1',
   ])
   hooks.unload()
 })

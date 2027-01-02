@@ -19,5 +19,20 @@ export default defineConfig({
       },
     },
     uni(),
+    {
+      name: 'weixin-avoid-double-transpile',
+      enforce: 'post',
+      generateBundle(_, bundle) {
+        if (process.env.UNI_PLATFORM !== 'mp-weixin' || process.env.NODE_ENV !== 'production')
+          return
+        const file = bundle['project.config.json']
+        if (file?.type !== 'asset' || typeof file.source !== 'string') return
+        // 微信工具再次转译压缩后的 Vue Map 迭代会导致 trigger 失效，页面不再更新。
+        const project = JSON.parse(file.source)
+        project.setting.es6 = false
+        project.setting.enhance = false
+        file.source = JSON.stringify(project, null, 2)
+      },
+    },
   ],
 })

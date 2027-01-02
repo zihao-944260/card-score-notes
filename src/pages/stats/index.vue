@@ -4,16 +4,16 @@
  */
 import { onHide, onShow } from '@dcloudio/uni-app'
 import { ref, computed } from 'vue'
+import { useCardStore } from '@/stores/card'
 import { useTabBarStore } from '@/stores/tabbar'
 import { useThemeVars } from '@/composables/useThemeVars'
 import { useSafeInset } from '@/composables/useSafeInset'
 import { ensureAuth } from '@/composables/useAuth'
 import { getMyStats } from '@/api/card'
-import { formatScore, formatDateTime } from '@/utils/format'
-import { cardFaceAt } from '@/constants/playingCard'
+import { formatScore } from '@/utils/format'
+import GameRecord from '@/components/card/GameRecord/index.vue'
 import BaseTabBar from '@/components/base/BaseTabBar/index.vue'
 import BaseNavbar from '@/components/base/BaseNavbar/index.vue'
-import BaseIcon from '@/components/base/BaseIcon/index.vue'
 import { ensureRoomMode, isLanOnlyMode } from '@/utils/roomMode'
 import { listLanRooms } from '@/room/lan/storage'
 import { localMemberId, localStats } from '@/room/lan/localData'
@@ -123,22 +123,36 @@ async function refreshStats(): Promise<void> {
     refreshing.value = false
   }
 }
-function openDetail(roomId: string): void {
-  uni.navigateTo({
-    url: `/pages/stats/detail/index?roomId=${roomId}&mode=${isLanOnlyMode() ? 'lan' : 'server'}`,
-  })
+let returning = false
+function updateNote({ key, text }: { key: string; text: string }) {
+  const lan = isLanOnlyMode()
+  const user = lan ? localMemberId() : useCardStore().authOpenId
+  const row = rooms.value.find((r) => JSON.stringify([lan, user, r.roomId, r.settlementId]) === key)
+  if (row) row.note = text
 }
-function gameTimeLabel(iso: string): string {
-  const date = new Date(iso)
-  const now = new Date()
-  if (date.toDateString() === now.toDateString()) {
-    return `今天 ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
-  }
-  return formatDateTime(iso)
+function stopWatching() {
+  returning = false
+  uni.$off('private-note-changed', updateNote)
+}
+function openDetail(roomId: string, settlementId: string, round: number): void {
+  if (returning) return
+  const target = settlementId
+    ? 'settlementId=' + encodeURIComponent(settlementId)
+    : 'round=' + round
+  returning = true
+  uni.$on('private-note-changed', updateNote)
+  uni.navigateTo({
+    url: `/pages/stats/detail/index?roomId=${roomId}&${target}&mode=${isLanOnlyMode() ? 'lan' : 'server'}`,
+    fail: stopWatching,
+  })
 }
 onShow(() => {
   visible = true
   tabbar.go('stats')
+  if (returning) {
+    stopWatching()
+    return
+  }
   load()
 })
 onHide(() => {
@@ -212,38 +226,18 @@ onHide(() => {
           <view v-if="rooms.length === 0 && !loading" class="stats-empty card"
             >暂无战绩，先去打一局吧</view
           >
-          <view
+          <GameRecord
             v-for="(r, i) in rooms"
             :key="`${r.roomId}:${r.round}`"
-            class="game-row card"
-            hover-class="game-row-hover"
-            @tap="openDetail(r.roomId)"
-          >
-            <view :class="['playing-card', cardFaceAt(i).red ? 'red' : '']"
-              ><text>{{ cardFaceAt(i).rank }}</text
-              ><text>{{ cardFaceAt(i).suit }}</text
-              ><text class="bold">{{ cardFaceAt(i).suit }}</text></view
-            >
-            <view class="game-main"
-              ><text class="game-name">{{ r.title || r.roomId }}</text
-              ><text class="game-meta"
-                >{{ gameTimeLabel(r.settledAt) }}　|　{{ r.memberCount }} 人</text
-              ></view
-            >
-            <view class="game-side"
-              ><text
-                :class="['game-net', r.myNetCent > 0 ? 'pos' : r.myNetCent < 0 ? 'neg' : 'zero']"
-                >{{ formatScore(r.myNetCent) }}</text
-              ><text
-                :class="[
-                  'result-badge',
-                  r.myNetCent > 0 ? 'win' : r.myNetCent < 0 ? 'lose' : 'draw',
-                ]"
-                >{{ r.myNetCent > 0 ? '赢' : r.myNetCent < 0 ? '输' : '平' }}</text
-              >
-            </view>
-            <BaseIcon class="chevron" name="chevron-right" tone="muted" />
-          </view>
+            :index="i"
+            :room-id="r.roomId"
+            :title="r.title"
+            :at="r.settledAt"
+            :member-count="r.memberCount"
+            :net="r.myNetCent"
+            :note="r.note"
+            @open="openDetail(r.roomId, r.settlementId, r.round)"
+          />
           <view v-if="loading && rooms.length" class="stats-page-hint">加载中…</view>
           <view v-else-if="!hasMore && rooms.length" class="stats-page-hint">没有更多了</view>
           <view class="stats-tabbar-space" />
@@ -731,127 +725,6 @@ onHide(() => {
   color: $color-text-3;
 }
 
-.game-row {
-  display: flex;
-  align-items: center;
-  gap: $space-2-half;
-  padding: $card-compact-padding;
-  margin-bottom: $card-gap;
-}
-
-/* 按下反馈：整行轻微下沉，与 BaseTabBar/Navbar 的 hover-class 语言一致 */
-.game-row.game-row-hover {
-  background: $color-fill-light;
-  box-shadow: 0 2rpx 8rpx rgba(26, 29, 36, 0.03);
-}
-
-.playing-card {
-  position: relative;
-  flex: none;
-  width: 80rpx;
-  height: 80rpx;
-  border: 2rpx solid $color-text-1;
-  border-radius: $radius-badge;
-  color: $color-text-1;
-  background: $color-bg-card;
-  padding: 6rpx $space-1;
-  font-family: Georgia, serif;
-  box-shadow: 0 4rpx 10rpx rgba(26, 29, 36, 0.1);
-}
-
-.playing-card.red {
-  color: $color-danger;
-  border-color: $color-danger;
-}
-
-.playing-card text:first-child {
-  display: block;
-  font-size: $font-micro;
-  font-weight: $font-weight-bold;
-  line-height: 1;
-}
-
-.playing-card text:nth-child(2) {
-  display: block;
-  font-size: 14rpx;
-  line-height: 1;
-}
-
-.playing-card .bold {
-  position: absolute;
-  right: 6rpx;
-  bottom: 3rpx;
-  font-size: $font-caption;
-}
-
-.game-main {
-  flex: 1;
-  min-width: 0;
-}
-
-.game-name {
-  @include card-title;
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.game-meta {
-  display: block;
-  margin-top: 10rpx;
-  font-size: $font-xs;
-  color: $color-text-3;
-}
-
-.game-side {
-  flex: none;
-  text-align: right;
-}
-
-.game-net {
-  @include score-number;
-  display: block;
-  font-size: $font-section;
-  font-variant-numeric: tabular-nums;
-}
-
-.game-net.pos {
-  color: $color-agree;
-}
-
-.game-net.neg {
-  color: $color-danger;
-}
-
-.game-net.zero {
-  color: $color-text-3;
-}
-
-.result-badge {
-  display: inline-block;
-  margin-top: 6rpx;
-  padding: 2rpx $space-2;
-  border-radius: $radius-badge;
-  font-size: $font-xs;
-  font-weight: $font-weight-semibold;
-}
-
-.result-badge.win {
-  background: $color-agree-light;
-  color: $color-agree;
-}
-
-.result-badge.lose {
-  background: $color-danger-light;
-  color: $color-danger;
-}
-
-.result-badge.draw {
-  background: $color-fill;
-  color: $color-text-2;
-}
-
 .stats-empty {
   padding: $space-5;
   text-align: center;
@@ -901,27 +774,6 @@ onHide(() => {
 .stats-tabbar-space {
   height: 320rpx;
   flex: none;
-}
-
-.game-row .playing-card {
-  width: 56rpx;
-  height: 82rpx;
-  border-radius: $radius-badge;
-  padding: 5rpx 6rpx;
-}
-
-.game-row .playing-card text:first-child {
-  font-size: $font-micro;
-}
-
-.game-row .playing-card text:nth-child(2) {
-  font-size: 14rpx;
-}
-
-.game-row .playing-card .bold {
-  right: 5rpx;
-  bottom: 3rpx;
-  font-size: $font-xs;
 }
 
 .stats-page-hint {

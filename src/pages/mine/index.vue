@@ -96,6 +96,10 @@ function onProfileSaved(profile: LocalProfile): void {
   editVisible.value = false
 }
 
+function openMonthly() {
+  uni.navigateTo({ url: '/pages/monthly/index' })
+}
+
 function openProps() {
   uni.navigateTo({ url: '/pages/items/index' })
 }
@@ -161,6 +165,13 @@ onShow(async () => {
         </view>
 
         <view class="settings-list card">
+          <view class="settings-row" @tap="openMonthly">
+            <view class="settings-icon green">
+              <image style="width: 36rpx; height: 36rpx" src="/static/icons/calendar.svg" />
+            </view>
+            <text class="settings-label">月度房间记录</text>
+            <BaseIcon class="chevron" name="chevron-right" tone="muted" />
+          </view>
           <view class="settings-row" @tap="openProps">
             <view class="settings-icon blue"
               ><image style="width: 36rpx; height: 36rpx" src="/static/icons/ticket.svg"

@@ -106,13 +106,13 @@ async function count(page, sel) {
 
   // ⑤ 结算视图（自己的房）
   await app
-    .navigateTo({ url: '/pages/settle/index?roomId=' + ROOM_ME, timeout: 20000 })
+    .navigateTo({ url: '/pages/stats/detail/index?roomId=' + ROOM_ME, timeout: 20000 })
     .catch(() => {})
   page = await app.currentPage()
   await wait(1500)
-  const settleBtn = await count(page, '.settle-page__btn')
+  const plans = await count(page, '.transfer-plan')
   await shot(page, '5-settle-view')
-  results.push({ step: '⑤结算视图', 有结算按钮数: settleBtn, note: '1=房主可结算 / 0=已展示方案' })
+  results.push({ step: '⑤对局明细', 转账方案卡片数: plans })
 
   // ⑥ DEEP：进 2 人房 7105 当第 3 人 → 记分 → 实时入账 → 结算
   try {
@@ -155,7 +155,6 @@ async function count(page, sel) {
 
       // 结算（mock_me 不是 7105 房主 → 应显示"等待房主结算"）
       const ownerSettle = await count(page, '.room-page__settle-btn')
-      await count(page, '.settle-page__hint-text')
       results.push({
         step: '⑥d 结算归属',
         房内结算按钮: ownerSettle,
@@ -168,9 +167,9 @@ async function count(page, sel) {
           await wait(2000)
           page = await app.currentPage()
           results.push({
-            step: '⑥e 结算页',
-            已结算文本: await readText(page, '.settle-page__settled-text'),
-            待结算按钮: await count(page, '.settle-page__btn'),
+            step: '⑥e 对局明细',
+            已结算文本: await readText(page, '.result-title'),
+            转账笔数: await count(page, '.plan-row'),
           })
           await shot(page, '6e-settle')
         }
